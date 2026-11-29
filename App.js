@@ -1942,14 +1942,31 @@
     try {
       if (localStream) localStream.getTracks().forEach((t) => t.stop());
       localStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: state.live.camFacingMode || "environment" },
-        audio: true
+        video: { facingMode: { ideal: state.live.camFacingMode || "environment" } },
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
       });
+      localStream.getAudioTracks().forEach((t) => (t.enabled = state.live.mic !== false));
+      localStream.getVideoTracks().forEach((t) => (t.enabled = state.live.cam !== false));
       replaceOutgoingVideoTrack(localStream.getVideoTracks()[0]);
       attachVideoStream();
     } catch (err) {
-      showToast("Camera/Mic permission not granted or no camera found.");
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+        localStream.getAudioTracks().forEach((t) => (t.enabled = state.live.mic !== false));
+      } catch (e2) {
+        showToast("Camera/Mic permission not granted.");
+      }
     }
+  }
+
+  async function startStudentAudio() {
+    try {
+      if (localStream) localStream.getTracks().forEach((t) => t.stop());
+      localStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+      localStream.getAudioTracks().forEach((t) => (t.enabled = state.live.mic !== false));
+    } catch (e) { }
   }
 
   function replaceOutgoingVideoTrack(newTrack) {
@@ -1958,6 +1975,28 @@
       const sender = pc.getSenders().find((s) => s.track && s.track.kind === "video");
       if (sender) sender.replaceTrack(newTrack);
     });
+  }
+
+  function showUnmuteButton(vid) {
+    const stage = document.getElementById("stage-canvas");
+    if (!stage) return;
+    let btn = document.getElementById("vd-unmute-btn");
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.id = "vd-unmute-btn";
+      btn.type = "button";
+      btn.className = "btn-primary btn-sm";
+      btn.style.cssText = "position:absolute;bottom:52px;left:50%;transform:translateX(-50%);z-index:12;box-shadow:0 6px 20px rgba(0,0,0,0.45);";
+      btn.textContent = "Tap to Unmute Teacher Audio";
+      stage.appendChild(btn);
+    }
+    btn.classList.remove("hidden");
+    btn.onclick = () => {
+      vid.muted = false;
+      vid.volume = 1;
+      vid.play().catch(() => { });
+      btn.classList.add("hidden");
+    };
   }
 
   function attachVideoStream() {
@@ -1974,14 +2013,14 @@
     } else if (remoteStream) {
       vid.srcObject = remoteStream;
       vid.muted = false;
-      vid.play().catch(() => {
+      vid.volume = 1;
+      vid.play().then(() => {
+        document.getElementById("vd-unmute-btn")?.classList.add("hidden");
+      }).catch(() => {
         vid.muted = true;
         vid.play().catch(() => { });
-        showToast("Tap video to unmute teacher audio.");
+        showUnmuteButton(vid);
       });
-      vid.onclick = () => {
-        if (vid.muted) { vid.muted = false; vid.play().catch(() => { }); }
-      };
     }
   }
 
@@ -2042,6 +2081,12 @@
       socket.on("webrtc-signal", async ({ from, signal }) => {
         let pc = peerConnections.get(from) || createPeerConnection(from);
         if (signal.type === "offer") {
+          if (state.user?.role !== "teacher" && localStream) {
+            const senders = pc.getSenders();
+            localStream.getAudioTracks().forEach((t) => {
+              if (!senders.some((s) => s.track === t)) pc.addTrack(t, localStream);
+            });
+          }
           await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
           if (pc._iceQueue && pc._iceQueue.length) {
             for (const c of pc._iceQueue) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) { } }
@@ -2100,6 +2145,7 @@
         const pc = peerConnections.get(socketId);
         if (pc) pc.close();
         peerConnections.delete(socketId);
+        document.getElementById("remote-audio-" + socketId)?.remove();
         state.live.students = state.live.students.filter((s) => s.id !== socketId);
         renderLiveRoster();
       });
@@ -2132,6 +2178,19 @@
     };
 
     pc.ontrack = (e) => {
+      if (state.user?.role === "teacher") {
+        let aud = document.getElementById("remote-audio-" + targetSocketId);
+        if (!aud) {
+          aud = document.createElement("audio");
+          aud.id = "remote-audio-" + targetSocketId;
+          aud.autoplay = true;
+          aud.playsInline = true;
+          document.body.appendChild(aud);
+        }
+        aud.srcObject = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
+        aud.play().catch(() => { });
+        return;
+      }
       if (e.streams && e.streams[0]) {
         remoteStream = e.streams[0];
       } else {
@@ -2199,9 +2258,14 @@
       updateShareButtonUI();
       window.switchLiveSidebar("students");
       renderLiveChat();
+      state.live.mic = true;
+      state.live.cam = true;
+      document.getElementById("dock-mic")?.classList.remove("is-off");
+      document.getElementById("dock-cam")?.classList.remove("is-off");
       renderLiveStage();
       renderLiveRoster();
       if (isTeacher) await startLocalMedia();
+      else await startStudentAudio();
       await connectLiveSocket();
     }, ev, true, false);
   };
@@ -2236,8 +2300,12 @@
         window._vdFallbackTimer = null;
       }
     }, wasRecording ? 450 : 100);
-    peerConnections.forEach((pc) => pc.close());
+    peerConnections.forEach((pc, sid) => {
+      pc.close();
+      document.getElementById("remote-audio-" + sid)?.remove();
+    });
     peerConnections.clear();
+    remoteStream = null;
     if (socket) { socket.disconnect(); socket = null; }
     runTransition(() => { document.getElementById("live-window")?.classList.add("hidden"); }, ev, true, true);
   };
