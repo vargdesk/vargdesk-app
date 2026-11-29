@@ -1361,8 +1361,8 @@
       </div>
 
       <div class="pill-switch" style="margin-bottom:16px;">
-        <button type="button" class="pill-btn ${state.batchTab === "assignments" ? "active" : ""}" onclick="openBatch('${batch.id}', 'assignments', event)">Assignments</button>
         <button type="button" class="pill-btn ${state.batchTab === "students" ? "active" : ""}" onclick="openBatch('${batch.id}', 'students', event)">Students</button>
+        <button type="button" class="pill-btn ${state.batchTab === "assignments" ? "active" : ""}" onclick="openBatch('${batch.id}', 'assignments', event)">Assignments</button>
         ${isTeacher ? `<button type="button" class="pill-btn ${state.batchTab === "attendance" ? "active" : ""}" onclick="openBatch('${batch.id}', 'attendance', event)">Attendance &amp; Focus</button>` : ""}
       </div>
 
@@ -1742,12 +1742,13 @@
             <img src="logo.png" alt="VargDesk" style="width:42px;height:42px;object-fit:contain;" />
             <div>
               <h3>VargDesk</h3>
-              <p style="font-size:12.5px;color:var(--muted);">Version 2.0 · Desktop Web &amp; Android APK</p>
+              <p style="font-size:12.5px;color:var(--muted);">Version 2.0 (Build #${APP_BUILD_NUMBER}) · Desktop Web &amp; Android APK</p>
             </div>
           </div>
           <p style="font-size:13px;color:var(--muted);">Built for focused live classes, inbuilt Jamboard whiteboard, 5-mode assignments, silent focus tracking, and DPDP Act 2023 compliance.</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
             <button type="button" class="btn-outline btn-sm" onclick="openVideoGuide()">Watch App Overview &amp; Install Guide</button>
+            <button type="button" class="btn-outline btn-sm" onclick="checkForAppUpdate(true)">Check for Updates</button>
           </div>
         </div>
         <button type="button" class="settings-signout-btn" onclick="signOutUser()">Sign Out</button>
@@ -3105,13 +3106,17 @@
   recoverOrphanRecordings();
 
 
-  async function checkForAppUpdate() {
-    if (!isCapacitorApp() || !APP_BUILD_NUMBER) return;
+  window.checkForAppUpdate = async function (manual) {
+    if (!manual && (!isCapacitorApp() || !APP_BUILD_NUMBER)) return;
     try {
       const res = await fetch("https://api.github.com/repos/vargdesk/vargdesk-app/releases/latest", {
+        cache: "no-store",
         headers: { "Accept": "application/vnd.github+json" }
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        if (manual) showToast("Could not check updates (GitHub status " + res.status + ").");
+        return;
+      }
       const rel = await res.json();
       const tag = String(rel.tag_name || "");
       const m = tag.match(/(\d+)$/);
@@ -3122,6 +3127,7 @@
           modal = document.createElement("div");
           modal.id = "modal-app-update";
           modal.className = "modal-backdrop";
+          modal.style.zIndex = "9999";
           document.body.appendChild(modal);
         }
         modal.innerHTML = `
@@ -3131,7 +3137,7 @@
               <button type="button" class="close-modal" onclick="closeModal('modal-app-update')">&times;</button>
             </div>
             <p style="font-size:13px;color:var(--muted);line-height:1.5;">
-              A newer version of VargDesk is ready. Tap <strong>Update Now</strong> to download and install directly over your current app without losing your data.
+              A newer version of VargDesk is ready (Installed: #${APP_BUILD_NUMBER}, Latest: #${latestBuild}). Tap <strong>Update Now</strong> to install over your current app.
             </p>
             <div class="modal-actions">
               <button type="button" class="btn-outline btn-sm" onclick="closeModal('modal-app-update')">Later</button>
@@ -3140,18 +3146,22 @@
           </div>
         `;
         modal.classList.remove("hidden");
+      } else if (manual) {
+        showToast("You are on the latest build (#" + APP_BUILD_NUMBER + ").");
       }
-    } catch (e) { }
-  }
+    } catch (e) {
+      if (manual) showToast("Update check failed: " + (e.message || "Network error"));
+    }
+  };
 
   applyTheme();
   bindSilentFocusObserver();
-  checkForAppUpdate();
   showIntroSplash(() => {
     if (state.user) {
       syncFromBackend().then(() => window.goHome());
     } else {
       renderAuthScreen();
     }
+    window.checkForAppUpdate(false);
   });
 })();
