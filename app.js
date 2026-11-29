@@ -1060,7 +1060,14 @@
     if (acceptBtn) acceptBtn.disabled = true;
     if (playBtn) playBtn.textContent = "Pause Audio";
 
-    if ("speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
+    const nativeTts = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech;
+    if (nativeTts && typeof nativeTts.speak === "function") {
+      try {
+        nativeTts.stop().catch(() => { }).finally(() => {
+          nativeTts.speak({ text: LEGAL_DICTATION_TEXT, lang: "en-IN", rate: 1.0, volume: 1.0 }).catch(() => { });
+        });
+      } catch (e) { }
+    } else if ("speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
       try {
         window.speechSynthesis.cancel();
         const speakNow = () => {
@@ -1106,7 +1113,11 @@
     dictationPaused = !dictationPaused;
     const playBtn = document.getElementById("dictation-play-btn");
     if (playBtn) playBtn.textContent = dictationPaused ? "Resume Audio" : "Pause Audio";
-    if ("speechSynthesis" in window) {
+    const nativeTts = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech;
+    if (nativeTts && typeof nativeTts.stop === "function") {
+      if (dictationPaused) nativeTts.stop().catch(() => { });
+      else nativeTts.speak({ text: LEGAL_DICTATION_TEXT, lang: "en-IN", rate: 1.0, volume: 1.0 }).catch(() => { });
+    } else if ("speechSynthesis" in window) {
       if (dictationPaused) window.speechSynthesis.pause();
       else window.speechSynthesis.resume();
     }
@@ -1114,6 +1125,8 @@
 
   window.closeLegalModal = function () {
     clearInterval(dictationTimer);
+    const nativeTts = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech;
+    if (nativeTts && typeof nativeTts.stop === "function") nativeTts.stop().catch(() => { });
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     document.getElementById("modal-legal")?.classList.add("hidden");
   };
