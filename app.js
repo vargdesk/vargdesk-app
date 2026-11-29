@@ -2,7 +2,7 @@
   "use strict";
 
   const API_BASE_URL =
-    window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost"
+    window.location.protocol === "http:" && (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") && !/Android/i.test(navigator.userAgent || "")
       ? "http://localhost:4000"
       : "https://vargdesk-server.onrender.com";
 
