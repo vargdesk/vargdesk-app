@@ -1170,6 +1170,7 @@
     const input = document.getElementById("join-batch-code-input");
     const code = (input?.value || "").trim().toUpperCase();
     if (!code) { showToast("Enter a Batch ID first."); return; }
+    await syncFromBackend();
     const found = state.batches.find(
       (b) => getBatchCode(b).toUpperCase() === code || String(b.id).toUpperCase() === code
     );
@@ -1610,7 +1611,10 @@
     };
     try {
       await apiFetch("/api/batches", { method: "POST", body: JSON.stringify(newBatch) });
-    } catch (e) { }
+    } catch (e) {
+      showToast("Server could not save batch: " + (e.message || "Update server.js"));
+      return;
+    }
     state.batches.push(newBatch);
     if (!state.selectedBatchId) state.selectedBatchId = newBatch.id;
     saveState();
