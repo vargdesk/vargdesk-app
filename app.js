@@ -383,6 +383,54 @@
     return data;
   }
 
+  const VARGDESK_PLANS = [
+    {
+      id: "free",
+      name: "Starter (Free)",
+      price: 0,
+      period: "year",
+      maxBatches: 1,
+      maxStudents: 25,
+      badge: "Free Trial",
+      features: [
+        "1 Batch (up to 25 total students)",
+        "45-min Live Class & Whiteboard",
+        "Basic Homework & Email OTP"
+      ]
+    },
+    {
+      id: "pro",
+      name: "Pro Teacher",
+      price: 2499,
+      period: "year",
+      maxBatches: 4,
+      maxStudents: 300,
+      badge: "Most Popular",
+      popular: true,
+      features: [
+        "Up to 4 Batches (300 total students)",
+        "90-min Live Classes & Recordings Tab",
+        "Live Chat On/Off Control",
+        "5-Mode Assignments & Silent Focus Logs"
+      ]
+    },
+    {
+      id: "institute",
+      name: "Institute",
+      price: 5000,
+      period: "year",
+      maxBatches: 999,
+      maxStudents: 1000,
+      badge: "Top Tier",
+      features: [
+        "Unlimited Batches (500+ total students)",
+        "Up to 5 Teacher Accounts",
+        "Institute Name & Logo Branding",
+        "Fee & Due Tracker + Priority Support"
+      ]
+    }
+  ];
+
   const DEFAULT_CODES = { b1: "VD-1201", b2: "VD-1202", b3: "VD-1101", b4: "VD-1001" };
 
   const DEFAULT_STATE = {
@@ -395,6 +443,7 @@
     accentColor: "#2C4A6E",
     nanoEnabled: true,
     coachingName: "VargDesk Coaching",
+    planTier: "free",
     batches: [],
     assignments: [],
     attendanceLogs: [],
@@ -1115,12 +1164,19 @@
     }
 
     const isTeacher = state.user.role === "teacher";
+    const activePlan = VARGDESK_PLANS.find((p) => p.id === (state.planTier || "free")) || VARGDESK_PLANS[0];
     el.innerHTML = `
       <div class="card banner">
-        <div><h2>Live Classroom</h2></div>
-        <button type="button" class="btn-primary" onclick="openLiveWindow(state.selectedBatchId, event)">
-          ${isTeacher ? "Start Live Class" : "Join Live Class"}
-        </button>
+        <div>
+          <h2>Live Classroom</h2>
+          ${isTeacher ? `<p style="font-size:12.5px;color:var(--muted);margin-top:2px;">Current Plan: <strong>${escapeHtml(activePlan.name)}</strong> (${activePlan.maxBatches >= 999 ? "Unlimited" : activePlan.maxBatches} batches · ${activePlan.maxStudents}+ students)</p>` : ""}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${isTeacher ? `<button type="button" class="btn-outline" onclick="openPlansTab(event)">Plans &amp; Upgrade</button>` : ""}
+          <button type="button" class="btn-primary" onclick="openLiveWindow(state.selectedBatchId, event)">
+            ${isTeacher ? "Start Live Class" : "Join Live Class"}
+          </button>
+        </div>
       </div>
 
       ${!isTeacher ? `
@@ -1355,6 +1411,13 @@
   };
 
   window.createBatch = async function () {
+    const activePlan = VARGDESK_PLANS.find((p) => p.id === (state.planTier || "free")) || VARGDESK_PLANS[0];
+    if (state.batches.length >= activePlan.maxBatches) {
+      closeModal("modal-batch");
+      showToast(`${activePlan.name} allows max ${activePlan.maxBatches} batch. Upgrade to add more.`);
+      window.openPlansTab();
+      return;
+    }
     const name = (document.getElementById("new-batch-name")?.value || "").trim();
     const sched = (document.getElementById("new-batch-sched")?.value || "").trim();
     if (!name) return;
@@ -1528,6 +1591,34 @@
       }).join("")}
         </div>
       `;
+    } else if (tab === "plans") {
+      const currentPlan = state.planTier || "free";
+      panelHtml = `
+        <div class="card" style="padding:18px;display:grid;gap:6px;">
+          <h3>VargDesk Coaching Plans (Yearly)</h3>
+          <p style="font-size:13px;color:var(--muted);">Transparent annual pricing designed for independent teachers and coaching institutes.</p>
+        </div>
+        <div class="plans-grid">
+          ${VARGDESK_PLANS.map((p) => {
+        const isCurrent = p.id === currentPlan;
+        return `
+              <div class="card plan-card ${p.popular ? "popular" : ""}">
+                <span class="plan-badge">${escapeHtml(p.badge)}</span>
+                <div>
+                  <h4>${escapeHtml(p.name)}</h4>
+                  <div class="plan-price">&#8377;${p.price.toLocaleString("en-IN")} <span>/ ${p.period}</span></div>
+                </div>
+                <ul class="plan-features">
+                  ${p.features.map((ft) => `<li>${escapeHtml(ft)}</li>`).join("")}
+                </ul>
+                <button type="button" class="${isCurrent ? "btn-outline" : "btn-primary"}" ${isCurrent ? "disabled" : ""} onclick="requestPlanUpgrade('${p.id}')">
+                  ${isCurrent ? "Current Plan" : p.price === 0 ? "Switch to Free" : "Upgrade Plan"}
+                </button>
+              </div>
+            `;
+      }).join("")}
+        </div>
+      `;
     } else if (tab === "about") {
       panelHtml = `
         <div class="card" style="padding:20px;display:grid;gap:10px;">
@@ -1617,6 +1708,7 @@
           <button type="button" class="settings-nav-btn ${tab === "profile" ? "active" : ""}" onclick="switchSettingsTab('profile', event)">Profile</button>
           <button type="button" class="settings-nav-btn ${tab === "appearance" ? "active" : ""}" onclick="switchSettingsTab('appearance', event)">Appearance</button>
           <button type="button" class="settings-nav-btn ${tab === "privacy" ? "active" : ""}" onclick="switchSettingsTab('privacy', event)">Privacy &amp; Legal</button>
+          ${state.user.role !== "student" ? `<button type="button" class="settings-nav-btn ${tab === "plans" ? "active" : ""}" onclick="switchSettingsTab('plans', event)">Plans</button>` : ""}
           <button type="button" class="settings-nav-btn ${tab === "feedback" ? "active" : ""}" onclick="switchSettingsTab('feedback', event)">Feedback</button>
           <button type="button" class="settings-nav-btn ${tab === "about" ? "active" : ""}" onclick="switchSettingsTab('about', event)">About</button>
         </div>
@@ -1922,12 +2014,16 @@
   };
 
   window.closeLiveWindow = function (ev) {
-    if (state.live.recording) {
+    const wasRecording = Boolean(state.live.recording);
+    if (wasRecording) {
       state.live.recording = false;
       document.getElementById("live-rec-badge")?.classList.add("hidden");
       document.getElementById("dock-rec")?.classList.remove("is-active");
       if (mediaRecorder && mediaRecorder.state !== "inactive") {
-        try { mediaRecorder.stop(); } catch (e) { }
+        try {
+          if (mediaRecorder.state === "recording") mediaRecorder.requestData();
+          mediaRecorder.stop();
+        } catch (e) { }
       }
     }
     state.live.open = false;
@@ -1938,7 +2034,15 @@
     setTimeout(() => {
       if (screenStream) { screenStream.getTracks().forEach((t) => t.stop()); screenStream = null; }
       if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
-    }, 150);
+      if (window._vdFallbackStream) {
+        window._vdFallbackStream.getTracks().forEach((t) => t.stop());
+        window._vdFallbackStream = null;
+      }
+      if (window._vdFallbackTimer) {
+        clearInterval(window._vdFallbackTimer);
+        window._vdFallbackTimer = null;
+      }
+    }, wasRecording ? 450 : 100);
     peerConnections.forEach((pc) => pc.close());
     peerConnections.clear();
     if (socket) { socket.disconnect(); socket = null; }
@@ -2221,6 +2325,31 @@
     if (socket) socket.emit("teacher-control", { action: "muteAll" });
     showToast("All students muted.");
   };
+  function createFallbackRecordStream() {
+    const c = document.createElement("canvas");
+    c.width = 640;
+    c.height = 360;
+    const ctx = c.getContext("2d");
+    const startedAt = Date.now();
+    const drawFrame = () => {
+      const secs = Math.floor((Date.now() - startedAt) / 1000);
+      ctx.fillStyle = "#181B20";
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "bold 22px sans-serif";
+      ctx.fillText("VargDesk Live Class Recording", 32, 60);
+      ctx.fillStyle = "#9CA3AF";
+      ctx.font = "16px monospace";
+      ctx.fillText("Elapsed: " + secs + "s", 32, 98);
+    };
+    drawFrame();
+    if (window._vdFallbackTimer) clearInterval(window._vdFallbackTimer);
+    window._vdFallbackTimer = setInterval(drawFrame, 500);
+    const s = c.captureStream ? c.captureStream(10) : null;
+    window._vdFallbackStream = s;
+    return s;
+  }
+
   window.toggleRecording = function () {
     state.live.recording = !state.live.recording;
     document.getElementById("live-rec-badge")?.classList.toggle("hidden", !state.live.recording);
@@ -2229,15 +2358,20 @@
       const wbCanvas = document.getElementById("vargdesk-wb-canvas");
       const stream = (state.live.sharing && screenStream)
         ? screenStream
-        : localStream || (wbCanvas && wbCanvas.captureStream ? wbCanvas.captureStream(15) : null);
+        : localStream || (wbCanvas && wbCanvas.captureStream ? wbCanvas.captureStream(15) : createFallbackRecordStream());
       if (stream && typeof MediaRecorder !== "undefined") {
         try {
           recordedChunks = [];
           mediaRecorder = new MediaRecorder(stream);
           mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) recordedChunks.push(e.data); };
           mediaRecorder.onstop = () => {
-            if (!recordedChunks.length) return;
-            const blob = new Blob(recordedChunks, { type: "video/webm" });
+            if (window._vdFallbackTimer) { clearInterval(window._vdFallbackTimer); window._vdFallbackTimer = null; }
+            if (window._vdFallbackStream) { window._vdFallbackStream.getTracks().forEach((t) => t.stop()); window._vdFallbackStream = null; }
+            if (!recordedChunks.length) {
+              showToast("Recording too short — record for at least 2 seconds.");
+              return;
+            }
+            const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || "video/webm" });
             const url = URL.createObjectURL(blob);
             const activeBatch = state.batches.find((b) => b.id === state.selectedBatchId) || state.batches[0];
             state.recordings.unshift({
@@ -2254,15 +2388,21 @@
             }
             showToast("Recording saved to Recordings tab.");
           };
-          mediaRecorder.start(1000);
+          mediaRecorder.start(500);
           showToast("Recording started.");
           return;
-        } catch (e) { }
+        } catch (e) {
+          showToast("Recording error: " + (e.message || "Unsupported browser"));
+          return;
+        }
       }
-      showToast("Recording indicator started.");
+      showToast("Recording is not supported on this device.");
     } else {
       if (mediaRecorder && mediaRecorder.state !== "inactive") {
-        mediaRecorder.stop();
+        try {
+          if (mediaRecorder.state === "recording") mediaRecorder.requestData();
+          mediaRecorder.stop();
+        } catch (e) { }
       } else {
         showToast("Recording stopped.");
       }
@@ -2531,6 +2671,74 @@
     }
   }
 
+
+
+  window.openPlansTab = function (ev) {
+    state.settingsTab = "plans";
+    window.openSettings(ev);
+  };
+
+  window.requestPlanUpgrade = function (planId) {
+    const plan = VARGDESK_PLANS.find((p) => p.id === planId);
+    if (!plan) return;
+    if (plan.price === 0) {
+      state.planTier = "free";
+      saveState();
+      renderSettingsContent();
+      showToast("Switched to Starter (Free) plan.");
+      return;
+    }
+    let modal = document.getElementById("modal-plan-upgrade");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "modal-plan-upgrade";
+      modal.className = "modal-backdrop";
+      document.body.appendChild(modal);
+    }
+    modal.innerHTML = `
+      <div class="card modal-box" style="max-width:460px;">
+        <div class="modal-head">
+          <h3>Upgrade to ${escapeHtml(plan.name)}</h3>
+          <button type="button" class="close-modal" onclick="closeModal('modal-plan-upgrade')">&times;</button>
+        </div>
+        <div style="font-size:13px;color:var(--muted);line-height:1.5;">
+          Annual Fee: <strong style="color:var(--text);">&#8377;${plan.price.toLocaleString("en-IN")} / year</strong><br/>
+          Submit your UPI / payment reference below to notify VargDesk Admin for instant activation.
+        </div>
+        <div class="form-group">
+          <label>UPI Transaction / Reference ID</label>
+          <input id="plan-utr-input" type="text" placeholder="e.g. 432910582910" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-outline btn-sm" onclick="closeModal('modal-plan-upgrade')">Cancel</button>
+          <button type="button" class="btn-primary btn-sm" onclick="submitPlanUpgrade('${plan.id}')">Submit Request</button>
+        </div>
+      </div>
+    `;
+    modal.classList.remove("hidden");
+  };
+
+  window.submitPlanUpgrade = async function (planId) {
+    const plan = VARGDESK_PLANS.find((p) => p.id === planId);
+    const utr = (document.getElementById("plan-utr-input")?.value || "").trim();
+    if (!plan) return;
+    if (!utr) { showToast("Enter your UPI Transaction / Reference ID."); return; }
+    try {
+      await apiFetch("/api/feedback", {
+        method: "POST",
+        body: JSON.stringify({
+          sender_name: state.user?.name || "Teacher",
+          sender_role: state.user?.role || "teacher",
+          type: "plan_upgrade",
+          message: `Plan upgrade request: ${plan.name} (Rs ${plan.price}/yr) | UTR: ${utr} | Account: ${state.user?.email || state.user?.phone || ""}`
+        })
+      });
+      closeModal("modal-plan-upgrade");
+      showToast("Upgrade request sent! Admin will activate your plan shortly.");
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
 
   window.openVideoGuide = function () {
     let modal = document.getElementById("modal-video-guide");
