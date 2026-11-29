@@ -7,6 +7,7 @@
       : "https://vargdesk-server.onrender.com";
 
   const APK_DOWNLOAD_URL = "https://github.com/vargdesk/vargdesk-app/releases/latest/download/vargdesk.apk";
+  const APP_BUILD_NUMBER = 0;
   const GUIDE_VIDEO_URL = "https://github.com/vargdesk/vargdesk-app/releases/latest/download/vargdesk-guide.mp4";
   const RATE_LIMIT_MAX = 100;
   const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
@@ -3118,8 +3119,49 @@
   if (state.recordings.length !== deadBefore) saveState();
   recoverOrphanRecordings();
 
+
+  async function checkForAppUpdate() {
+    if (!isCapacitorApp() || !APP_BUILD_NUMBER) return;
+    try {
+      const res = await fetch("https://api.github.com/repos/vargdesk/vargdesk-app/releases/latest", {
+        headers: { "Accept": "application/vnd.github+json" }
+      });
+      if (!res.ok) return;
+      const rel = await res.json();
+      const tag = String(rel.tag_name || "");
+      const m = tag.match(/(\d+)$/);
+      const latestBuild = m ? Number(m[1]) : 0;
+      if (latestBuild > APP_BUILD_NUMBER) {
+        let modal = document.getElementById("modal-app-update");
+        if (!modal) {
+          modal = document.createElement("div");
+          modal.id = "modal-app-update";
+          modal.className = "modal-backdrop";
+          document.body.appendChild(modal);
+        }
+        modal.innerHTML = `
+          <div class="card modal-box" style="max-width:420px;">
+            <div class="modal-head">
+              <h3>Update Available (${escapeHtml(tag)})</h3>
+              <button type="button" class="close-modal" onclick="closeModal('modal-app-update')">&times;</button>
+            </div>
+            <p style="font-size:13px;color:var(--muted);line-height:1.5;">
+              A newer version of VargDesk is ready. Tap <strong>Update Now</strong> to download and install directly over your current app without losing your data.
+            </p>
+            <div class="modal-actions">
+              <button type="button" class="btn-outline btn-sm" onclick="closeModal('modal-app-update')">Later</button>
+              <a href="${APK_DOWNLOAD_URL}" target="_blank" rel="noopener" class="btn-primary btn-sm" style="text-decoration:none;">Update Now</a>
+            </div>
+          </div>
+        `;
+        modal.classList.remove("hidden");
+      }
+    } catch (e) { }
+  }
+
   applyTheme();
   bindSilentFocusObserver();
+  checkForAppUpdate();
   showIntroSplash(() => {
     if (state.user) {
       syncFromBackend().then(() => window.goHome());
