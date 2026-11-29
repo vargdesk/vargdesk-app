@@ -399,6 +399,7 @@
     assignments: [],
     attendanceLogs: [],
     feedbackList: [],
+    recordings: [],
     live: {
       open: false,
       mic: true,
@@ -412,6 +413,10 @@
       camFacingMode: "environment",
       camFacing: "Back Camera · Notebook",
       rotated: false,
+      chatEnabled: true,
+      sidebarTab: "students",
+      chatMessages: [],
+      unreadChat: 0,
       students: []
     },
     legalAccepted: false
@@ -438,6 +443,8 @@
   let remoteStream = null;
   const peerConnections = new Map();
   let remoteWbHandler = null;
+  let mediaRecorder = null;
+  let recordedChunks = [];
 
   function getBatchCode(batch) {
     if (!batch) return "VD-1201";
@@ -545,9 +552,9 @@
     const coachEl = document.getElementById("header-coaching");
     if (coachEl) coachEl.textContent = isAdmin ? "Admin Control" : state.coachingName;
 
-    const navLive = document.getElementById("nav-btn-live");
+    const navRec = document.getElementById("nav-btn-recordings");
     const navAtt = document.getElementById("nav-btn-attendance");
-    if (navLive) navLive.classList.toggle("hidden", isAdmin);
+    if (navRec) navRec.classList.toggle("hidden", isAdmin);
     if (navAtt) navAtt.classList.toggle("hidden", state.user.role !== "teacher");
   }
 
@@ -558,7 +565,7 @@
   }
 
   function showOnlyScreen(screenId) {
-    ["screen-auth", "screen-home", "screen-batch", "screen-settings"].forEach((id) => {
+    ["screen-auth", "screen-home", "screen-batch", "screen-recordings", "screen-settings"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.classList.toggle("hidden", id !== screenId);
     });
@@ -1793,6 +1800,17 @@
       });
 
       socket.on("wb-sync", (payload) => {
+        if (!payload) return;
+        if (payload.type === "chat") {
+          appendLiveChatMessage(payload);
+          return;
+        }
+        if (payload.type === "chat-toggle") {
+          state.live.chatEnabled = Boolean(payload.enabled);
+          renderLiveChat();
+          showToast(state.live.chatEnabled ? "Chat enabled by teacher." : "Chat disabled by teacher.");
+          return;
+        }
         if (remoteWbHandler) remoteWbHandler(payload);
       });
 
@@ -1873,6 +1891,10 @@
     if (batchId) state.selectedBatchId = batchId;
     state.live.open = true;
     state.live.students = [];
+    state.live.chatMessages = [];
+    state.live.unreadChat = 0;
+    state.live.chatEnabled = true;
+    state.live.sidebarTab = "students";
     const activeBatch = state.batches.find((b) => b.id === state.selectedBatchId) || state.batches[0];
     const code = activeBatch ? getBatchCode(activeBatch) : "OPEN";
 
@@ -1890,6 +1912,8 @@
       document.getElementById("dock-leave")?.classList.toggle("hidden", isTeacher);
       document.getElementById("dock-raise")?.classList.toggle("hidden", isTeacher);
       updateShareButtonUI();
+      window.switchLiveSidebar("students");
+      renderLiveChat();
       renderLiveStage();
       renderLiveRoster();
       if (isTeacher) await startLocalMedia();
@@ -2095,7 +2119,7 @@
     const rail = document.getElementById("student-rail");
     const countText = document.getElementById("room-count-text");
     const raisedBadge = document.getElementById("raised-count");
-    const rosterTitle = document.querySelector(".roster-header span:first-child");
+    const rosterTitle = document.getElementById("roster-students-label");
 
     const count = state.live.students.length;
     const raisedCount = state.live.students.filter((s) => s.raised).length;
@@ -2190,6 +2214,43 @@
   window.toggleRecording = function () {
     state.live.recording = !state.live.recording;
     document.getElementById("live-rec-badge")?.classList.toggle("hidden", !state.live.recording);
+    document.getElementById("dock-rec")?.classList.toggle("is-active", state.live.recording);
+    if (state.live.recording) {
+      const stream = state.live.sharing && screenStream ? screenStream : localStream;
+      if (stream && typeof MediaRecorder !== "undefined") {
+        try {
+          recordedChunks = [];
+          mediaRecorder = new MediaRecorder(stream);
+          mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) recordedChunks.push(e.data); };
+          mediaRecorder.onstop = () => {
+            if (!recordedChunks.length) return;
+            const blob = new Blob(recordedChunks, { type: "video/webm" });
+            const url = URL.createObjectURL(blob);
+            const activeBatch = state.batches.find((b) => b.id === state.selectedBatchId) || state.batches[0];
+            state.recordings.unshift({
+              id: "rec_" + Date.now(),
+              title: (activeBatch ? activeBatch.name : "Live Class") + " Recording",
+              batch_id: activeBatch ? activeBatch.id : "",
+              batch_name: activeBatch ? activeBatch.name : "Live Class",
+              date: new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "short" }),
+              url
+            });
+            saveState();
+            showToast("Recording saved to Recordings tab.");
+          };
+          mediaRecorder.start(1000);
+          showToast("Recording started.");
+          return;
+        } catch (e) { }
+      }
+      showToast("Recording indicator started.");
+    } else {
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        mediaRecorder.stop();
+      } else {
+        showToast("Recording stopped.");
+      }
+    }
   };
   window.toggleRoomLock = function () {
     state.live.locked = !state.live.locked;
@@ -2201,6 +2262,258 @@
     state.live.capacity = Number(v) || 50;
     if (socket) socket.emit("teacher-control", { action: "cap", capacity: state.live.capacity });
   };
+
+
+  window.openRecordings = function (ev) {
+    if (!state.user) { renderAuthScreen(); return; }
+    if (!checkRateLimit("opening recordings")) return;
+    runTransition(() => {
+      updateHeader();
+      setActiveDock("nav-btn-recordings");
+      showOnlyScreen("screen-recordings");
+      renderRecordingsContent();
+    }, ev, false, false);
+  };
+
+  function renderRecordingsContent() {
+    const el = document.getElementById("screen-recordings");
+    if (!el || !state.user) return;
+    const isTeacher = state.user.role === "teacher";
+    el.innerHTML = `
+      <div class="card banner">
+        <div>
+          <h2>Class Recordings</h2>
+          <p style="font-size:13px;color:var(--muted);">Watch recorded lectures and revision sessions.</p>
+        </div>
+        ${isTeacher ? `<button type="button" class="btn-primary btn-sm" onclick="openAddRecordingModal()">+ Add Recording</button>` : ""}
+      </div>
+
+      ${state.recordings.length === 0 ? `
+        <div class="card" style="padding:28px;text-align:center;color:var(--muted);">
+          ${isTeacher ? "No recordings yet. Record during a live class or click <strong>+ Add Recording</strong> to share a class video link." : "No class recordings available yet."}
+        </div>
+      ` : `
+        <div class="rec-grid">
+          ${state.recordings.map((r) => `
+            <div class="card rec-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span class="assign-type-badge">${escapeHtml(r.batch_name || "Class")}</span>
+                <span style="font-size:11.5px;color:var(--muted);">${escapeHtml(r.date || "")}</span>
+              </div>
+              <h4>${escapeHtml(r.title)}</h4>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border);">
+                <button type="button" class="btn-primary btn-sm" onclick="playRecording('${escapeHtml(r.id)}')">Watch</button>
+                <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener" class="btn-outline btn-sm" style="text-decoration:none;">Open Link</a>
+                ${isTeacher ? `<button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="deleteRecording('${escapeHtml(r.id)}')">Delete</button>` : ""}
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `}
+    `;
+  }
+
+  window.openAddRecordingModal = function () {
+    let modal = document.getElementById("modal-add-recording");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "modal-add-recording";
+      modal.className = "modal-backdrop";
+      document.body.appendChild(modal);
+    }
+    modal.innerHTML = `
+      <div class="card modal-box">
+        <div class="modal-head">
+          <h3>Add Class Recording</h3>
+          <button type="button" class="close-modal" onclick="closeModal('modal-add-recording')">&times;</button>
+        </div>
+        <div class="form-group">
+          <label>Title</label>
+          <input id="rec-new-title" type="text" placeholder="e.g. Quadratic Equations Lecture 1" />
+        </div>
+        <div class="form-group">
+          <label>Batch</label>
+          <select id="rec-new-batch" style="padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg-page);color:var(--text);">
+            ${state.batches.length ? state.batches.map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join("") : `<option value="">General Class</option>`}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Video Link (MP4, Drive, or YouTube)</label>
+          <input id="rec-new-url" type="url" placeholder="https://..." />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-outline btn-sm" onclick="closeModal('modal-add-recording')">Cancel</button>
+          <button type="button" class="btn-primary btn-sm" onclick="saveNewRecording()">Save Recording</button>
+        </div>
+      </div>
+    `;
+    modal.classList.remove("hidden");
+  };
+
+  window.saveNewRecording = function () {
+    const title = (document.getElementById("rec-new-title")?.value || "").trim();
+    const url = (document.getElementById("rec-new-url")?.value || "").trim();
+    const batchId = document.getElementById("rec-new-batch")?.value || "";
+    const batch = state.batches.find((b) => b.id === batchId);
+    if (!title || !url) { showToast("Enter title and video link."); return; }
+    state.recordings.unshift({
+      id: "rec_" + Date.now(),
+      title,
+      batch_id: batchId,
+      batch_name: batch ? batch.name : "General Class",
+      date: new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "short" }),
+      url
+    });
+    saveState();
+    closeModal("modal-add-recording");
+    renderRecordingsContent();
+    showToast("Recording added.");
+  };
+
+  window.playRecording = function (id) {
+    const rec = state.recordings.find((r) => r.id === id);
+    if (!rec) return;
+    let modal = document.getElementById("modal-play-recording");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "modal-play-recording";
+      modal.className = "modal-backdrop";
+      document.body.appendChild(modal);
+    }
+    const isVideoFile = /\.(mp4|webm|ogg)(\?|$)/i.test(rec.url) || rec.url.startsWith("blob:");
+    modal.innerHTML = `
+      <div class="card modal-box" style="max-width:640px;">
+        <div class="modal-head">
+          <h3>${escapeHtml(rec.title)}</h3>
+          <button type="button" class="close-modal" onclick="closeModal('modal-play-recording')">&times;</button>
+        </div>
+        ${isVideoFile
+        ? `<video src="${escapeHtml(rec.url)}" controls autoplay playsinline style="width:100%;max-height:60vh;border-radius:10px;background:#0F1115;"></video>`
+        : `<p style="font-size:13px;color:var(--muted);">Click below to open this class recording in a new tab.</p>`}
+        <div class="modal-actions">
+          <a href="${escapeHtml(rec.url)}" target="_blank" rel="noopener" class="btn-outline btn-sm" style="text-decoration:none;">Open External Link</a>
+          <button type="button" class="btn-primary btn-sm" onclick="closeModal('modal-play-recording')">Close</button>
+        </div>
+      </div>
+    `;
+    modal.classList.remove("hidden");
+  };
+
+  window.deleteRecording = function (id) {
+    state.recordings = state.recordings.filter((r) => r.id !== id);
+    saveState();
+    renderRecordingsContent();
+    showToast("Recording deleted.");
+  };
+
+  window.switchLiveSidebar = function (tab) {
+    state.live.sidebarTab = tab;
+    if (tab === "chat") state.live.unreadChat = 0;
+    document.getElementById("tab-roster-students")?.classList.toggle("active", tab === "students");
+    document.getElementById("tab-roster-chat")?.classList.toggle("active", tab === "chat");
+    document.getElementById("roster-students-pane")?.classList.toggle("hidden", tab !== "students");
+    document.getElementById("live-chat-panel")?.classList.toggle("hidden", tab !== "chat");
+    document.getElementById("dock-chat")?.classList.toggle("is-active", tab === "chat");
+    renderLiveChat();
+  };
+
+  window.openLiveChatTab = function () {
+    const next = state.live.sidebarTab === "chat" ? "students" : "chat";
+    window.switchLiveSidebar(next);
+  };
+
+  window.toggleLiveChatEnabled = function () {
+    if (state.user?.role !== "teacher") return;
+    state.live.chatEnabled = !state.live.chatEnabled;
+    if (socket) socket.emit("wb-sync", { type: "chat-toggle", enabled: state.live.chatEnabled });
+    renderLiveChat();
+    showToast(state.live.chatEnabled ? "Live chat enabled." : "Live chat disabled for students.");
+  };
+
+  function appendLiveChatMessage(msg) {
+    state.live.chatMessages.push({
+      sender: msg.sender || "User",
+      role: msg.role || "student",
+      text: msg.text || "",
+      time: msg.time || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    });
+    if (state.live.sidebarTab !== "chat") state.live.unreadChat += 1;
+    renderLiveChat();
+  }
+
+  window.sendLiveChat = function (e) {
+    if (e) e.preventDefault();
+    if (!state.live.chatEnabled && state.user?.role !== "teacher") {
+      showToast("Chat is currently disabled by the teacher.");
+      return;
+    }
+    const inp = document.getElementById("live-chat-input");
+    const text = (inp?.value || "").trim();
+    if (!text) return;
+    const payload = {
+      type: "chat",
+      sender: state.user?.name || "User",
+      role: state.user?.role || "student",
+      text,
+      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    };
+    appendLiveChatMessage(payload);
+    if (socket) socket.emit("wb-sync", payload);
+    if (inp) inp.value = "";
+  };
+
+  function renderLiveChat() {
+    const isTeacher = state.user?.role === "teacher";
+    const enabled = state.live.chatEnabled !== false;
+    const pill = document.getElementById("live-chat-status-pill");
+    const toggleBtn = document.getElementById("chat-enable-toggle-btn");
+    const dockToggle = document.getElementById("dock-chat-toggle");
+    const dockToggleText = document.getElementById("dock-chat-toggle-text");
+    const inp = document.getElementById("live-chat-input");
+    const sendBtn = document.getElementById("live-chat-send-btn");
+    const unreadBadge = document.getElementById("chat-unread-badge");
+    const box = document.getElementById("live-chat-messages");
+
+    if (pill) {
+      pill.textContent = enabled ? "Chat Enabled" : "Chat Disabled by Teacher";
+      pill.classList.toggle("disabled", !enabled);
+    }
+    if (toggleBtn) {
+      toggleBtn.classList.toggle("hidden", !isTeacher);
+      toggleBtn.textContent = enabled ? "Disable Chat" : "Enable Chat";
+    }
+    if (dockToggle) dockToggle.classList.toggle("is-active", enabled);
+    if (dockToggleText) dockToggleText.textContent = enabled ? "Chat: On" : "Chat: Off";
+
+    const blockedForStudent = !enabled && !isTeacher;
+    if (inp) {
+      inp.disabled = blockedForStudent;
+      inp.placeholder = blockedForStudent ? "Chat disabled by teacher" : "Type a message...";
+    }
+    if (sendBtn) sendBtn.disabled = blockedForStudent;
+
+    if (unreadBadge) {
+      unreadBadge.textContent = String(state.live.unreadChat || 0);
+      unreadBadge.classList.toggle("hidden", !state.live.unreadChat || state.live.sidebarTab === "chat");
+    }
+
+    if (box) {
+      if (!state.live.chatMessages.length) {
+        box.innerHTML = `<div style="padding:12px;font-size:12px;color:#8E98A4;text-align:center;">No messages yet.</div>`;
+      } else {
+        box.innerHTML = state.live.chatMessages.map((m) => `
+          <div class="live-chat-msg">
+            <div class="live-chat-msg-head">
+              <strong>${escapeHtml(m.sender)}${m.role === "teacher" ? " (Teacher)" : ""}</strong>
+              <span>${escapeHtml(m.time)}</span>
+            </div>
+            <div>${escapeHtml(m.text)}</div>
+          </div>
+        `).join("");
+        box.scrollTop = box.scrollHeight;
+      }
+    }
+  }
 
   window.openVideoGuide = function () {
     let modal = document.getElementById("modal-video-guide");

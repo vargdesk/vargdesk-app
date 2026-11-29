@@ -33,15 +33,13 @@
                     <span>Batches</span>
                 </button>
 
-                <button id="nav-btn-live" type="button" class="dock-nav-item"
-                    onclick="openLiveWindow(state.selectedBatchId, event)">
-                    <span id="nav-live-dot" class="dock-live-indicator hidden"></span>
+                <button id="nav-btn-recordings" type="button" class="dock-nav-item" onclick="openRecordings(event)">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                         stroke-linecap="round" stroke-linejoin="round">
-                        <polygon points="23 7 16 12 23 17 23 7" />
-                        <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+                        <circle cx="12" cy="12" r="10" />
+                        <polygon points="10 8 16 12 10 16 10 8" />
                     </svg>
-                    <span id="nav-live-text">Live Class</span>
+                    <span>Recordings</span>
                 </button>
 
                 <button id="nav-btn-attendance" type="button" class="dock-nav-item"
@@ -76,6 +74,7 @@
         <section id="screen-auth"></section>
         <section id="screen-home" class="hidden"></section>
         <section id="screen-batch" class="hidden"></section>
+        <section id="screen-recordings" class="hidden"></section>
         <section id="screen-settings" class="hidden"></section>
     </main>
 
@@ -115,11 +114,37 @@
             </div>
 
             <aside class="roster-sidebar">
-                <div class="roster-header">
-                    <span>Students (18)</span>
-                    <span id="raised-count" class="raised-badge">1 hand raised</span>
+                <div class="roster-tabs">
+                    <button type="button" id="tab-roster-students" class="roster-tab-btn active"
+                        onclick="switchLiveSidebar('students')">
+                        <span id="roster-students-label">Students (0)</span>
+                    </button>
+                    <button type="button" id="tab-roster-chat" class="roster-tab-btn"
+                        onclick="switchLiveSidebar('chat')">
+                        <span>Chat</span>
+                        <span id="chat-unread-badge" class="raised-badge hidden">0</span>
+                    </button>
                 </div>
-                <div id="student-rail" class="roster-list"></div>
+                <div id="roster-students-pane" class="roster-pane">
+                    <div class="roster-header">
+                        <span>Participants</span>
+                        <span id="raised-count" class="raised-badge">0 hands raised</span>
+                    </div>
+                    <div id="student-rail" class="roster-list"></div>
+                </div>
+                <div id="live-chat-panel" class="live-chat-panel hidden">
+                    <div class="live-chat-bar">
+                        <span id="live-chat-status-pill" class="live-chat-status">Chat Enabled</span>
+                        <button type="button" id="chat-enable-toggle-btn" class="stage-btn hidden"
+                            onclick="toggleLiveChatEnabled()">Disable Chat</button>
+                    </div>
+                    <div id="live-chat-messages" class="live-chat-messages"></div>
+                    <form id="live-chat-form" class="live-chat-form" onsubmit="sendLiveChat(event)">
+                        <input id="live-chat-input" type="text" maxlength="300" placeholder="Type a message..."
+                            autocomplete="off" />
+                        <button type="submit" id="live-chat-send-btn" class="btn-primary btn-sm">Send</button>
+                    </form>
+                </div>
             </aside>
         </div>
 
@@ -148,6 +173,14 @@
                         <rect x="2" y="6" width="14" height="12" rx="2" />
                     </svg>
                     <span>Camera</span>
+                </button>
+
+                <button id="dock-chat" type="button" class="dock-btn" onclick="openLiveChatTab()">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                    </svg>
+                    <span>Chat</span>
                 </button>
 
                 <button id="dock-raise" type="button" class="dock-btn dock-accent hidden" onclick="toggleStudentHand()">
@@ -213,6 +246,15 @@
                             <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                         </svg>
                         <span>Lock</span>
+                    </button>
+
+                    <button id="dock-chat-toggle" type="button" class="dock-btn is-active"
+                        onclick="toggleLiveChatEnabled()">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                        </svg>
+                        <span id="dock-chat-toggle-text">Chat: On</span>
                     </button>
 
                     <div class="dock-limit" title="Maximum students allowed in class">

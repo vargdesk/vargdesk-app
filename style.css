@@ -1888,3 +1888,127 @@ body.dark .notebook-paper {
         max-width: 1400px;
     }
 }
+
+.roster-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-bottom: 1px solid var(--stage-border);
+    background: #14181E;
+    border-radius: 12px 12px 0 0;
+    overflow: hidden;
+}
+
+.roster-tab-btn {
+    padding: 10px 8px;
+    background: transparent;
+    color: #9AA4B2;
+    font-size: 12px;
+    font-weight: 600;
+    border-bottom: 2px solid transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.roster-tab-btn.active {
+    color: #FFFFFF;
+    border-bottom-color: #4B74A6;
+    background: rgba(44, 74, 110, 0.2);
+}
+
+.roster-pane {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+.live-chat-panel {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+.live-chat-bar {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--stage-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.live-chat-status {
+    font-size: 11px;
+    font-weight: 600;
+    color: #93E2B1;
+}
+
+.live-chat-status.disabled {
+    color: #F4A396;
+}
+
+.live-chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 120px;
+}
+
+.live-chat-msg {
+    background: var(--stage-bg);
+    border: 1px solid var(--stage-border);
+    border-radius: 8px;
+    padding: 7px 9px;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.live-chat-msg-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+    color: #9AA4B2;
+    margin-bottom: 2px;
+}
+
+.live-chat-msg-head strong {
+    color: #DCE7F5;
+}
+
+.live-chat-form {
+    padding: 8px 10px;
+    border-top: 1px solid var(--stage-border);
+    display: flex;
+    gap: 6px;
+    background: #14181E;
+    border-radius: 0 0 12px 12px;
+}
+
+.live-chat-form input {
+    flex: 1;
+    padding: 7px 10px;
+    font-size: 12.5px;
+    background: #1D2229;
+    color: #F2F4F1;
+    border: 1px solid #2E3540;
+    border-radius: 7px;
+}
+
+.rec-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 16px;
+}
+
+.rec-card {
+    padding: 16px;
+    display: grid;
+    gap: 10px;
+}
