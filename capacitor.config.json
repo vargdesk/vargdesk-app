@@ -1,0 +1,8 @@
+﻿{
+  "appId": "app.vargdesk.coaching",
+  "appName": "VargDesk",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
