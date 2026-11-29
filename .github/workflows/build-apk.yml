@@ -33,6 +33,27 @@ jobs:
           npm install
           npx cap add android
 
+      - name: Set App Icon from logo.png
+        run: |
+          python3 -m pip install -q pillow
+          python3 - << 'EOF'
+          import os, glob
+          from PIL import Image
+          for xml in glob.glob("android/app/src/main/res/mipmap-anydpi-v26/*.xml"):
+              os.remove(xml)
+          img = Image.open("logo.png").convert("RGBA")
+          sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+          for d, sz in sizes.items():
+              folder = f"android/app/src/main/res/mipmap-{d}"
+              os.makedirs(folder, exist_ok=True)
+              bg = Image.new("RGBA", (sz, sz), (255, 255, 255, 255))
+              pad = int(sz * 0.14)
+              icon = img.resize((sz - 2 * pad, sz - 2 * pad), Image.LANCZOS)
+              bg.paste(icon, (pad, pad), icon)
+              bg.convert("RGB").save(f"{folder}/ic_launcher.png")
+              bg.convert("RGB").save(f"{folder}/ic_launcher_round.png")
+          EOF
+
       - name: Configure AndroidManifest (Permissions & Disable Split-Screen)
         run: |
           python3 - << 'EOF'
@@ -63,5 +84,3 @@ jobs:
         run: |
           TAG="v1.0.${{ github.run_number }}"
           gh release create "$TAG" vargdesk.apk --title "VargDesk $TAG" --notes "Official VargDesk Android APK" --latest
-
-
