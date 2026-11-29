@@ -1060,22 +1060,42 @@
     if (acceptBtn) acceptBtn.disabled = true;
     if (playBtn) playBtn.textContent = "Pause Audio";
 
+    let ttsActive = false;
+    let finished = false;
+    const finishDictation = () => {
+      if (finished) return;
+      finished = true;
+      clearInterval(dictationTimer);
+      if (fill) fill.style.width = "100%";
+      if (status) status.textContent = "Completed 100%";
+      if (acceptBtn) acceptBtn.disabled = false;
+    };
+
     const nativeTts = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech;
     if (nativeTts && typeof nativeTts.speak === "function") {
+      ttsActive = true;
       try {
         nativeTts.stop().catch(() => { }).finally(() => {
-          nativeTts.speak({ text: LEGAL_DICTATION_TEXT, lang: "en-IN", rate: 1.0, volume: 1.0 }).catch(() => { });
+          nativeTts.speak({ text: LEGAL_DICTATION_TEXT, lang: "en-IN", rate: 1.0, volume: 1.0 })
+            .then(() => { if (!dictationPaused) finishDictation(); })
+            .catch(() => { ttsActive = false; });
         });
-      } catch (e) { }
+      } catch (e) { ttsActive = false; }
     } else if ("speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
+      ttsActive = true;
       try {
         window.speechSynthesis.cancel();
+        let spoken = false;
         const speakNow = () => {
+          if (spoken) return;
+          spoken = true;
           const u = new SpeechSynthesisUtterance(LEGAL_DICTATION_TEXT);
           u.lang = "en-IN";
           u.volume = 1;
           u.rate = 1.0;
+          u.onend = () => { if (!dictationPaused) finishDictation(); };
           u.onerror = () => {
+            ttsActive = false;
             if (status) status.textContent = "Reading mode (tap Replay for audio)";
           };
           window.speechSynthesis.speak(u);
@@ -1090,22 +1110,21 @@
           };
           speakNow();
         }
-      } catch (e) { }
+      } catch (e) { ttsActive = false; }
     } else if (status) {
       status.textContent = "Please read policy below...";
     }
 
-    const totalMs = 9000;
+    const totalMs = Math.max(15000, LEGAL_DICTATION_TEXT.split(/\s+/).length * 430);
     dictationTimer = setInterval(() => {
-      if (dictationPaused) return;
+      if (dictationPaused || finished) return;
       dictationElapsed += 200;
-      const pct = Math.min(100, Math.round((dictationElapsed / totalMs) * 100));
+      const rawPct = Math.round((dictationElapsed / totalMs) * 100);
+      const maxWaitMs = totalMs + 15000;
+      const pct = ttsActive && dictationElapsed < maxWaitMs ? Math.min(95, rawPct) : Math.min(100, rawPct);
       if (fill) fill.style.width = pct + "%";
       if (status) status.textContent = pct < 100 ? `Listening... ${pct}%` : "Completed 100%";
-      if (pct >= 100) {
-        clearInterval(dictationTimer);
-        if (acceptBtn) acceptBtn.disabled = false;
-      }
+      if (pct >= 100) finishDictation();
     }, 200);
   };
 
