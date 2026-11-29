@@ -26,7 +26,7 @@ jobs:
       - name: Prepare web assets
         run: |
           mkdir -p www
-          for f in *.html *.css *.js *.png *.jpg *.jpeg *.svg; do [ -e "$f" ] && cp "$f" www/; done
+          shopt -s nullglob; cp -f *.html *.css *.js *.png *.jpg *.jpeg www/ 2>/dev/null || true
 
       - name: Install Capacitor & Add Android
         run: |
@@ -63,4 +63,5 @@ jobs:
         run: |
           TAG="v1.0.${{ github.run_number }}"
           gh release create "$TAG" vargdesk.apk --title "VargDesk $TAG" --notes "Official VargDesk Android APK" --latest
+
 
