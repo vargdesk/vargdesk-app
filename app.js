@@ -1922,13 +1922,23 @@
   };
 
   window.closeLiveWindow = function (ev) {
+    if (state.live.recording) {
+      state.live.recording = false;
+      document.getElementById("live-rec-badge")?.classList.add("hidden");
+      document.getElementById("dock-rec")?.classList.remove("is-active");
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        try { mediaRecorder.stop(); } catch (e) { }
+      }
+    }
     state.live.open = false;
     state.live.whiteboard = false;
     state.live.sharing = false;
     state.live.students = [];
     updateShareButtonUI();
-    if (screenStream) { screenStream.getTracks().forEach((t) => t.stop()); screenStream = null; }
-    if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
+    setTimeout(() => {
+      if (screenStream) { screenStream.getTracks().forEach((t) => t.stop()); screenStream = null; }
+      if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
+    }, 150);
     peerConnections.forEach((pc) => pc.close());
     peerConnections.clear();
     if (socket) { socket.disconnect(); socket = null; }
@@ -2216,7 +2226,10 @@
     document.getElementById("live-rec-badge")?.classList.toggle("hidden", !state.live.recording);
     document.getElementById("dock-rec")?.classList.toggle("is-active", state.live.recording);
     if (state.live.recording) {
-      const stream = state.live.sharing && screenStream ? screenStream : localStream;
+      const wbCanvas = document.getElementById("vargdesk-wb-canvas");
+      const stream = (state.live.sharing && screenStream)
+        ? screenStream
+        : localStream || (wbCanvas && wbCanvas.captureStream ? wbCanvas.captureStream(15) : null);
       if (stream && typeof MediaRecorder !== "undefined") {
         try {
           recordedChunks = [];
@@ -2236,6 +2249,9 @@
               url
             });
             saveState();
+            if (!document.getElementById("screen-recordings")?.classList.contains("hidden")) {
+              renderRecordingsContent();
+            }
             showToast("Recording saved to Recordings tab.");
           };
           mediaRecorder.start(1000);
@@ -2514,6 +2530,7 @@
       }
     }
   }
+
 
   window.openVideoGuide = function () {
     let modal = document.getElementById("modal-video-guide");
