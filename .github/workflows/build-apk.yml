@@ -23,15 +23,23 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Prepare web assets
+      - name: Prepare web assets & inject build number
         run: |
           mkdir -p www
           shopt -s nullglob; cp -f *.html *.css *.js *.png *.jpg *.jpeg www/ 2>/dev/null || true
+          python3 - << 'EOF'
+          p = "www/app.js"
+          s = open(p, encoding="utf-8").read()
+          s = s.replace("const APP_BUILD_NUMBER = 0;", "const APP_BUILD_NUMBER = ${{ github.run_number }};", 1)
+          open(p, "w", encoding="utf-8").write(s)
+          EOF
 
       - name: Install Capacitor & Add Android
         run: |
           npm install
+          npm install @capacitor-community/text-to-speech@^4.1.0
           npx cap add android
+          npx cap sync android
 
       - name: Set App Icon from logo.png
         run: |
@@ -54,9 +62,10 @@ jobs:
               bg.convert("RGB").save(f"{folder}/ic_launcher_round.png")
           EOF
 
-      - name: Configure AndroidManifest (Permissions & Disable Split-Screen)
+      - name: Configure AndroidManifest & VersionCode
         run: |
           python3 - << 'EOF'
+          import re
           p = "android/app/src/main/AndroidManifest.xml"
           s = open(p).read()
           perms = (
@@ -69,14 +78,32 @@ jobs:
           if "resizeableActivity" not in s:
               s = s.replace("<activity", '<activity android:resizeableActivity="false"', 1)
           open(p, "w").write(s)
+
+          g = "android/app/build.gradle"
+          gs = open(g).read()
+          gs = re.sub(r'versionCode\s+\d+', 'versionCode ${{ github.run_number }}', gs)
+          gs = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.0.${{ github.run_number }}"', gs)
+          open(g, "w").write(gs)
           EOF
 
-      - name: Build Debug APK
+      - name: Build Signed APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../vargdesk.apk
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/vargdesk-release.jks
+            ./gradlew assembleRelease
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
+            "$APKSIGNER" sign --ks app/vargdesk-release.jks --ks-pass "pass:$KEYSTORE_PASS" --ks-key-alias "$KEY_ALIAS" --key-pass "pass:$KEY_PASS" --out ../vargdesk.apk app/build/outputs/apk/release/app-release-unsigned.apk
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../vargdesk.apk
+          fi
 
       - name: Publish APK to GitHub Releases
         env:
