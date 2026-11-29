@@ -894,7 +894,7 @@
     document.getElementById("btn-back-login")?.addEventListener("click", () => { state.authMode = "login"; renderAuthScreen(); });
     document.getElementById("btn-forgot-pass")?.addEventListener("click", () => { state.authMode = "forgot"; renderAuthScreen(); });
     document.getElementById("btn-captcha-refresh")?.addEventListener("click", drawCaptcha);
-    document.getElementById("btn-open-legal")?.addEventListener("click", () => openLegalModal());
+    document.getElementById("btn-open-legal")?.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); openLegalModal(); });
     document.getElementById("btn-watch-guide-auth")?.addEventListener("click", () => window.openVideoGuide());
 
     document.querySelectorAll("[data-srole]").forEach((b) => { b.onclick = () => { signupRole = b.getAttribute("data-srole"); renderAuthScreen(); }; });
@@ -1030,7 +1030,8 @@
         }
       };
 
-      if (!state.legalAccepted) {
+      const termsChecked = document.getElementById("auth-terms-check")?.checked;
+      if (!state.legalAccepted || !termsChecked) {
         openLegalModal(proceedAuth);
       } else {
         await proceedAuth();
@@ -1085,30 +1086,32 @@
       ttsActive = true;
       try {
         window.speechSynthesis.cancel();
-        let spoken = false;
+        let speechStarted = false;
         const speakNow = () => {
-          if (spoken) return;
-          spoken = true;
+          if (speechStarted) return;
           const u = new SpeechSynthesisUtterance(LEGAL_DICTATION_TEXT);
           u.lang = "en-IN";
           u.volume = 1;
           u.rate = 1.0;
+          u.onstart = () => { speechStarted = true; };
           u.onend = () => { if (!dictationPaused) finishDictation(); };
           u.onerror = () => {
+            if (!speechStarted) return;
             ttsActive = false;
             if (status) status.textContent = "Reading mode (tap Replay for audio)";
           };
+          window._vdUtterance = u;
           window.speechSynthesis.speak(u);
         };
         const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
         if (voices.length) {
-          speakNow();
+          setTimeout(speakNow, 50);
         } else {
           window.speechSynthesis.onvoiceschanged = () => {
             window.speechSynthesis.onvoiceschanged = null;
-            speakNow();
+            if (!speechStarted) speakNow();
           };
-          speakNow();
+          setTimeout(speakNow, 50);
         }
       } catch (e) { ttsActive = false; }
     } else if (status) {
@@ -1945,6 +1948,7 @@
     profilePassBoxOpen = false;
     profileVerifiedPass = "";
     state.user = null;
+    state.legalAccepted = false;
     state.live.open = false;
     saveState();
     renderAuthScreen();
