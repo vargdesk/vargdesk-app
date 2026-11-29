@@ -449,6 +449,7 @@
     attendanceLogs: [],
     feedbackList: [],
     recordings: [],
+    serverRecordings: [],
     live: {
       open: false,
       mic: true,
@@ -494,6 +495,134 @@
   let remoteWbHandler = null;
   let mediaRecorder = null;
   let recordedChunks = [];
+  let recSessionId = null;
+  let recChunkSeq = 0;
+
+  /* ---- Recording storage: real video files live in IndexedDB (localStorage cannot hold video) ---- */
+  const REC_DB_NAME = "vargdesk_recordings";
+  let recDbPromise = null;
+  function recDbOpen() {
+    if (recDbPromise) return recDbPromise;
+    recDbPromise = new Promise((resolve, reject) => {
+      if (!window.indexedDB) { reject(new Error("IndexedDB not available")); return; }
+      const req = indexedDB.open(REC_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains("videos")) db.createObjectStore("videos");
+        if (!db.objectStoreNames.contains("chunks")) db.createObjectStore("chunks");
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => { recDbPromise = null; reject(req.error); };
+    });
+    return recDbPromise;
+  }
+  function recDbRun(store, mode, fn) {
+    return recDbOpen().then((db) => new Promise((resolve, reject) => {
+      const tx = db.transaction(store, mode);
+      let out;
+      try { out = fn(tx.objectStore(store)); } catch (e) { reject(e); return; }
+      tx.oncomplete = () => resolve(out ? out.result : undefined);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error("Storage write aborted"));
+    }));
+  }
+  const recDbPut = (store, key, val) => recDbRun(store, "readwrite", (s) => s.put(val, key));
+  const recDbGet = (store, key) => recDbRun(store, "readonly", (s) => s.get(key));
+  const recDbDelete = (store, key) => recDbRun(store, "readwrite", (s) => s.delete(key));
+  const recDbKeys = (store) => recDbRun(store, "readonly", (s) => s.getAllKeys());
+  const recDbDeleteMany = (store, keys) => (keys.length ? recDbRun(store, "readwrite", (s) => { keys.forEach((k) => s.delete(k)); }) : Promise.resolve());
+
+  function recFileName(title, mime) {
+    const ext = /mp4/i.test(mime || "") ? "mp4" : "webm";
+    const base = String(title || "VargDesk Recording").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-") || "VargDesk-Recording";
+    return base + "." + ext;
+  }
+  function downloadBlob(blob, title) {
+    const a = document.createElement("a");
+    const url = URL.createObjectURL(blob);
+    a.href = url;
+    a.download = recFileName(title, blob.type);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+  function formatRecSize(bytes) {
+    const n = Number(bytes) || 0;
+    if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
+    return Math.max(1, Math.round(n / 1024)) + " KB";
+  }
+
+  async function finalizeRecording(sessionId, chunks, mime, meta) {
+    const blob = new Blob(chunks, { type: mime || "video/webm" });
+    const recId = "rec_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+    const entry = {
+      id: recId,
+      title: meta.title,
+      batch_id: meta.batch_id || "",
+      batch_name: meta.batch_name || "Live Class",
+      date: new Date(meta.startedAt || Date.now()).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }),
+      local: true,
+      size: blob.size,
+      mime: blob.type,
+      url: ""
+    };
+    try {
+      await recDbPut("videos", recId, blob);
+    } catch (e) {
+      // Storage blocked or full: never lose the class, hand the file to the teacher right now.
+      downloadBlob(blob, entry.title);
+      showToast("Could not store the recording inside the app, so it was downloaded to your device instead.");
+      return null;
+    }
+    try {
+      const keys = await recDbKeys("chunks");
+      await recDbDeleteMany("chunks", keys.filter((k) => String(k).startsWith(sessionId + "|")));
+    } catch (e) { }
+    state.recordings.unshift(entry);
+    saveState();
+    if (!document.getElementById("screen-recordings")?.classList.contains("hidden")) renderRecordingsContent();
+    return entry;
+  }
+
+  async function recSessionIsOrphan(sid) {
+    if (!navigator.locks || !navigator.locks.request) return true;
+    try { return await navigator.locks.request("vd-rec-" + sid, { ifAvailable: true }, (lock) => Boolean(lock)); } catch (e) { return true; }
+  }
+
+  // If the app was closed/reloaded/crashed in the middle of a recording, rebuild it from the saved chunks.
+  async function recoverOrphanRecordings() {
+    try {
+      const keys = await recDbKeys("chunks");
+      const sessions = {};
+      keys.forEach((k) => {
+        const parts = String(k).split("|");
+        (sessions[parts[0]] = sessions[parts[0]] || []).push({ key: k, part: parts[1] });
+      });
+      let recovered = 0;
+      for (const sid of Object.keys(sessions)) {
+        if (!(await recSessionIsOrphan(sid))) continue;
+        const items = sessions[sid];
+        const chunkKeys = items.filter((i) => i.part !== "meta").map((i) => i.key).sort();
+        const allKeys = items.map((i) => i.key);
+        const blobs = [];
+        for (const k of chunkKeys) {
+          const b = await recDbGet("chunks", k);
+          if (b) blobs.push(b);
+        }
+        if (!blobs.length) { await recDbDeleteMany("chunks", allKeys); continue; }
+        const meta = (await recDbGet("chunks", sid + "|meta")) || {};
+        const entry = await finalizeRecording(sid, blobs, blobs[0].type, {
+          title: (meta.title || "Live Class Recording") + " (recovered)",
+          batch_id: meta.batch_id,
+          batch_name: meta.batch_name,
+          startedAt: meta.startedAt
+        });
+        if (entry) recovered++;
+      }
+      if (recovered) showToast(recovered === 1 ? "An unsaved class recording was recovered. Check Recordings." : recovered + " unsaved class recordings were recovered. Check Recordings.");
+    } catch (e) { }
+  }
 
   function getBatchCode(batch) {
     if (!batch) return "VD-1201";
@@ -640,6 +769,7 @@
       state.feedbackList = fbRes.feedback || [];
       saveState();
     } catch (e) { }
+    await syncRecordings();
   }
 
   let signupRole = "student";
@@ -2350,62 +2480,80 @@
     return s;
   }
 
+  function setRecordingUi(on) {
+    state.live.recording = on;
+    document.getElementById("live-rec-badge")?.classList.toggle("hidden", !on);
+    document.getElementById("dock-rec")?.classList.toggle("is-active", on);
+  }
+
   window.toggleRecording = function () {
-    state.live.recording = !state.live.recording;
-    document.getElementById("live-rec-badge")?.classList.toggle("hidden", !state.live.recording);
-    document.getElementById("dock-rec")?.classList.toggle("is-active", state.live.recording);
-    if (state.live.recording) {
+    if (!state.live.recording) {
       const wbCanvas = document.getElementById("vargdesk-wb-canvas");
       const stream = (state.live.sharing && screenStream)
         ? screenStream
         : localStream || (wbCanvas && wbCanvas.captureStream ? wbCanvas.captureStream(15) : createFallbackRecordStream());
-      if (stream && typeof MediaRecorder !== "undefined") {
-        try {
-          recordedChunks = [];
-          mediaRecorder = new MediaRecorder(stream);
-          mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) recordedChunks.push(e.data); };
-          mediaRecorder.onstop = () => {
-            if (window._vdFallbackTimer) { clearInterval(window._vdFallbackTimer); window._vdFallbackTimer = null; }
-            if (window._vdFallbackStream) { window._vdFallbackStream.getTracks().forEach((t) => t.stop()); window._vdFallbackStream = null; }
-            if (!recordedChunks.length) {
-              showToast("Recording too short — record for at least 2 seconds.");
+      if (!stream || typeof MediaRecorder === "undefined") {
+        showToast("Recording is not supported on this device.");
+        return;
+      }
+      try {
+        const chunks = [];
+        recordedChunks = chunks;
+        const sessionId = "s" + Date.now();
+        recSessionId = sessionId;
+        recChunkSeq = 0;
+        const activeBatch = state.batches.find((x) => x.id === state.selectedBatchId) || state.batches[0];
+        const meta = {
+          title: (activeBatch ? activeBatch.name : "Live Class") + " Recording",
+          batch_id: activeBatch ? activeBatch.id : "",
+          batch_name: activeBatch ? activeBatch.name : "Live Class",
+          startedAt: Date.now()
+        };
+        recDbPut("chunks", sessionId + "|meta", meta).catch(() => { });
+        // Hold a lock while this tab is recording, so recovery never touches a live session.
+        if (navigator.locks && navigator.locks.request) {
+          navigator.locks.request("vd-rec-" + sessionId, () => new Promise((resolve) => { window._vdRecRelease = resolve; })).catch(() => { });
+        }
+        const rec = new MediaRecorder(stream);
+        mediaRecorder = rec;
+        rec.ondataavailable = (e) => {
+          if (!e.data || e.data.size <= 0) return;
+          chunks.push(e.data);
+          const key = sessionId + "|" + String(recChunkSeq++).padStart(6, "0");
+          recDbPut("chunks", key, e.data).catch(() => { });
+        };
+        rec.onstop = async () => {
+          if (window._vdFallbackTimer) { clearInterval(window._vdFallbackTimer); window._vdFallbackTimer = null; }
+          if (window._vdFallbackStream) { window._vdFallbackStream.getTracks().forEach((t) => t.stop()); window._vdFallbackStream = null; }
+          try {
+            if (!chunks.length) {
+              showToast("Recording too short \u2014 record for at least 2 seconds.");
+              recDbOpen().then(() => recDbKeys("chunks")).then((ks) => recDbDeleteMany("chunks", ks.filter((k) => String(k).startsWith(sessionId + "|")))).catch(() => { });
               return;
             }
-            const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || "video/webm" });
-            const url = URL.createObjectURL(blob);
-            const activeBatch = state.batches.find((b) => b.id === state.selectedBatchId) || state.batches[0];
-            state.recordings.unshift({
-              id: "rec_" + Date.now(),
-              title: (activeBatch ? activeBatch.name : "Live Class") + " Recording",
-              batch_id: activeBatch ? activeBatch.id : "",
-              batch_name: activeBatch ? activeBatch.name : "Live Class",
-              date: new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "short" }),
-              url
-            });
-            saveState();
-            if (!document.getElementById("screen-recordings")?.classList.contains("hidden")) {
-              renderRecordingsContent();
-            }
-            showToast("Recording saved to Recordings tab.");
-          };
-          mediaRecorder.start(500);
-          showToast("Recording started.");
-          return;
-        } catch (e) {
-          showToast("Recording error: " + (e.message || "Unsupported browser"));
-          return;
-        }
+            const entry = await finalizeRecording(sessionId, chunks, rec.mimeType || "video/webm", meta);
+            if (entry) showToast("Recording saved to Recordings tab.");
+          } finally {
+            if (window._vdRecRelease) { window._vdRecRelease(); window._vdRecRelease = null; }
+          }
+        };
+        rec.start(1000);
+        setRecordingUi(true);
+        showToast("Recording started.");
+      } catch (e) {
+        setRecordingUi(false);
+        showToast("Recording error: " + (e.message || "Unsupported browser"));
       }
-      showToast("Recording is not supported on this device.");
+      return;
+    }
+    setRecordingUi(false);
+    if (mediaRecorder && mediaRecorder.state !== "inactive") {
+      try {
+        if (mediaRecorder.state === "recording") mediaRecorder.requestData();
+        mediaRecorder.stop();
+      } catch (e) { }
     } else {
-      if (mediaRecorder && mediaRecorder.state !== "inactive") {
-        try {
-          if (mediaRecorder.state === "recording") mediaRecorder.requestData();
-          mediaRecorder.stop();
-        } catch (e) { }
-      } else {
-        showToast("Recording stopped.");
-      }
+      showToast("Recording stopped.");
     }
   };
   window.toggleRoomLock = function () {
@@ -2429,12 +2577,108 @@
       showOnlyScreen("screen-recordings");
       renderRecordingsContent();
     }, ev, false, false);
+    syncRecordings().then((ok) => {
+      if (ok && !document.getElementById("screen-recordings")?.classList.contains("hidden")) renderRecordingsContent();
+    });
   };
+
+  function safeHttpUrl(u) {
+    try {
+      const x = new URL(String(u || ""));
+      return x.protocol === "https:" ? x.toString() : "";
+    } catch (e) { return ""; }
+  }
+
+  function youtubeId(u) {
+    try {
+      const x = new URL(u);
+      const h = x.hostname.replace(/^www\./, "").replace(/^m\./, "");
+      let id = "";
+      if (h === "youtu.be") id = x.pathname.slice(1).split("/")[0] || "";
+      else if (h === "youtube.com" || h === "youtube-nocookie.com") {
+        if (x.pathname === "/watch") id = x.searchParams.get("v") || "";
+        else {
+          const m = x.pathname.match(/^\/(shorts|live|embed)\/([\w-]+)/);
+          if (m) id = m[2];
+        }
+      }
+      return /^[\w-]{6,20}$/.test(id) ? id : "";
+    } catch (e) { return ""; }
+  }
+
+  async function syncRecordings() {
+    try {
+      const res = await apiFetch("/api/recordings");
+      state.serverRecordings = Array.isArray(res.recordings) ? res.recordings : [];
+      if (state.user && state.user.role === "teacher" && state.user.id) {
+        // One-time: link recordings an older app version kept only in this browser go to the server.
+        const legacy = state.recordings.filter((r) => !r.local);
+        if (legacy.length) {
+          let allOk = true;
+          for (const r of legacy) {
+            const link = safeHttpUrl(r.url);
+            if (!link) continue;
+            try {
+              await apiFetch("/api/recordings", {
+                method: "POST",
+                body: JSON.stringify({ teacher_id: state.user.id, title: r.title, url: link, batch_id: r.batch_id || "", batch_name: r.batch_name || "" })
+              });
+            } catch (e) { allOk = false; break; }
+          }
+          if (allOk) {
+            state.recordings = state.recordings.filter((r) => r.local);
+            const again = await apiFetch("/api/recordings");
+            state.serverRecordings = Array.isArray(again.recordings) ? again.recordings : state.serverRecordings;
+          }
+        }
+      }
+      saveState();
+      return true;
+    } catch (e) { return false; }
+  }
 
   function renderRecordingsContent() {
     const el = document.getElementById("screen-recordings");
     if (!el || !state.user) return;
     const isTeacher = state.user.role === "teacher";
+    const shared = Array.isArray(state.serverRecordings) ? state.serverRecordings : [];
+    const local = isTeacher ? state.recordings.filter((r) => r.local) : [];
+    const fmtDate = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }); };
+
+    const sharedCard = (r) => {
+      const link = safeHttpUrl(r.url);
+      return `
+        <div class="card rec-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span class="assign-type-badge">${escapeHtml(r.batch_name || "Class")}</span>
+            <span style="font-size:11.5px;color:var(--muted);">${escapeHtml(fmtDate(r.created_at))}</span>
+          </div>
+          <h4>${escapeHtml(r.title)}</h4>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border);">
+            <button type="button" class="btn-primary btn-sm" onclick="playRecording('${escapeHtml(r.id)}')">Watch</button>
+            ${link ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener" class="btn-outline btn-sm" style="text-decoration:none;">Open Link</a>` : ""}
+            ${isTeacher ? `<button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="deleteSharedRecording('${escapeHtml(r.id)}')">Delete</button>` : ""}
+          </div>
+        </div>`;
+    };
+
+    const localCard = (r) => `
+        <div class="card rec-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span class="assign-type-badge">${escapeHtml(r.batch_name || "Class")}</span>
+            <span style="font-size:11.5px;color:var(--muted);">${escapeHtml(r.date || "")}</span>
+          </div>
+          <h4>${escapeHtml(r.title)}</h4>
+          <div style="font-size:11.5px;color:var(--muted);">Saved on this device \u00b7 ${formatRecSize(r.size)} \u00b7 ${r.shared ? "Shared with students \u2713" : "Students cannot see this yet"}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border);">
+            <button type="button" class="btn-primary btn-sm" onclick="playRecording('${escapeHtml(r.id)}')">Watch</button>
+            <button type="button" class="btn-outline btn-sm" onclick="downloadRecording('${escapeHtml(r.id)}')">Download</button>
+            ${r.shared ? "" : `<button type="button" class="btn-outline btn-sm" onclick="shareLocalRecording('${escapeHtml(r.id)}')">Share with students</button>`}
+            <button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="deleteRecording('${escapeHtml(r.id)}')">Delete</button>
+          </div>
+        </div>`;
+
+    const empty = !shared.length && !local.length;
     el.innerHTML = `
       <div class="card banner">
         <div>
@@ -2444,32 +2688,27 @@
         ${isTeacher ? `<button type="button" class="btn-primary btn-sm" onclick="openAddRecordingModal()">+ Add Recording</button>` : ""}
       </div>
 
-      ${state.recordings.length === 0 ? `
+      ${empty ? `
         <div class="card" style="padding:28px;text-align:center;color:var(--muted);">
-          ${isTeacher ? "No recordings yet. Record during a live class or click <strong>+ Add Recording</strong> to share a class video link." : "No class recordings available yet."}
+          ${isTeacher ? "No recordings yet. Record a live class, download it, upload it to YouTube as <strong>Unlisted</strong>, then share the link here with <strong>+ Add Recording</strong>." : "No class recordings available yet."}
         </div>
-      ` : `
-        <div class="rec-grid">
-          ${state.recordings.map((r) => `
-            <div class="card rec-card">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <span class="assign-type-badge">${escapeHtml(r.batch_name || "Class")}</span>
-                <span style="font-size:11.5px;color:var(--muted);">${escapeHtml(r.date || "")}</span>
-              </div>
-              <h4>${escapeHtml(r.title)}</h4>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border);">
-                <button type="button" class="btn-primary btn-sm" onclick="playRecording('${escapeHtml(r.id)}')">Watch</button>
-                <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener" class="btn-outline btn-sm" style="text-decoration:none;">Open Link</a>
-                ${isTeacher ? `<button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="deleteRecording('${escapeHtml(r.id)}')">Delete</button>` : ""}
-              </div>
-            </div>
-          `).join("")}
-        </div>
-      `}
+      ` : ""}
+
+      ${shared.length ? `
+        ${isTeacher ? `<div style="font-weight:600;font-size:13px;margin:6px 2px;">Shared with students</div>` : ""}
+        <div class="rec-grid">${shared.map(sharedCard).join("")}</div>
+      ` : ""}
+
+      ${local.length ? `
+        <div style="font-weight:600;font-size:13px;margin:14px 2px 6px;">Recorded on this device <span style="font-weight:400;color:var(--muted);">(only you can see these)</span></div>
+        <div class="rec-grid">${local.map(localCard).join("")}</div>
+      ` : ""}
     `;
   }
 
-  window.openAddRecordingModal = function () {
+  window.openAddRecordingModal = function (prefill) {
+    const pre = prefill && typeof prefill === "object" && !prefill.target ? prefill : {};
+    window._vdShareLocalId = pre.localId || null;
     let modal = document.getElementById("modal-add-recording");
     if (!modal) {
       modal = document.createElement("div");
@@ -2477,58 +2716,130 @@
       modal.className = "modal-backdrop";
       document.body.appendChild(modal);
     }
+    const batchOptions = state.batches.length
+      ? state.batches.map((b) => `<option value="${escapeHtml(b.id)}" ${b.id === pre.batch_id ? "selected" : ""}>${escapeHtml(b.name)}</option>`).join("")
+      : `<option value="">General Class</option>`;
     modal.innerHTML = `
       <div class="card modal-box">
         <div class="modal-head">
-          <h3>Add Class Recording</h3>
+          <h3>${pre.localId ? "Share Recording with Students" : "Add Class Recording"}</h3>
           <button type="button" class="close-modal" onclick="closeModal('modal-add-recording')">&times;</button>
         </div>
+        <p style="font-size:12.5px;color:var(--muted);line-height:1.5;margin:0 0 10px;">
+          ${pre.localId ? "1. Download the video below. 2. Upload it to YouTube and set visibility to <strong>Unlisted</strong>. 3. Paste the YouTube link here. Students will watch it inside VargDesk." : "Upload the video to YouTube as <strong>Unlisted</strong> and paste the link here. Students will watch it inside VargDesk."}
+        </p>
+        ${pre.localId ? `<button type="button" class="btn-outline btn-sm" style="margin-bottom:10px;" onclick="downloadRecording('${escapeHtml(pre.localId)}')">Download video</button>` : ""}
         <div class="form-group">
           <label>Title</label>
-          <input id="rec-new-title" type="text" placeholder="e.g. Quadratic Equations Lecture 1" />
+          <input id="rec-new-title" type="text" maxlength="120" value="${escapeHtml(pre.title || "")}" placeholder="e.g. Quadratic Equations Lecture 1" />
         </div>
         <div class="form-group">
           <label>Batch</label>
           <select id="rec-new-batch" style="padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg-page);color:var(--text);">
-            ${state.batches.length ? state.batches.map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join("") : `<option value="">General Class</option>`}
+            ${batchOptions}
           </select>
         </div>
         <div class="form-group">
-          <label>Video Link (MP4, Drive, or YouTube)</label>
-          <input id="rec-new-url" type="url" placeholder="https://..." />
+          <label>Video Link (YouTube, or any https:// video link)</label>
+          <input id="rec-new-url" type="url" placeholder="https://youtu.be/..." />
         </div>
         <div class="modal-actions">
           <button type="button" class="btn-outline btn-sm" onclick="closeModal('modal-add-recording')">Cancel</button>
-          <button type="button" class="btn-primary btn-sm" onclick="saveNewRecording()">Save Recording</button>
+          <button id="rec-save-btn" type="button" class="btn-primary btn-sm" onclick="saveNewRecording()">Save Recording</button>
         </div>
       </div>
     `;
     modal.classList.remove("hidden");
   };
 
-  window.saveNewRecording = function () {
-    const title = (document.getElementById("rec-new-title")?.value || "").trim();
-    const url = (document.getElementById("rec-new-url")?.value || "").trim();
-    const batchId = document.getElementById("rec-new-batch")?.value || "";
-    const batch = state.batches.find((b) => b.id === batchId);
-    if (!title || !url) { showToast("Enter title and video link."); return; }
-    state.recordings.unshift({
-      id: "rec_" + Date.now(),
-      title,
-      batch_id: batchId,
-      batch_name: batch ? batch.name : "General Class",
-      date: new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "short" }),
-      url
-    });
-    saveState();
-    closeModal("modal-add-recording");
-    renderRecordingsContent();
-    showToast("Recording added.");
-  };
-
-  window.playRecording = function (id) {
+  window.shareLocalRecording = function (id) {
     const rec = state.recordings.find((r) => r.id === id);
     if (!rec) return;
+    window.openAddRecordingModal({ localId: rec.id, title: rec.title, batch_id: rec.batch_id });
+  };
+
+  window.saveNewRecording = async function () {
+    const title = (document.getElementById("rec-new-title")?.value || "").trim();
+    const url = safeHttpUrl((document.getElementById("rec-new-url")?.value || "").trim());
+    const batchId = document.getElementById("rec-new-batch")?.value || "";
+    const batch = state.batches.find((b) => b.id === batchId);
+    if (!title) { showToast("Enter a title."); return; }
+    if (!url) { showToast("Enter a valid https:// video link."); return; }
+    if (!state.user || !state.user.id) { showToast("Please sign in again."); return; }
+    const btn = document.getElementById("rec-save-btn");
+    if (btn) { btn.disabled = true; btn.textContent = "Saving..."; }
+    try {
+      const res = await apiFetch("/api/recordings", {
+        method: "POST",
+        body: JSON.stringify({ teacher_id: state.user.id, title, url, batch_id: batchId, batch_name: batch ? batch.name : "General Class" })
+      });
+      if (!Array.isArray(state.serverRecordings)) state.serverRecordings = [];
+      state.serverRecordings.unshift(res.recording);
+      const lid = window._vdShareLocalId;
+      if (lid) {
+        const lr = state.recordings.find((r) => r.id === lid);
+        if (lr) lr.shared = true;
+        window._vdShareLocalId = null;
+      }
+      saveState();
+      closeModal("modal-add-recording");
+      renderRecordingsContent();
+      showToast("Recording shared with students.");
+    } catch (e) {
+      showToast(e.message || "Could not save. Check your internet and try again.");
+      if (btn) { btn.disabled = false; btn.textContent = "Save Recording"; }
+    }
+  };
+
+  window.deleteSharedRecording = async function (id) {
+    if (!confirm("Delete this recording for all students?")) return;
+    try {
+      await apiFetch(`/api/recordings/${encodeURIComponent(id)}?teacher_id=${encodeURIComponent(state.user.id)}`, { method: "DELETE" });
+      state.serverRecordings = (state.serverRecordings || []).filter((r) => r.id !== id);
+      saveState();
+      renderRecordingsContent();
+      showToast("Recording deleted.");
+    } catch (e) {
+      showToast(e.message || "Could not delete.");
+    }
+  };
+
+  window.closePlayRecording = function () {
+    const modal = document.getElementById("modal-play-recording");
+    if (modal) {
+      const v = modal.querySelector("video");
+      if (v) { try { v.pause(); } catch (e) { } }
+      modal.innerHTML = "";
+      modal.classList.add("hidden");
+    }
+    if (window._vdPlayUrl) { URL.revokeObjectURL(window._vdPlayUrl); window._vdPlayUrl = null; }
+  };
+
+  window.playRecording = async function (id) {
+    const rec = state.recordings.find((r) => r.id === id) || (state.serverRecordings || []).find((r) => r.id === id);
+    if (!rec) return;
+    let media = "";
+    let externalLink = "";
+    if (rec.local) {
+      let blob = null;
+      try { blob = await recDbGet("videos", rec.id); } catch (e) { }
+      if (!blob) { showToast("This recording's video file is not available on this device."); return; }
+      if (window._vdPlayUrl) URL.revokeObjectURL(window._vdPlayUrl);
+      window._vdPlayUrl = URL.createObjectURL(blob);
+      media = `<video src="${escapeHtml(window._vdPlayUrl)}" controls autoplay playsinline style="width:100%;max-height:60vh;border-radius:10px;background:#0F1115;"></video>`;
+    } else {
+      const link = safeHttpUrl(rec.url);
+      if (!link) { showToast("This recording has an invalid link."); return; }
+      externalLink = link;
+      const yt = youtubeId(link);
+      if (yt) {
+        media = `<div style="position:relative;padding-top:56.25%;border-radius:10px;overflow:hidden;background:#0F1115;"><iframe src="https://www.youtube-nocookie.com/embed/${yt}?rel=0&playsinline=1" title="${escapeHtml(rec.title)}" style="position:absolute;inset:0;width:100%;height:100%;border:0;" allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
+      } else if (/\.(mp4|webm|ogg)(\?|$)/i.test(link)) {
+        media = `<video src="${escapeHtml(link)}" controls autoplay playsinline style="width:100%;max-height:60vh;border-radius:10px;background:#0F1115;"></video>`;
+      } else {
+        media = `<p style="font-size:13px;color:var(--muted);">Tap below to open this class recording.</p>`;
+      }
+    }
     let modal = document.getElementById("modal-play-recording");
     if (!modal) {
       modal = document.createElement("div");
@@ -2536,26 +2847,36 @@
       modal.className = "modal-backdrop";
       document.body.appendChild(modal);
     }
-    const isVideoFile = /\.(mp4|webm|ogg)(\?|$)/i.test(rec.url) || rec.url.startsWith("blob:");
     modal.innerHTML = `
       <div class="card modal-box" style="max-width:640px;">
         <div class="modal-head">
           <h3>${escapeHtml(rec.title)}</h3>
-          <button type="button" class="close-modal" onclick="closeModal('modal-play-recording')">&times;</button>
+          <button type="button" class="close-modal" onclick="closePlayRecording()">&times;</button>
         </div>
-        ${isVideoFile
-        ? `<video src="${escapeHtml(rec.url)}" controls autoplay playsinline style="width:100%;max-height:60vh;border-radius:10px;background:#0F1115;"></video>`
-        : `<p style="font-size:13px;color:var(--muted);">Click below to open this class recording in a new tab.</p>`}
+        ${media}
         <div class="modal-actions">
-          <a href="${escapeHtml(rec.url)}" target="_blank" rel="noopener" class="btn-outline btn-sm" style="text-decoration:none;">Open External Link</a>
-          <button type="button" class="btn-primary btn-sm" onclick="closeModal('modal-play-recording')">Close</button>
+          ${rec.local
+        ? `<button type="button" class="btn-outline btn-sm" onclick="downloadRecording('${escapeHtml(rec.id)}')">Download</button>`
+        : `<a href="${escapeHtml(externalLink)}" target="_blank" rel="noopener" class="btn-outline btn-sm" style="text-decoration:none;">${youtubeId(externalLink) ? "Open in YouTube" : "Open Link"}</a>`}
+          <button type="button" class="btn-primary btn-sm" onclick="closePlayRecording()">Close</button>
         </div>
       </div>
     `;
     modal.classList.remove("hidden");
   };
 
+  window.downloadRecording = async function (id) {
+    const rec = state.recordings.find((r) => r.id === id);
+    if (!rec) return;
+    let blob = null;
+    try { blob = await recDbGet("videos", rec.id); } catch (e) { }
+    if (!blob) { showToast("This recording's video file is not available on this device."); return; }
+    downloadBlob(blob, rec.title);
+  };
+
   window.deleteRecording = function (id) {
+    const rec = state.recordings.find((r) => r.id === id);
+    if (rec && rec.local) recDbDelete("videos", rec.id).catch(() => { });
     state.recordings = state.recordings.filter((r) => r.id !== id);
     saveState();
     renderRecordingsContent();
@@ -2790,6 +3111,12 @@
   function escapeHtml(str) {
     return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
+
+  // Old recordings saved before this fix only had a temporary blob: link that dies on reload.
+  const deadBefore = state.recordings.length;
+  state.recordings = state.recordings.filter((r) => r.local || !String(r.url || "").startsWith("blob:"));
+  if (state.recordings.length !== deadBefore) saveState();
+  recoverOrphanRecordings();
 
   applyTheme();
   bindSilentFocusObserver();
