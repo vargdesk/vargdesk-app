@@ -1966,12 +1966,22 @@
     if (state.live.sharing && screenStream) {
       vid.srcObject = screenStream;
       vid.muted = true;
+      vid.play().catch(() => { });
     } else if (state.user?.role === "teacher" && localStream) {
       vid.srcObject = localStream;
       vid.muted = true;
+      vid.play().catch(() => { });
     } else if (remoteStream) {
       vid.srcObject = remoteStream;
       vid.muted = false;
+      vid.play().catch(() => {
+        vid.muted = true;
+        vid.play().catch(() => { });
+        showToast("Tap video to unmute teacher audio.");
+      });
+      vid.onclick = () => {
+        if (vid.muted) { vid.muted = false; vid.play().catch(() => { }); }
+      };
     }
   }
 
@@ -2007,6 +2017,13 @@
             if (res && res.peers) {
               state.live.students = res.peers.filter((p) => p.role !== "teacher").map((p) => ({ id: p.socketId, name: p.userName, raised: false }));
               renderLiveRoster();
+              if (state.user?.role === "teacher") {
+                for (const p of res.peers) {
+                  if (p.socketId !== socket.id && p.role !== "teacher") {
+                    await sendOfferToPeer(p.socketId);
+                  }
+                }
+              }
             }
           }
         );
@@ -2017,13 +2034,8 @@
           state.live.students.push({ id: socketId, name: userName, raised: false });
           renderLiveRoster();
         }
-        const activeStream = state.live.sharing && screenStream ? screenStream : localStream;
-        if (state.user?.role === "teacher" && activeStream) {
-          const pc = createPeerConnection(socketId);
-          activeStream.getTracks().forEach((track) => pc.addTrack(track, activeStream));
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          socket.emit("webrtc-signal", { to: socketId, signal: { type: "offer", sdp: offer } });
+        if (state.user?.role === "teacher") {
+          await sendOfferToPeer(socketId);
         }
       });
 
@@ -2031,13 +2043,26 @@
         let pc = peerConnections.get(from) || createPeerConnection(from);
         if (signal.type === "offer") {
           await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+          if (pc._iceQueue && pc._iceQueue.length) {
+            for (const c of pc._iceQueue) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) { } }
+            pc._iceQueue = [];
+          }
           const ans = await pc.createAnswer();
           await pc.setLocalDescription(ans);
           socket.emit("webrtc-signal", { to: from, signal: { type: "answer", sdp: ans } });
         } else if (signal.type === "answer") {
           await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+          if (pc._iceQueue && pc._iceQueue.length) {
+            for (const c of pc._iceQueue) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) { } }
+            pc._iceQueue = [];
+          }
         } else if (signal.candidate) {
-          try { await pc.addIceCandidate(new RTCIceCandidate(signal.candidate)); } catch (e) { }
+          if (pc.remoteDescription && pc.remoteDescription.type) {
+            try { await pc.addIceCandidate(new RTCIceCandidate(signal.candidate)); } catch (e) { }
+          } else {
+            pc._iceQueue = pc._iceQueue || [];
+            pc._iceQueue.push(signal.candidate);
+          }
         }
       });
 
@@ -2083,8 +2108,21 @@
     }
   }
 
+  async function sendOfferToPeer(socketId) {
+    const activeStream = state.live.sharing && screenStream ? screenStream : localStream;
+    if (!activeStream || !socket) return;
+    const oldPc = peerConnections.get(socketId);
+    if (oldPc) { oldPc.close(); peerConnections.delete(socketId); }
+    const pc = createPeerConnection(socketId);
+    activeStream.getTracks().forEach((track) => pc.addTrack(track, activeStream));
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    socket.emit("webrtc-signal", { to: socketId, signal: { type: "offer", sdp: offer } });
+  }
+
   function createPeerConnection(targetSocketId) {
     const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    pc._iceQueue = [];
     peerConnections.set(targetSocketId, pc);
 
     pc.onicecandidate = (e) => {
@@ -2094,7 +2132,12 @@
     };
 
     pc.ontrack = (e) => {
-      remoteStream = e.streams[0];
+      if (e.streams && e.streams[0]) {
+        remoteStream = e.streams[0];
+      } else {
+        if (!remoteStream) remoteStream = new MediaStream();
+        remoteStream.addTrack(e.track);
+      }
       attachVideoStream();
     };
     return pc;
