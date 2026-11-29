@@ -990,9 +990,11 @@
               body: JSON.stringify({ identifier, password, otp })
             });
             state.user = res.user;
+            if (signupRole === "teacher") state.needsCoachingSetup = true;
             saveState();
             await syncFromBackend();
             goHome();
+            if (signupRole === "teacher") openCoachingSetupModal();
           } else {
             if (!otp) { showToast("Please enter the OTP to verify your " + contactChannel + "."); return; }
             const name = (document.getElementById("auth-name")?.value || "").trim();
@@ -1011,7 +1013,7 @@
                 phone: contactChannel === "phone" ? identifier : null,
                 password,
                 role: signupRole,
-                batchId: "b1",
+                batchId: null,
                 isMinor,
                 guardianName,
                 guardianContact,
@@ -1116,6 +1118,7 @@
       setActiveDock("nav-btn-home");
       showOnlyScreen("screen-home");
       renderHomeContent();
+      if (state.user?.role === "teacher" && state.needsCoachingSetup) openCoachingSetupModal();
     }, ev, false, false);
   };
 
@@ -1128,7 +1131,7 @@
     }
   };
 
-  window.joinBatchByCode = function () {
+  window.joinBatchByCode = async function () {
     if (!checkRateLimit("joining batch")) return;
     const input = document.getElementById("join-batch-code-input");
     const code = (input?.value || "").trim().toUpperCase();
@@ -1140,6 +1143,18 @@
       showToast(`No batch found with ID "${code}".`);
       return;
     }
+    try {
+      await apiFetch("/api/batches/join", {
+        method: "POST",
+        body: JSON.stringify({ batchId: found.id, userId: state.user?.id, userName: state.user?.name })
+      });
+    } catch (e) { }
+    if (state.user) state.user.batch_id = found.id;
+    if (!Array.isArray(found.members)) found.members = [];
+    if (state.user?.name && !found.members.some((m) => m.name === state.user.name)) {
+      found.members.push({ id: state.user.id || Date.now(), name: state.user.name, role: state.user.role || "student" });
+    }
+    saveState();
     showToast(`Joined ${found.name}`);
     window.openBatch(found.id, "assignments");
   };
@@ -1287,7 +1302,10 @@
                 <p style="font-size:13px;color:var(--muted);">${escapeHtml(b.schedule)}</p>
                 <div class="batch-meta">
                   <span>${b.student_count || 0} students</span>
-                  <span>Open Batch &rarr;</span>
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    ${isTeacher ? `<button type="button" class="btn-outline btn-sm" style="padding:2px 8px;font-size:11px;color:var(--brick);" onclick="deleteBatch('${escapeHtml(b.id)}', event)">Delete</button>` : ""}
+                    <span>Open Batch &rarr;</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1307,6 +1325,7 @@
       setActiveDock(state.batchTab === "attendance" ? "nav-btn-attendance" : "nav-btn-home");
       showOnlyScreen("screen-batch");
       renderBatchContent();
+      if (state.batchTab === "students") loadBatchMembers(state.selectedBatchId);
     }, ev, false, false);
   };
 
@@ -1337,15 +1356,72 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn-primary btn-sm" onclick="openLiveWindow('${batch.id}', event)">${isTeacher ? "Start Live Class" : "Join Live Class"}</button>
           ${isTeacher ? `<button type="button" class="btn-outline btn-sm" onclick="openAssignmentModal()">+ Add Assignment</button>` : ""}
+          ${isTeacher ? `<button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="deleteBatch('${escapeHtml(batch.id)}', event)">Delete Batch</button>` : ""}
         </div>
       </div>
 
       <div class="pill-switch" style="margin-bottom:16px;">
         <button type="button" class="pill-btn ${state.batchTab === "assignments" ? "active" : ""}" onclick="openBatch('${batch.id}', 'assignments', event)">Assignments</button>
+        <button type="button" class="pill-btn ${state.batchTab === "students" ? "active" : ""}" onclick="openBatch('${batch.id}', 'students', event)">Students</button>
         ${isTeacher ? `<button type="button" class="pill-btn ${state.batchTab === "attendance" ? "active" : ""}" onclick="openBatch('${batch.id}', 'attendance', event)">Attendance &amp; Focus</button>` : ""}
       </div>
 
-      ${state.batchTab === "attendance" && isTeacher ? renderAttendanceSection() : renderAssignmentsSection(batchAssigns, isTeacher)}
+      ${state.batchTab === "attendance" && isTeacher
+        ? renderAttendanceSection()
+        : state.batchTab === "students"
+          ? renderBatchStudentsSection(batch)
+          : renderAssignmentsSection(batchAssigns, isTeacher)}
+    `;
+  }
+
+
+  async function loadBatchMembers(batchId) {
+    if (!batchId) return;
+    try {
+      const res = await apiFetch(`/api/batches/${encodeURIComponent(batchId)}/members`);
+      const batch = state.batches.find((b) => b.id === batchId);
+      if (batch && Array.isArray(res.members)) {
+        batch.members = res.members;
+        saveState();
+        if (state.batchTab === "students" && !document.getElementById("screen-batch")?.classList.contains("hidden")) {
+          renderBatchContent();
+        }
+      }
+    } catch (e) { }
+  }
+
+  function renderBatchStudentsSection(batch) {
+    const members = Array.isArray(batch.members) ? batch.members.slice() : [];
+    const fromLogs = (state.attendanceLogs || [])
+      .filter((l) => l.batch_name === batch.id || l.batch_name === batch.name)
+      .map((l) => ({ name: l.student_name, role: "student" }));
+    fromLogs.forEach((m) => {
+      if (m.name && !members.some((x) => x.name === m.name)) members.push(m);
+    });
+    if (state.user && (state.user.batch_id === batch.id || state.user.role === "teacher") && state.user.name) {
+      if (!members.some((x) => x.name === state.user.name)) {
+        members.unshift({ name: state.user.name, role: state.user.role || "student" });
+      }
+    }
+    return `
+      <div class="card">
+        <div class="setting-row">
+          <strong>Joined Members (${members.length})</strong>
+          <button type="button" class="btn-outline btn-sm" onclick="openBatch('${escapeHtml(batch.id)}', 'students')">Refresh</button>
+        </div>
+        ${members.length === 0 ? `<div class="att-row" style="color:var(--muted);">No students joined this batch yet.</div>` : members.map((m) => {
+      const ini = (m.name || "S").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+      return `
+            <div class="att-row" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span class="dock-nav-avatar" style="width:30px;height:30px;font-size:11px;">${escapeHtml(ini)}</span>
+                <strong>${escapeHtml(m.name)}</strong>
+              </div>
+              <span class="status-pill status-present">${escapeHtml((m.role || "student").toUpperCase())}</span>
+            </div>
+          `;
+    }).join("")}
+      </div>
     `;
   }
 
@@ -2902,6 +2978,74 @@
   }
 
 
+
+
+  window.openCoachingSetupModal = function () {
+    let modal = document.getElementById("modal-coaching-setup");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "modal-coaching-setup";
+      modal.className = "modal-backdrop";
+      document.body.appendChild(modal);
+    }
+    modal.innerHTML = `
+      <div class="card modal-box" style="max-width:440px;">
+        <div class="modal-head">
+          <h3>Set Up Your Coaching</h3>
+          <button type="button" class="close-modal" onclick="skipCoachingSetup()">&times;</button>
+        </div>
+        <p style="font-size:13px;color:var(--muted);line-height:1.5;">
+          Enter your Coaching or Academy name. Students will see this name at the top of the app.
+        </p>
+        <div class="form-group">
+          <label>Coaching / Institute Name</label>
+          <input id="setup-coaching-input" type="text" placeholder="e.g. Sharma Maths Academy" value="${escapeHtml(state.coachingName === "VargDesk Coaching" ? "" : state.coachingName)}" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-outline btn-sm" onclick="skipCoachingSetup()">Skip</button>
+          <button type="button" class="btn-primary btn-sm" onclick="saveCoachingSetup()">Save &amp; Continue</button>
+        </div>
+      </div>
+    `;
+    modal.classList.remove("hidden");
+  };
+
+  window.skipCoachingSetup = function () {
+    state.needsCoachingSetup = false;
+    saveState();
+    closeModal("modal-coaching-setup");
+  };
+
+  window.saveCoachingSetup = function () {
+    const val = (document.getElementById("setup-coaching-input")?.value || "").trim();
+    if (!val) { showToast("Please enter your coaching name."); return; }
+    state.coachingName = val;
+    state.needsCoachingSetup = false;
+    saveState();
+    updateHeader();
+    closeModal("modal-coaching-setup");
+    showToast(`Welcome to ${val}! Click + New Batch to create your first batch.`);
+  };
+
+  window.deleteBatch = async function (batchId, ev) {
+    if (ev) ev.stopPropagation();
+    if (state.user?.role !== "teacher") return;
+    if (!confirm("Delete this batch? This cannot be undone.")) return;
+    try {
+      await apiFetch(`/api/batches/${encodeURIComponent(batchId)}`, { method: "DELETE" });
+    } catch (e) { }
+    state.batches = state.batches.filter((b) => b.id !== batchId);
+    if (state.selectedBatchId === batchId) {
+      state.selectedBatchId = state.batches[0] ? state.batches[0].id : "";
+    }
+    saveState();
+    if (!document.getElementById("screen-batch")?.classList.contains("hidden")) {
+      window.goHome();
+    } else {
+      renderHomeContent();
+    }
+    showToast("Batch deleted.");
+  };
 
   window.openVideoGuide = function () {
     let modal = document.getElementById("modal-video-guide");
