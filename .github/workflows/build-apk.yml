@@ -1,4 +1,4 @@
-﻿name: Build VargDesk Android APK
+name: Build VargDesk Android APK
 
 on:
   push:
@@ -63,22 +63,160 @@ jobs:
               bg.convert("RGB").save(f"{folder}/ic_launcher_round.png")
           EOF
 
-      - name: Configure AndroidManifest & VersionCode
+      - name: Configure AndroidManifest, In-App Updater & VersionCode
         run: |
           python3 - << 'EOF'
-          import re
+          import re, glob, os
           p = "android/app/src/main/AndroidManifest.xml"
           s = open(p).read()
           perms = (
             '    <uses-permission android:name="android.permission.CAMERA" />\n'
             '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
             '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n'
+            '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n'
           )
           if "android.permission.CAMERA" not in s:
               s = s.replace("<application", perms + "<application", 1)
+          elif "REQUEST_INSTALL_PACKAGES" not in s:
+              s = s.replace("<application", '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n<application', 1)
           if "resizeableActivity" not in s:
               s = s.replace("<activity", '<activity android:resizeableActivity="false"', 1)
           open(p, "w").write(s)
+
+          fp = "android/app/src/main/res/xml/file_paths.xml"
+          if os.path.exists(fp):
+              fps = open(fp).read()
+              if "apk_cache" not in fps:
+                  fps = fps.replace("</paths>", '    <cache-path name="apk_cache" path="." />\n</paths>', 1)
+                  open(fp, "w").write(fps)
+
+          ma_files = glob.glob("android/app/src/main/java/**/MainActivity.java", recursive=True)
+          if ma_files:
+              ma_path = ma_files[0]
+              ma = open(ma_path).read()
+              pkg_match = re.search(r'package\s+([^;]+);', ma)
+              pkg = pkg_match.group(1) if pkg_match else "com.vargdesk.app"
+              new_ma = f"""package {pkg};
+
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.provider.Settings;
+          import android.webkit.JavascriptInterface;
+          import androidx.core.content.FileProvider;
+          import com.getcapacitor.BridgeActivity;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.InputStream;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+
+          public class MainActivity extends BridgeActivity {{
+              @Override
+              public void onCreate(Bundle savedInstanceState) {{
+                  super.onCreate(savedInstanceState);
+                  if (this.bridge != null && this.bridge.getWebView() != null) {{
+                      this.bridge.getWebView().addJavascriptInterface(new VargDeskUpdater(), "VargDeskUpdater");
+                  }}
+              }}
+
+              public class VargDeskUpdater {{
+                  @JavascriptInterface
+                  public void downloadAndInstall(final String apkUrl) {{
+                      new Thread(new Runnable() {{
+                          @Override
+                          public void run() {{
+                              try {{
+                                  String currentUrl = apkUrl;
+                                  HttpURLConnection conn = null;
+                                  for (int i = 0; i < 6; i++) {{
+                                      conn = (HttpURLConnection) new URL(currentUrl).openConnection();
+                                      conn.setInstanceFollowRedirects(true);
+                                      conn.setConnectTimeout(15000);
+                                      conn.setReadTimeout(30000);
+                                      int code = conn.getResponseCode();
+                                      if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {{
+                                          String loc = conn.getHeaderField("Location");
+                                          conn.disconnect();
+                                          if (loc == null) break;
+                                          currentUrl = loc;
+                                      }} else {{
+                                          break;
+                                      }}
+                                  }}
+                                  int total = conn.getContentLength();
+                                  File outFile = new File(getCacheDir(), "vargdesk-update.apk");
+                                  InputStream in = conn.getInputStream();
+                                  FileOutputStream out = new FileOutputStream(outFile);
+                                  byte[] buf = new byte[8192];
+                                  long downloaded = 0;
+                                  int lastPct = -1;
+                                  int n;
+                                  while ((n = in.read(buf)) != -1) {{
+                                      out.write(buf, 0, n);
+                                      downloaded += n;
+                                      if (total > 0) {{
+                                          final int pct = (int) ((downloaded * 100L) / total);
+                                          if (pct != lastPct && (pct % 2 == 0 || pct == 100)) {{
+                                              lastPct = pct;
+                                              runOnUiThread(new Runnable() {{
+                                                  @Override
+                                                  public void run() {{
+                                                      if (bridge != null && bridge.getWebView() != null) {{
+                                                          bridge.getWebView().evaluateJavascript("window.onApkDownloadProgress && window.onApkDownloadProgress(" + pct + ");", null);
+                                                      }}
+                                                  }}
+                                              }});
+                                          }}
+                                      }}
+                                  }}
+                                  out.flush();
+                                  out.close();
+                                  in.close();
+                                  conn.disconnect();
+
+                                  runOnUiThread(new Runnable() {{
+                                      @Override
+                                      public void run() {{
+                                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {{
+                                              if (bridge != null && bridge.getWebView() != null) {{
+                                                  bridge.getWebView().evaluateJavascript("window.onApkDownloadStatus && window.onApkDownloadStatus('permission');", null);
+                                              }}
+                                              Intent permIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+                                              permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                              startActivity(permIntent);
+                                              return;
+                                          }}
+                                          Uri apkUri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", outFile);
+                                          Intent intent = new Intent(Intent.ACTION_VIEW);
+                                          intent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                                          intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                                          startActivity(intent);
+                                          if (bridge != null && bridge.getWebView() != null) {{
+                                              bridge.getWebView().evaluateJavascript("window.onApkDownloadStatus && window.onApkDownloadStatus('installing');", null);
+                                          }}
+                                      }}
+                                  }});
+                              }} catch (final Exception e) {{
+                                  runOnUiThread(new Runnable() {{
+                                      @Override
+                                      public void run() {{
+                                          if (bridge != null && bridge.getWebView() != null) {{
+                                              String msg = String.valueOf(e.getMessage()).replace("'", "");
+                                              bridge.getWebView().evaluateJavascript("window.onApkDownloadError && window.onApkDownloadError('" + msg + "');", null);
+                                          }}
+                                      }}
+                                  }});
+                              }}
+                          }}
+                      }}).start();
+                  }}
+              }}
+          }}
+          """
+              import textwrap
+              open(ma_path, "w").write(textwrap.dedent(new_ma))
 
           g = "android/app/build.gradle"
           gs = open(g).read()
