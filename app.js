@@ -1060,11 +1060,32 @@
     if (acceptBtn) acceptBtn.disabled = true;
     if (playBtn) playBtn.textContent = "Pause Audio";
 
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(LEGAL_DICTATION_TEXT);
-      u.rate = 1.05;
-      window.speechSynthesis.speak(u);
+    if ("speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
+      try {
+        window.speechSynthesis.cancel();
+        const speakNow = () => {
+          const u = new SpeechSynthesisUtterance(LEGAL_DICTATION_TEXT);
+          u.lang = "en-IN";
+          u.volume = 1;
+          u.rate = 1.0;
+          u.onerror = () => {
+            if (status) status.textContent = "Reading mode (tap Replay for audio)";
+          };
+          window.speechSynthesis.speak(u);
+        };
+        const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+        if (voices.length) {
+          speakNow();
+        } else {
+          window.speechSynthesis.onvoiceschanged = () => {
+            window.speechSynthesis.onvoiceschanged = null;
+            speakNow();
+          };
+          speakNow();
+        }
+      } catch (e) { }
+    } else if (status) {
+      status.textContent = "Please read policy below...";
     }
 
     const totalMs = 9000;
