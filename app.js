@@ -691,7 +691,7 @@
                   </label>
                   <div id="guardian-inputs" class="hidden" style="display:grid;gap:6px;margin-top:6px;">
                     <input id="auth-g-name" type="text" placeholder="Parent / Guardian Name" />
-                    <input id="auth-g-contact" type="text" placeholder="Parent Email or Phone" />
+                    <input id="auth-g-contact" type="text" placeholder="Parent Email" />
                   </div>
                 </div>
               ` : ""}
@@ -704,14 +704,10 @@
 
             <div class="form-group">
               <div class="vd-auth-label-row">
-                <label>${contactChannel === "email" ? "Email Address" : "Mobile Number (10 digits)"}</label>
-                <div class="vd-inline-seg">
-                  <button type="button" class="${contactChannel === "email" ? "active" : ""}" data-chan="email">Email</button>
-                  <button type="button" class="${contactChannel === "phone" ? "active" : ""}" data-chan="phone">Mobile</button>
-                </div>
+                <label>Email Address</label>
               </div>
               <div style="display:flex;gap:8px;">
-                <input id="auth-identifier" type="${contactChannel === "email" ? "email" : "tel"}" required placeholder="${contactChannel === "email" ? "name@vargdesk.app" : "9876543210"}" />
+                <input id="auth-identifier" type="email" required placeholder="name@gmail.com" />
                 <button type="button" class="btn-outline btn-sm" id="btn-send-otp" style="white-space:nowrap;height:36px;">Send OTP</button>
               </div>
             </div>
@@ -784,7 +780,7 @@
     document.getElementById("btn-send-otp").onclick = async () => {
       if (!checkRateLimit("sending OTP")) return;
       const identifier = (document.getElementById("auth-identifier")?.value || "").trim();
-      if (!identifier) { showToast("Enter email or mobile number first."); return; }
+      if (!identifier) { showToast("Enter your email address first."); return; }
       try {
         const res = await apiFetch("/api/auth/send-otp", {
           method: "POST",
