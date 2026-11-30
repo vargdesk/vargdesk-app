@@ -2094,11 +2094,15 @@
     }
     btn.classList.remove("hidden");
     btn.onclick = () => {
-      const aud = document.getElementById("remote-teacher-audio") || mediaEl;
-      if (aud) {
-        aud.muted = false;
-        aud.volume = 1;
-        aud.play().catch(() => { });
+      document.querySelectorAll("audio").forEach((a) => {
+        a.muted = false;
+        a.volume = 1;
+        a.play().catch(() => { });
+      });
+      if (mediaEl) {
+        mediaEl.muted = false;
+        mediaEl.volume = 1;
+        mediaEl.play().catch(() => { });
       }
       btn.classList.add("hidden");
     };
@@ -2371,7 +2375,9 @@
           document.body.appendChild(aud);
         }
         aud.srcObject = new MediaStream([e.track]);
-        aud.play().catch(() => { });
+        aud.muted = false;
+        aud.volume = 1;
+        aud.play().catch(() => { showUnmuteButton(aud); });
       }
       if (e.track && e.track.kind === "video") {
         const stInfo = state.live.students.find((st) => st.id === targetSocketId);
