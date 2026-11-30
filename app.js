@@ -1,4 +1,5 @@
-(function () {
+min-height: 100vh;
+        display: flex;(function () {
   "use strict";
 
   const API_BASE_URL =
@@ -127,8 +128,7 @@
     style.id = "vargdesk-auth-redesign-css";
     style.textContent = `
       .vd-auth-shell {
-        min-height: 100vh;
-        display: flex;
+
         align-items: center;
         justify-content: center;
         padding: 16px;
@@ -412,8 +412,8 @@
       recording: false,
       locked: false,
       capacity: 50,
-      camFacingMode: "user",
-      camFacing: "Front Camera · Teacher",
+      camFacingMode: "environment",
+      camFacing: "Back Camera · Notebook",
       rotated: false,
       chatEnabled: true,
       sidebarTab: "students",
@@ -894,7 +894,7 @@
     document.getElementById("btn-back-login")?.addEventListener("click", () => { state.authMode = "login"; renderAuthScreen(); });
     document.getElementById("btn-forgot-pass")?.addEventListener("click", () => { state.authMode = "forgot"; renderAuthScreen(); });
     document.getElementById("btn-captcha-refresh")?.addEventListener("click", drawCaptcha);
-    document.getElementById("btn-open-legal")?.addEventListener("click", () => openLegalModal());
+    document.getElementById("btn-open-legal")?.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); openLegalModal(); });
     document.getElementById("btn-watch-guide-auth")?.addEventListener("click", () => window.openVideoGuide());
 
     document.querySelectorAll("[data-srole]").forEach((b) => { b.onclick = () => { signupRole = b.getAttribute("data-srole"); renderAuthScreen(); }; });
@@ -1030,7 +1030,8 @@
         }
       };
 
-      if (!state.legalAccepted) {
+      const termsChecked = document.getElementById("auth-terms-check")?.checked;
+      if (!state.legalAccepted || !termsChecked) {
         openLegalModal(proceedAuth);
       } else {
         await proceedAuth();
@@ -1060,52 +1061,73 @@
     if (acceptBtn) acceptBtn.disabled = true;
     if (playBtn) playBtn.textContent = "Pause Audio";
 
+    let ttsActive = false;
+    let finished = false;
+    const finishDictation = () => {
+      if (finished) return;
+      finished = true;
+      clearInterval(dictationTimer);
+      if (fill) fill.style.width = "100%";
+      if (status) status.textContent = "Completed 100%";
+      if (acceptBtn) acceptBtn.disabled = false;
+    };
+
     const nativeTts = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech;
     if (nativeTts && typeof nativeTts.speak === "function") {
+      ttsActive = true;
       try {
         nativeTts.stop().catch(() => { }).finally(() => {
-          nativeTts.speak({ text: LEGAL_DICTATION_TEXT, lang: "en-IN", rate: 1.0, volume: 1.0 }).catch(() => { });
+          nativeTts.speak({ text: LEGAL_DICTATION_TEXT, lang: "en-IN", rate: 1.0, volume: 1.0 })
+            .then(() => { if (!dictationPaused) finishDictation(); })
+            .catch(() => { ttsActive = false; });
         });
-      } catch (e) { }
+      } catch (e) { ttsActive = false; }
     } else if ("speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
+      ttsActive = true;
       try {
         window.speechSynthesis.cancel();
+        let speechStarted = false;
         const speakNow = () => {
+          if (speechStarted) return;
           const u = new SpeechSynthesisUtterance(LEGAL_DICTATION_TEXT);
           u.lang = "en-IN";
           u.volume = 1;
           u.rate = 1.0;
+          u.onstart = () => { speechStarted = true; };
+          u.onend = () => { if (!dictationPaused) finishDictation(); };
           u.onerror = () => {
+            if (!speechStarted) return;
+            ttsActive = false;
             if (status) status.textContent = "Reading mode (tap Replay for audio)";
           };
+          window._vdUtterance = u;
           window.speechSynthesis.speak(u);
         };
         const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
         if (voices.length) {
-          speakNow();
+          setTimeout(speakNow, 50);
         } else {
           window.speechSynthesis.onvoiceschanged = () => {
             window.speechSynthesis.onvoiceschanged = null;
-            speakNow();
+            if (!speechStarted) speakNow();
           };
-          speakNow();
+          setTimeout(speakNow, 50);
         }
-      } catch (e) { }
+      } catch (e) { ttsActive = false; }
     } else if (status) {
       status.textContent = "Please read policy below...";
     }
 
-    const totalMs = 9000;
+    const totalMs = Math.max(15000, LEGAL_DICTATION_TEXT.split(/\s+/).length * 430);
     dictationTimer = setInterval(() => {
-      if (dictationPaused) return;
+      if (dictationPaused || finished) return;
       dictationElapsed += 200;
-      const pct = Math.min(100, Math.round((dictationElapsed / totalMs) * 100));
+      const rawPct = Math.round((dictationElapsed / totalMs) * 100);
+      const maxWaitMs = totalMs + 15000;
+      const pct = ttsActive && dictationElapsed < maxWaitMs ? Math.min(95, rawPct) : Math.min(100, rawPct);
       if (fill) fill.style.width = pct + "%";
       if (status) status.textContent = pct < 100 ? `Listening... ${pct}%` : "Completed 100%";
-      if (pct >= 100) {
-        clearInterval(dictationTimer);
-        if (acceptBtn) acceptBtn.disabled = false;
-      }
+      if (pct >= 100) finishDictation();
     }, 200);
   };
 
@@ -1170,6 +1192,7 @@
     const input = document.getElementById("join-batch-code-input");
     const code = (input?.value || "").trim().toUpperCase();
     if (!code) { showToast("Enter a Batch ID first."); return; }
+    await syncFromBackend();
     const found = state.batches.find(
       (b) => getBatchCode(b).toUpperCase() === code || String(b.id).toUpperCase() === code
     );
@@ -1610,7 +1633,10 @@
     };
     try {
       await apiFetch("/api/batches", { method: "POST", body: JSON.stringify(newBatch) });
-    } catch (e) { }
+    } catch (e) {
+      showToast("Server could not save batch: " + (e.message || "Update server.js"));
+      return;
+    }
     state.batches.push(newBatch);
     if (!state.selectedBatchId) state.selectedBatchId = newBatch.id;
     saveState();
@@ -1776,7 +1802,7 @@
             <img src="logo.png" alt="VargDesk" style="width:42px;height:42px;object-fit:contain;" />
             <div>
               <h3>VargDesk</h3>
-              <p style="font-size:12.5px;color:var(--muted);">Version 2.0 (Build #${APP_BUILD_NUMBER}) · Desktop Web &amp; Android APK</p>
+              <p style="font-size:12.5px;color:var(--muted);">Version ${APP_BUILD_NUMBER ? "1.0." + APP_BUILD_NUMBER : "2.0"} (Build #${APP_BUILD_NUMBER}) · Desktop Web &amp; Android APK</p>
             </div>
           </div>
           <p style="font-size:13px;color:var(--muted);">Built for focused live classes, inbuilt Jamboard whiteboard, 5-mode assignments, silent focus tracking, and DPDP Act 2023 compliance.</p>
@@ -1922,6 +1948,7 @@
     profilePassBoxOpen = false;
     profileVerifiedPass = "";
     state.user = null;
+    state.legalAccepted = false;
     state.live.open = false;
     saveState();
     renderAuthScreen();
@@ -1938,149 +1965,35 @@
     });
   }
 
-  let currentIceServers = ICE_SERVERS;
-  let iceServersFetchedAt = 0;
-  const iceQueues = new Map();     // socketId -> ICE candidates that arrived before the remote description
-  const signalChains = new Map();  // socketId -> Promise, so offer/answer/candidates are handled strictly in order
-
-  // STUN alone fails for many mobile-data students; the server hands out TURN relay credentials when configured.
-  async function loadIceServers() {
-    if (Date.now() - iceServersFetchedAt < 30 * 60 * 1000) return;
-    try {
-      const data = await Promise.race([
-        apiFetch("/api/ice-servers"),
-        new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 3500))
-      ]);
-      if (data && Array.isArray(data.iceServers) && data.iceServers.length) {
-        currentIceServers = data.iceServers;
-        iceServersFetchedAt = Date.now();
-      }
-    } catch (e) { /* keep the built-in STUN list */ }
-  }
-
   async function startLocalMedia() {
-    const mode = state.live.camFacingMode || "user";
-    const attempts = [
-      { video: { facingMode: mode }, audio: true },
-      { video: true, audio: true },
-      { video: { facingMode: mode }, audio: false },
-      { video: false, audio: true }
-    ];
-    // Stop the old camera first: many Android phones cannot open front and back cameras at the same time.
-    if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
-    let stream = null;
-    for (const constraints of attempts) {
+    try {
+      if (localStream) localStream.getTracks().forEach((t) => t.stop());
+      localStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: state.live.camFacingMode || "environment" } },
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+      localStream.getAudioTracks().forEach((t) => (t.enabled = state.live.mic !== false));
+      localStream.getVideoTracks().forEach((t) => (t.enabled = state.live.cam !== false));
+      replaceOutgoingVideoTrack(localStream.getVideoTracks()[0]);
+      attachVideoStream();
+    } catch (err) {
       try {
-        stream = await navigator.mediaDevices.getUserMedia(constraints);
-        break;
-      } catch (err) {
-        if (err && (err.name === "NotAllowedError" || err.name === "SecurityError")) break;
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+        localStream.getAudioTracks().forEach((t) => (t.enabled = state.live.mic !== false));
+      } catch (e2) {
+        showToast("Camera/Mic permission not granted.");
       }
     }
-    if (!stream) {
-      showToast("Camera/Mic permission not granted or no camera found.");
-      return;
-    }
-    localStream = stream;
-    stream.getAudioTracks().forEach((t) => (t.enabled = state.live.mic !== false));
-    stream.getVideoTracks().forEach((t) => (t.enabled = state.live.cam !== false));
-    const vTrack = stream.getVideoTracks()[0];
-    const aTrack = stream.getAudioTracks()[0];
-    // Students already connected must keep getting sound AND video from the new tracks.
-    if (vTrack && !(state.live.sharing && screenStream)) replaceOutgoingTrack("video", vTrack);
-    if (aTrack) replaceOutgoingTrack("audio", aTrack);
-    if (!aTrack) showToast("Microphone not available \u2014 students will not hear you.");
-    else if (!vTrack) showToast("Camera not available \u2014 students will only hear you.");
-    attachVideoStream();
-    offerToWaitingStudents();
   }
 
-  function replaceOutgoingTrack(kind, newTrack) {
-    if (!newTrack) return;
-    peerConnections.forEach((pc) => {
-      const sender = pc.getSenders().find((s) => (s.track ? s.track.kind === kind : false));
-      if (sender) sender.replaceTrack(newTrack).catch(() => { });
-    });
-  }
-
-  function offerToWaitingStudents() {
-    if (state.user?.role !== "teacher" || !socket) return;
-    state.live.students.forEach((st) => { offerToStudent(st.id); });
-  }
-
-  async function offerToStudent(socketId) {
-    if (state.user?.role !== "teacher" || !socket) return;
-    const sharingNow = Boolean(state.live.sharing && screenStream);
-    const vTrack = (sharingNow ? screenStream.getVideoTracks()[0] : null) || (localStream && localStream.getVideoTracks()[0]) || null;
-    const aTrack = (localStream && localStream.getAudioTracks()[0]) || null;
-    if (!vTrack && !aTrack) return;
-    const existing = peerConnections.get(socketId);
-    if (existing && existing.connectionState !== "closed" && existing.connectionState !== "failed") return;
-    if (existing) { try { existing.close(); } catch (e) { } }
+  async function startStudentAudio() {
     try {
-      const pc = createPeerConnection(socketId);
-      const outgoing = new MediaStream([vTrack, aTrack].filter(Boolean));
-      if (vTrack) pc.addTrack(vTrack, outgoing);
-      if (aTrack) pc.addTrack(aTrack, outgoing);
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      socket.emit("webrtc-signal", { to: socketId, signal: { type: "offer", sdp: offer } });
+      if (localStream) localStream.getTracks().forEach((t) => t.stop());
+      localStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+      localStream.getAudioTracks().forEach((t) => (t.enabled = state.live.mic !== false));
     } catch (e) { }
-  }
-
-  async function restartIceFor(socketId) {
-    const pc = peerConnections.get(socketId);
-    if (!pc || pc.signalingState !== "stable" || !socket) return;
-    try {
-      const offer = await pc.createOffer({ iceRestart: true });
-      await pc.setLocalDescription(offer);
-      socket.emit("webrtc-signal", { to: socketId, signal: { type: "offer", sdp: offer } });
-    } catch (e) { }
-  }
-
-  async function flushIceQueue(from, pc) {
-    const queued = iceQueues.get(from) || [];
-    iceQueues.delete(from);
-    for (const cand of queued) {
-      try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch (e) { }
-    }
-  }
-
-  async function handleSignal(from, signal) {
-    if (!signal) return;
-    let pc = peerConnections.get(from);
-    if (!pc || pc.connectionState === "closed") pc = createPeerConnection(from);
-    if (signal.type === "offer") {
-      await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
-      await flushIceQueue(from, pc);
-      const ans = await pc.createAnswer();
-      await pc.setLocalDescription(ans);
-      if (socket) socket.emit("webrtc-signal", { to: from, signal: { type: "answer", sdp: ans } });
-    } else if (signal.type === "answer") {
-      await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
-      await flushIceQueue(from, pc);
-    } else if (signal.candidate) {
-      if (!pc.remoteDescription) {
-        if (!iceQueues.has(from)) iceQueues.set(from, []);
-        iceQueues.get(from).push(signal.candidate);
-        return;
-      }
-      try { await pc.addIceCandidate(new RTCIceCandidate(signal.candidate)); } catch (e) { }
-    }
-  }
-
-  function showSoundHint(vid) {
-    const stage = document.getElementById("stage-canvas");
-    if (!stage || document.getElementById("vd-sound-btn")) return;
-    const btn = document.createElement("button");
-    btn.id = "vd-sound-btn";
-    btn.type = "button";
-    btn.className = "btn-primary btn-sm";
-    btn.textContent = "Tap to hear the teacher";
-    btn.style.cssText = "position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:5;";
-    btn.onclick = () => { vid.muted = false; vid.play().catch(() => { }); btn.remove(); };
-    if (!stage.style.position) stage.style.position = "relative";
-    stage.appendChild(btn);
   }
 
   function replaceOutgoingVideoTrack(newTrack) {
@@ -2091,26 +2004,50 @@
     });
   }
 
+  function showUnmuteButton(vid) {
+    const stage = document.getElementById("stage-canvas");
+    if (!stage) return;
+    let btn = document.getElementById("vd-unmute-btn");
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.id = "vd-unmute-btn";
+      btn.type = "button";
+      btn.className = "btn-primary btn-sm";
+      btn.style.cssText = "position:absolute;bottom:52px;left:50%;transform:translateX(-50%);z-index:12;box-shadow:0 6px 20px rgba(0,0,0,0.45);";
+      btn.textContent = "Tap to Unmute Teacher Audio";
+      stage.appendChild(btn);
+    }
+    btn.classList.remove("hidden");
+    btn.onclick = () => {
+      vid.muted = false;
+      vid.volume = 1;
+      vid.play().catch(() => { });
+      btn.classList.add("hidden");
+    };
+  }
+
   function attachVideoStream() {
     const vid = document.getElementById("live-stage-video");
     if (!vid) return;
     if (state.live.sharing && screenStream) {
       vid.srcObject = screenStream;
       vid.muted = true;
+      vid.play().catch(() => { });
     } else if (state.user?.role === "teacher" && localStream) {
       vid.srcObject = localStream;
       vid.muted = true;
+      vid.play().catch(() => { });
     } else if (remoteStream) {
-      if (vid.srcObject !== remoteStream) vid.srcObject = remoteStream;
+      vid.srcObject = remoteStream;
       vid.muted = false;
-      const playing = vid.play();
-      if (playing && playing.catch) {
-        playing.catch(() => {
-          vid.muted = true;
-          vid.play().catch(() => { });
-          showSoundHint(vid);
-        });
-      }
+      vid.volume = 1;
+      vid.play().then(() => {
+        document.getElementById("vd-unmute-btn")?.classList.add("hidden");
+      }).catch(() => {
+        vid.muted = true;
+        vid.play().catch(() => { });
+        showUnmuteButton(vid);
+      });
     }
   }
 
@@ -2146,8 +2083,13 @@
             if (res && res.peers) {
               state.live.students = res.peers.filter((p) => p.role !== "teacher").map((p) => ({ id: p.socketId, name: p.userName, raised: false }));
               renderLiveRoster();
-              // Students who joined before the teacher (or before a reconnect) are waiting: connect to them now.
-              offerToWaitingStudents();
+              if (state.user?.role === "teacher") {
+                for (const p of res.peers) {
+                  if (p.socketId !== socket.id && p.role !== "teacher") {
+                    await sendOfferToPeer(p.socketId);
+                  }
+                }
+              }
             }
           }
         );
@@ -2158,12 +2100,42 @@
           state.live.students.push({ id: socketId, name: userName, raised: false });
           renderLiveRoster();
         }
-        if (state.user?.role === "teacher" && role !== "teacher") await offerToStudent(socketId);
+        if (state.user?.role === "teacher") {
+          await sendOfferToPeer(socketId);
+        }
       });
 
-      socket.on("webrtc-signal", ({ from, signal }) => {
-        const previous = signalChains.get(from) || Promise.resolve();
-        signalChains.set(from, previous.then(() => handleSignal(from, signal)).catch(() => { }));
+      socket.on("webrtc-signal", async ({ from, signal }) => {
+        let pc = peerConnections.get(from) || createPeerConnection(from);
+        if (signal.type === "offer") {
+          if (state.user?.role !== "teacher" && localStream) {
+            const senders = pc.getSenders();
+            localStream.getAudioTracks().forEach((t) => {
+              if (!senders.some((s) => s.track === t)) pc.addTrack(t, localStream);
+            });
+          }
+          await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+          if (pc._iceQueue && pc._iceQueue.length) {
+            for (const c of pc._iceQueue) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) { } }
+            pc._iceQueue = [];
+          }
+          const ans = await pc.createAnswer();
+          await pc.setLocalDescription(ans);
+          socket.emit("webrtc-signal", { to: from, signal: { type: "answer", sdp: ans } });
+        } else if (signal.type === "answer") {
+          await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+          if (pc._iceQueue && pc._iceQueue.length) {
+            for (const c of pc._iceQueue) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) { } }
+            pc._iceQueue = [];
+          }
+        } else if (signal.candidate) {
+          if (pc.remoteDescription && pc.remoteDescription.type) {
+            try { await pc.addIceCandidate(new RTCIceCandidate(signal.candidate)); } catch (e) { }
+          } else {
+            pc._iceQueue = pc._iceQueue || [];
+            pc._iceQueue.push(signal.candidate);
+          }
+        }
       });
 
       socket.on("wb-sync", (payload) => {
@@ -2200,14 +2172,7 @@
         const pc = peerConnections.get(socketId);
         if (pc) pc.close();
         peerConnections.delete(socketId);
-        iceQueues.delete(socketId);
-        signalChains.delete(socketId);
-        if (pc && state.user?.role !== "teacher") {
-          remoteStream = null;
-          const stageVid = document.getElementById("live-stage-video");
-          if (stageVid) stageVid.srcObject = null;
-          showToast("The teacher left the class.");
-        }
+        document.getElementById("remote-audio-" + socketId)?.remove();
         state.live.students = state.live.students.filter((s) => s.id !== socketId);
         renderLiveRoster();
       });
@@ -2216,8 +2181,21 @@
     }
   }
 
+  async function sendOfferToPeer(socketId) {
+    const activeStream = state.live.sharing && screenStream ? screenStream : localStream;
+    if (!activeStream || !socket) return;
+    const oldPc = peerConnections.get(socketId);
+    if (oldPc) { oldPc.close(); peerConnections.delete(socketId); }
+    const pc = createPeerConnection(socketId);
+    activeStream.getTracks().forEach((track) => pc.addTrack(track, activeStream));
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    socket.emit("webrtc-signal", { to: socketId, signal: { type: "offer", sdp: offer } });
+  }
+
   function createPeerConnection(targetSocketId) {
-    const pc = new RTCPeerConnection({ iceServers: currentIceServers });
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    pc._iceQueue = [];
     peerConnections.set(targetSocketId, pc);
 
     pc.onicecandidate = (e) => {
@@ -2227,19 +2205,26 @@
     };
 
     pc.ontrack = (e) => {
+      if (state.user?.role === "teacher") {
+        let aud = document.getElementById("remote-audio-" + targetSocketId);
+        if (!aud) {
+          aud = document.createElement("audio");
+          aud.id = "remote-audio-" + targetSocketId;
+          aud.autoplay = true;
+          aud.playsInline = true;
+          document.body.appendChild(aud);
+        }
+        aud.srcObject = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
+        aud.play().catch(() => { });
+        return;
+      }
       if (e.streams && e.streams[0]) {
         remoteStream = e.streams[0];
       } else {
         if (!remoteStream) remoteStream = new MediaStream();
-        if (!remoteStream.getTracks().includes(e.track)) remoteStream.addTrack(e.track);
+        remoteStream.addTrack(e.track);
       }
       attachVideoStream();
-    };
-
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState !== "failed") return;
-      if (state.user?.role === "teacher") restartIceFor(targetSocketId);
-      else showToast("Connection to the class was lost. Please leave and join again.");
     };
     return pc;
   }
@@ -2276,14 +2261,6 @@
     if (!checkRateLimit("opening live classroom")) return;
     if (batchId) state.selectedBatchId = batchId;
     state.live.open = true;
-    if (state.user?.role === "teacher") {
-      // every class starts on the front camera
-      state.live.camFacingMode = "user";
-      state.live.camFacing = "Front Camera \u00b7 Teacher";
-    }
-    remoteStream = null;
-    iceQueues.clear();
-    signalChains.clear();
     state.live.students = [];
     state.live.chatMessages = [];
     state.live.unreadChat = 0;
@@ -2308,12 +2285,14 @@
       updateShareButtonUI();
       window.switchLiveSidebar("students");
       renderLiveChat();
+      state.live.mic = true;
+      state.live.cam = true;
+      document.getElementById("dock-mic")?.classList.remove("is-off");
+      document.getElementById("dock-cam")?.classList.remove("is-off");
       renderLiveStage();
       renderLiveRoster();
-      const camPill = document.getElementById("cam-mode-pill");
-      if (camPill && isTeacher) camPill.textContent = state.live.camFacing;
       if (isTeacher) await startLocalMedia();
-      await loadIceServers();
+      else await startStudentAudio();
       await connectLiveSocket();
     }, ev, true, false);
   };
@@ -2348,10 +2327,11 @@
         window._vdFallbackTimer = null;
       }
     }, wasRecording ? 450 : 100);
-    peerConnections.forEach((pc) => pc.close());
+    peerConnections.forEach((pc, sid) => {
+      pc.close();
+      document.getElementById("remote-audio-" + sid)?.remove();
+    });
     peerConnections.clear();
-    iceQueues.clear();
-    signalChains.clear();
     remoteStream = null;
     if (socket) { socket.disconnect(); socket = null; }
     runTransition(() => { document.getElementById("live-window")?.classList.add("hidden"); }, ev, true, true);
@@ -3298,6 +3278,48 @@
   recoverOrphanRecordings();
 
 
+
+  window.onApkDownloadProgress = function (pct) {
+    const bar = document.getElementById("apk-update-progress-bar");
+    const txt = document.getElementById("apk-update-progress-text");
+    if (bar) bar.style.width = Math.min(100, Math.max(0, Number(pct) || 0)) + "%";
+    if (txt) txt.textContent = "Downloading update... " + Math.min(100, Math.max(0, Number(pct) || 0)) + "%";
+  };
+
+  window.onApkDownloadStatus = function (status) {
+    const txt = document.getElementById("apk-update-progress-text");
+    const btn = document.getElementById("btn-apk-update-now");
+    if (status === "installing") {
+      if (txt) txt.textContent = "Download complete! Tap Update on the system prompt.";
+      if (btn) { btn.disabled = false; btn.textContent = "Install Update"; }
+    } else if (status === "permission") {
+      if (txt) txt.textContent = "Allow 'Install unknown apps' in Settings, then tap Update Now again.";
+      if (btn) { btn.disabled = false; btn.textContent = "Update Now"; }
+    }
+  };
+
+  window.onApkDownloadError = function (msg) {
+    const txt = document.getElementById("apk-update-progress-text");
+    const btn = document.getElementById("btn-apk-update-now");
+    if (txt) txt.textContent = "In-app download failed (" + (msg || "error") + "). Opening browser...";
+    if (btn) { btn.disabled = false; btn.textContent = "Update Now"; }
+    window.open(APK_DOWNLOAD_URL, "_blank", "noopener");
+  };
+
+  window.startInAppApkUpdate = function () {
+    if (window.VargDeskUpdater && typeof window.VargDeskUpdater.downloadAndInstall === "function") {
+      const wrap = document.getElementById("apk-update-progress-wrap");
+      const btn = document.getElementById("btn-apk-update-now");
+      const txt = document.getElementById("apk-update-progress-text");
+      if (wrap) wrap.classList.remove("hidden");
+      if (txt) txt.textContent = "Downloading update... 0%";
+      if (btn) { btn.disabled = true; btn.textContent = "Downloading..."; }
+      window.VargDeskUpdater.downloadAndInstall(APK_DOWNLOAD_URL);
+    } else {
+      window.open(APK_DOWNLOAD_URL, "_blank", "noopener");
+    }
+  };
+
   window.checkForAppUpdate = async function (manual) {
     if (!manual && (!isCapacitorApp() || !APP_BUILD_NUMBER)) return;
     try {
@@ -3329,11 +3351,17 @@
               <button type="button" class="close-modal" onclick="closeModal('modal-app-update')">&times;</button>
             </div>
             <p style="font-size:13px;color:var(--muted);line-height:1.5;">
-              A newer version of VargDesk is ready (Installed: #${APP_BUILD_NUMBER}, Latest: #${latestBuild}). Tap <strong>Update Now</strong> to install over your current app.
+              A newer version of VargDesk is ready (Installed: #${APP_BUILD_NUMBER}, Latest: #${latestBuild}). Tap <strong>Update Now</strong> to download and install inside the app.
             </p>
+            <div id="apk-update-progress-wrap" class="hidden" style="display:grid;gap:6px;margin-bottom:10px;">
+              <div style="height:8px;border-radius:99px;background:var(--border);overflow:hidden;">
+                <div id="apk-update-progress-bar" style="height:100%;width:0%;background:var(--primary);transition:width 0.2s;"></div>
+              </div>
+              <div id="apk-update-progress-text" style="font-size:12px;color:var(--muted);">Starting download...</div>
+            </div>
             <div class="modal-actions">
               <button type="button" class="btn-outline btn-sm" onclick="closeModal('modal-app-update')">Later</button>
-              <a href="${APK_DOWNLOAD_URL}" target="_blank" rel="noopener" class="btn-primary btn-sm" style="text-decoration:none;">Update Now</a>
+              <button type="button" class="btn-primary btn-sm" id="btn-apk-update-now" onclick="startInAppApkUpdate()">Update Now</button>
             </div>
           </div>
         `;
