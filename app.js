@@ -93,7 +93,7 @@
 
             <a href="${APK_DOWNLOAD_URL}" download class="btn-primary" style="text-decoration:none;display:flex;align-items:center;justify-content:center;gap:9px;padding:14px 18px;border-radius:12px;font-size:15px;box-shadow:0 8px 20px rgba(44,74,110,0.28);">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              <span>Download VargDesk APK</span>
+              <span id="vd-visit-dl-label">Download VargDesk APK</span>
             </a>
 
             <button type="button" id="vd-android-guide-btn" class="btn-outline" style="width:100%;display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 14px;border-radius:12px;font-size:13.5px;font-weight:600;">
@@ -118,6 +118,13 @@
     document.getElementById("vd-android-guide-btn")?.addEventListener("click", () => {
       window.open(GUIDE_VIDEO_URL, "_blank", "noopener");
     });
+    fetch("https://api.github.com/repos/vargdesk/vargdesk-app/releases/latest", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((rel) => {
+        const el = document.getElementById("vd-visit-dl-label");
+        if (el && rel && rel.tag_name) el.textContent = "Download VargDesk APK (" + rel.tag_name + ")";
+      })
+      .catch(() => { });
     return;
   }
 
@@ -2013,7 +2020,7 @@
     });
   }
 
-  function showUnmuteButton(vid) {
+  function showUnmuteButton(mediaEl) {
     const stage = document.getElementById("stage-canvas");
     if (!stage) return;
     let btn = document.getElementById("vd-unmute-btn");
@@ -2028,11 +2035,34 @@
     }
     btn.classList.remove("hidden");
     btn.onclick = () => {
-      vid.muted = false;
-      vid.volume = 1;
-      vid.play().catch(() => { });
+      const aud = document.getElementById("remote-teacher-audio") || mediaEl;
+      if (aud) {
+        aud.muted = false;
+        aud.volume = 1;
+        aud.play().catch(() => { });
+      }
       btn.classList.add("hidden");
     };
+  }
+
+  function playTeacherAudio(stream) {
+    if (!stream) return;
+    let aud = document.getElementById("remote-teacher-audio");
+    if (!aud) {
+      aud = document.createElement("audio");
+      aud.id = "remote-teacher-audio";
+      aud.autoplay = true;
+      aud.playsInline = true;
+      document.body.appendChild(aud);
+    }
+    aud.srcObject = stream;
+    aud.muted = false;
+    aud.volume = 1;
+    aud.play().then(() => {
+      document.getElementById("vd-unmute-btn")?.classList.add("hidden");
+    }).catch(() => {
+      showUnmuteButton(aud);
+    });
   }
 
   function attachVideoStream() {
@@ -2048,15 +2078,8 @@
       vid.play().catch(() => { });
     } else if (remoteStream) {
       vid.srcObject = remoteStream;
-      vid.muted = false;
-      vid.volume = 1;
-      vid.play().then(() => {
-        document.getElementById("vd-unmute-btn")?.classList.add("hidden");
-      }).catch(() => {
-        vid.muted = true;
-        vid.play().catch(() => { });
-        showUnmuteButton(vid);
-      });
+      vid.muted = true;
+      vid.play().catch(() => { });
     }
   }
 
@@ -2226,6 +2249,10 @@
         aud.srcObject = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
         aud.play().catch(() => { });
         return;
+      }
+      if (e.track && e.track.kind === "audio") {
+        const audStream = new MediaStream([e.track]);
+        playTeacherAudio(audStream);
       }
       if (e.streams && e.streams[0]) {
         remoteStream = e.streams[0];
@@ -2585,6 +2612,10 @@
   };
 
   async function stopScreenShare() {
+    if (window.VargDeskScreenShare && typeof window.VargDeskScreenShare.stopScreenShare === "function") {
+      try { window.VargDeskScreenShare.stopScreenShare(); } catch (e) { }
+    }
+    window.onNativeScreenFrame = null;
     if (screenStream) {
       screenStream.getTracks().forEach((t) => t.stop());
       screenStream = null;
@@ -2595,9 +2626,58 @@
     showToast("Screen sharing stopped.");
   }
 
+  window.onNativeScreenShareStarted = function () {
+    let cvs = document.getElementById("vd-native-screen-canvas");
+    if (!cvs) {
+      cvs = document.createElement("canvas");
+      cvs.id = "vd-native-screen-canvas";
+      cvs.width = 720;
+      cvs.height = 1280;
+    }
+    const ctx = cvs.getContext("2d");
+    if (ctx) {
+      ctx.fillStyle = "#0F1115";
+      ctx.fillRect(0, 0, cvs.width, cvs.height);
+    }
+    screenStream = cvs.captureStream(10);
+    const screenTrack = screenStream.getVideoTracks()[0];
+    if (screenTrack) replaceOutgoingVideoTrack(screenTrack);
+    window.onNativeScreenFrame = function (b64) {
+      const img = new Image();
+      img.onload = () => {
+        if (cvs.width !== img.width || cvs.height !== img.height) {
+          cvs.width = img.width;
+          cvs.height = img.height;
+        }
+        ctx && ctx.drawImage(img, 0, 0, cvs.width, cvs.height);
+      };
+      img.src = "data:image/jpeg;base64," + b64;
+    };
+    state.live.sharing = true;
+    updateShareButtonUI();
+    attachVideoStream();
+    showToast("Phone screen sharing started.");
+  };
+
+  window.onNativeScreenShareStopped = function () {
+    if (state.live.sharing) stopScreenShare();
+  };
+
   window.toggleScreenShare = async function () {
     if (state.live.sharing) {
       await stopScreenShare();
+      return;
+    }
+    if (window.VargDeskScreenShare && typeof window.VargDeskScreenShare.startScreenShare === "function") {
+      try {
+        window.VargDeskScreenShare.startScreenShare();
+      } catch (e) {
+        showToast("Could not start phone screen share.");
+      }
+      return;
+    }
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== "function") {
+      showToast("Screen share works on Desktop/Laptop or inside the VargDesk Android APK.");
       return;
     }
     try {
