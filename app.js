@@ -2019,11 +2019,18 @@
   function loadSocketIoScript() {
     return new Promise((resolve, reject) => {
       if (window.io) return resolve(window.io);
-      const s = document.createElement("script");
-      s.src = `${API_BASE_URL}/socket.io/socket.io.js`;
-      s.onload = () => resolve(window.io);
-      s.onerror = () => reject(new Error("Could not load live server socket."));
-      document.head.appendChild(s);
+      const loadUrl = (url, onFail) => {
+        const s = document.createElement("script");
+        s.src = url;
+        s.onload = () => (window.io ? resolve(window.io) : onFail());
+        s.onerror = onFail;
+        document.head.appendChild(s);
+      };
+      loadUrl(`${API_BASE_URL}/socket.io/socket.io.js`, () => {
+        loadUrl("https://cdn.socket.io/4.7.5/socket.io.min.js", () => {
+          reject(new Error("Could not load live server socket."));
+        });
+      });
     });
   }
 
@@ -2170,7 +2177,10 @@
       } catch (e) { }
       const ioClient = await loadSocketIoScript();
       if (socket) socket.disconnect();
-      socket = ioClient(API_BASE_URL, { transports: ["websocket", "polling"] });
+      socket = ioClient(API_BASE_URL, { transports: ["polling", "websocket"], reconnectionAttempts: 8, reconnectionDelay: 2000 });
+      socket.on("connect_error", (err) => {
+        setRtcStatus("Server waking... (" + (err && err.message ? err.message : "retrying") + ")");
+      });
 
       socket.on("connect", () => {
         socket.emit(
