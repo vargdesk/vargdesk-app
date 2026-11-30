@@ -65,10 +65,10 @@ jobs:
               bg.convert("RGB").save(f"{folder}/ic_launcher_round.png")
           EOF
 
-      - name: Configure AndroidManifest, In-App Updater & VersionCode
+      - name: Configure AndroidManifest, In-App Updater, ScreenShare & VersionCode
         run: |
           python3 - << 'EOF'
-          import re, glob, os
+          import re, glob, os, textwrap
           p = "android/app/src/main/AndroidManifest.xml"
           s = open(p).read()
           perms = (
@@ -76,13 +76,19 @@ jobs:
             '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
             '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n'
             '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n'
+            '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n'
+            '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />\n'
           )
           if "android.permission.CAMERA" not in s:
               s = s.replace("<application", perms + "<application", 1)
-          elif "REQUEST_INSTALL_PACKAGES" not in s:
-              s = s.replace("<application", '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n<application', 1)
+          else:
+              for perm_name in ("REQUEST_INSTALL_PACKAGES", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PROJECTION", "BLUETOOTH", "BLUETOOTH_CONNECT"):
+                  if perm_name not in s:
+                      s = s.replace("<application", f'    <uses-permission android:name="android.permission.{perm_name}" />\n<application', 1)
           if "resizeableActivity" not in s:
               s = s.replace("<activity", '<activity android:resizeableActivity="false"', 1)
+          if "ScreenShareService" not in s:
+              s = s.replace("</application>", '    <service android:name=".ScreenShareService" android:exported="false" android:foregroundServiceType="mediaProjection" />\n    </application>', 1)
           open(p, "w").write(s)
 
           fp = "android/app/src/main/res/xml/file_paths.xml"
@@ -95,31 +101,327 @@ jobs:
           ma_files = glob.glob("android/app/src/main/java/**/MainActivity.java", recursive=True)
           if ma_files:
               ma_path = ma_files[0]
+              ma_dir = os.path.dirname(ma_path)
               ma = open(ma_path).read()
               pkg_match = re.search(r'package\s+([^;]+);', ma)
               pkg = pkg_match.group(1) if pkg_match else "com.vargdesk.app"
+
+              svc_code = f"""package {pkg};
+
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.Service;
+          import android.content.Intent;
+          import android.content.pm.ServiceInfo;
+          import android.os.Build;
+          import android.os.IBinder;
+
+          public class ScreenShareService extends Service {{
+              @Override
+              public int onStartCommand(Intent intent, int flags, int startId) {{
+                  String channelId = "vargdesk_screen";
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
+                      NotificationChannel ch = new NotificationChannel(channelId, "Screen Sharing", NotificationManager.IMPORTANCE_LOW);
+                      NotificationManager nm = getSystemService(NotificationManager.class);
+                      if (nm != null) nm.createNotificationChannel(ch);
+                  }}
+                  Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                      ? new Notification.Builder(this, channelId)
+                      : new Notification.Builder(this);
+                  Notification notif = builder
+                      .setContentTitle("VargDesk Live Class")
+                      .setContentText("Sharing screen with students")
+                      .setSmallIcon(android.R.drawable.ic_menu_share)
+                      .build();
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {{
+                      startForeground(2026, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+                  }} else {{
+                      startForeground(2026, notif);
+                  }}
+                  return START_NOT_STICKY;
+              }}
+
+              @Override
+              public IBinder onBind(Intent intent) {{
+                  return null;
+              }}
+          }}
+          """
+              open(os.path.join(ma_dir, "ScreenShareService.java"), "w").write(textwrap.dedent(svc_code))
+
               new_ma = f"""package {pkg};
 
+          import android.app.Activity;
+          import android.content.Context;
           import android.content.Intent;
+          import android.graphics.Bitmap;
+          import android.graphics.PixelFormat;
+          import android.hardware.display.DisplayManager;
+          import android.hardware.display.VirtualDisplay;
+          import android.media.AudioDeviceInfo;
+          import android.media.AudioManager;
+          import android.media.Image;
+          import android.media.ImageReader;
+          import android.media.projection.MediaProjection;
+          import android.media.projection.MediaProjectionManager;
           import android.net.Uri;
           import android.os.Build;
           import android.os.Bundle;
+          import android.os.Handler;
+          import android.os.Looper;
           import android.provider.Settings;
+          import android.util.Base64;
+          import android.util.DisplayMetrics;
           import android.webkit.JavascriptInterface;
           import androidx.core.content.FileProvider;
           import com.getcapacitor.BridgeActivity;
+          import java.io.ByteArrayOutputStream;
           import java.io.File;
           import java.io.FileOutputStream;
           import java.io.InputStream;
           import java.net.HttpURLConnection;
           import java.net.URL;
+          import java.nio.ByteBuffer;
 
           public class MainActivity extends BridgeActivity {{
+              private static final int REQ_SCREEN_CAPTURE = 9001;
+              private MediaProjectionManager projectionManager;
+              private MediaProjection mediaProjection;
+              private VirtualDisplay virtualDisplay;
+              private ImageReader imageReader;
+              private long lastFrameAt = 0;
+
+              private boolean interfacesAttached = false;
+
+              private void attachJsInterfaces() {{
+                  if (interfacesAttached) return;
+                  if (this.bridge != null && this.bridge.getWebView() != null) {{
+                      this.bridge.getWebView().addJavascriptInterface(new VargDeskUpdater(), "VargDeskUpdater");
+                      this.bridge.getWebView().addJavascriptInterface(new VargDeskScreenShare(), "VargDeskScreenShare");
+                      this.bridge.getWebView().addJavascriptInterface(new VargDeskAudio(), "VargDeskAudio");
+                      interfacesAttached = true;
+                  }}
+              }}
+
               @Override
               public void onCreate(Bundle savedInstanceState) {{
                   super.onCreate(savedInstanceState);
-                  if (this.bridge != null && this.bridge.getWebView() != null) {{
-                      this.bridge.getWebView().addJavascriptInterface(new VargDeskUpdater(), "VargDeskUpdater");
+                  projectionManager = (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+                  attachJsInterfaces();
+              }}
+
+              @Override
+              public void onStart() {{
+                  super.onStart();
+                  attachJsInterfaces();
+                  if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != android.content.pm.PackageManager.PERMISSION_GRANTED) {{
+                      requestPermissions(new String[]{{"android.permission.BLUETOOTH_CONNECT"}}, 9002);
+                  }}
+              }}
+
+              @Override
+              public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {{
+                  super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+                  if (requestCode == 9002) {{
+                      new VargDeskAudio().routeAudio();
+                  }}
+              }}
+
+              @Override
+              protected void onActivityResult(int requestCode, int resultCode, Intent data) {{
+                  super.onActivityResult(requestCode, resultCode, data);
+                  if (requestCode == REQ_SCREEN_CAPTURE && resultCode == Activity.RESULT_OK && data != null) {{
+                      Intent svc = new Intent(this, ScreenShareService.class);
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
+                          startForegroundService(svc);
+                      }} else {{
+                          startService(svc);
+                      }}
+                      final int rCode = resultCode;
+                      final Intent rData = data;
+                      new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {{
+                          @Override
+                          public void run() {{
+                              startCaptureSession(rCode, rData);
+                          }}
+                      }}, 300);
+                  }}
+              }}
+
+              private void startCaptureSession(int resultCode, Intent data) {{
+                  try {{
+                      mediaProjection = projectionManager.getMediaProjection(resultCode, data);
+                      if (mediaProjection == null) return;
+                      mediaProjection.registerCallback(new MediaProjection.Callback() {{
+                          @Override
+                          public void onStop() {{
+                              stopCaptureSession();
+                          }}
+                      }}, new Handler(Looper.getMainLooper()));
+
+                      DisplayMetrics dm = getResources().getDisplayMetrics();
+                      int w = dm.widthPixels;
+                      int h = dm.heightPixels;
+                      if (w > 720) {{
+                          h = (int) ((h * 720.0f) / w);
+                          w = 720;
+                      }}
+                      w = w - (w % 2);
+                      h = h - (h % 2);
+                      final int capW = w;
+                      final int capH = h;
+
+                      imageReader = ImageReader.newInstance(capW, capH, PixelFormat.RGBA_8888, 2);
+                      virtualDisplay = mediaProjection.createVirtualDisplay(
+                          "VargDeskScreen",
+                          capW, capH, dm.densityDpi,
+                          DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                          imageReader.getSurface(), null, null
+                      );
+
+                      if (bridge != null && bridge.getWebView() != null) {{
+                          bridge.getWebView().evaluateJavascript("window.onNativeScreenShareStarted && window.onNativeScreenShareStarted();", null);
+                      }}
+
+                      imageReader.setOnImageAvailableListener(new ImageReader.OnImageAvailableListener() {{
+                          @Override
+                          public void onImageAvailable(ImageReader reader) {{
+                              Image img = null;
+                              try {{
+                                  img = reader.acquireLatestImage();
+                                  if (img == null) return;
+                                  long now = System.currentTimeMillis();
+                                  if (now - lastFrameAt < 100) {{
+                                      img.close();
+                                      return;
+                                  }}
+                                  lastFrameAt = now;
+                                  Image.Plane[] planes = img.getPlanes();
+                                  ByteBuffer buffer = planes[0].getBuffer();
+                                  int pixelStride = planes[0].getPixelStride();
+                                  int rowStride = planes[0].getRowStride();
+                                  int rowPadding = rowStride - pixelStride * capW;
+                                  Bitmap bmp = Bitmap.createBitmap(capW + rowPadding / pixelStride, capH, Bitmap.Config.ARGB_8888);
+                                  bmp.copyPixelsFromBuffer(buffer);
+                                  Bitmap cropped = Bitmap.createBitmap(bmp, 0, 0, capW, capH);
+                                  bmp.recycle();
+                                  ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                                  cropped.compress(Bitmap.CompressFormat.JPEG, 55, baos);
+                                  cropped.recycle();
+                                  final String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                                  runOnUiThread(new Runnable() {{
+                                      @Override
+                                      public void run() {{
+                                          if (bridge != null && bridge.getWebView() != null) {{
+                                              bridge.getWebView().evaluateJavascript("window.onNativeScreenFrame && window.onNativeScreenFrame('" + b64 + "');", null);
+                                          }}
+                                      }}
+                                  }});
+                              }} catch (Exception ignored) {{
+                              }} finally {{
+                                  if (img != null) img.close();
+                              }}
+                          }}
+                      }}, new Handler(Looper.getMainLooper()));
+                  }} catch (Exception ignored) {{
+                      stopCaptureSession();
+                  }}
+              }}
+
+              private void stopCaptureSession() {{
+                  try {{ if (virtualDisplay != null) {{ virtualDisplay.release(); virtualDisplay = null; }} }} catch (Exception ignored) {{}}
+                  try {{ if (imageReader != null) {{ imageReader.close(); imageReader = null; }} }} catch (Exception ignored) {{}}
+                  try {{ if (mediaProjection != null) {{ mediaProjection.stop(); mediaProjection = null; }} }} catch (Exception ignored) {{}}
+                  try {{ stopService(new Intent(this, ScreenShareService.class)); }} catch (Exception ignored) {{}}
+                  runOnUiThread(new Runnable() {{
+                      @Override
+                      public void run() {{
+                          if (bridge != null && bridge.getWebView() != null) {{
+                              bridge.getWebView().evaluateJavascript("window.onNativeScreenShareStopped && window.onNativeScreenShareStopped();", null);
+                          }}
+                      }}
+                  }});
+              }}
+
+              public class VargDeskScreenShare {{
+                  @JavascriptInterface
+                  public void startScreenShare() {{
+                      runOnUiThread(new Runnable() {{
+                          @Override
+                          public void run() {{
+                              if (projectionManager != null) {{
+                                  startActivityForResult(projectionManager.createScreenCaptureIntent(), REQ_SCREEN_CAPTURE);
+                              }}
+                          }}
+                      }});
+                  }}
+
+                  @JavascriptInterface
+                  public void stopScreenShare() {{
+                      stopCaptureSession();
+                  }}
+              }}
+
+              public class VargDeskAudio {{
+                  @JavascriptInterface
+                  public void routeAudio() {{
+                      runOnUiThread(new Runnable() {{
+                          @Override
+                          public void run() {{
+                              try {{
+                                  if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != android.content.pm.PackageManager.PERMISSION_GRANTED) {{
+                                      requestPermissions(new String[]{{"android.permission.BLUETOOTH_CONNECT"}}, 9002);
+                                  }}
+                                  AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                                  if (am == null) return;
+                                  am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                                  if (Build.VERSION.SDK_INT >= 31) {{
+                                      AudioDeviceInfo btDev = null;
+                                      for (AudioDeviceInfo dev : am.getAvailableCommunicationDevices()) {{
+                                          int t = dev.getType();
+                                          if (t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || t == 26 || t == 27 || t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP) {{
+                                              btDev = dev;
+                                              if (t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || t == 26) break;
+                                          }}
+                                      }}
+                                      if (btDev != null) {{
+                                          am.setSpeakerphoneOn(false);
+                                          am.setCommunicationDevice(btDev);
+                                          return;
+                                      }}
+                                  }} else {{
+                                      if (am.isBluetoothA2dpOn() || am.isBluetoothScoAvailableOffCall()) {{
+                                          am.setSpeakerphoneOn(false);
+                                          am.startBluetoothSco();
+                                          am.setBluetoothScoOn(true);
+                                          return;
+                                      }}
+                                  }}
+                                  if (!am.isBluetoothA2dpOn() && !am.isBluetoothScoOn() && !am.isWiredHeadsetOn()) {{
+                                      am.setSpeakerphoneOn(true);
+                                  }}
+                              }} catch (Exception ignored) {{}}
+                          }}
+                      }});
+                  }}
+
+                  @JavascriptInterface
+                  public void resetAudio() {{
+                      runOnUiThread(new Runnable() {{
+                          @Override
+                          public void run() {{
+                              try {{
+                                  AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                                  if (am == null) return;
+                                  if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
+                                  am.setBluetoothScoOn(false);
+                                  am.stopBluetoothSco();
+                                  am.setSpeakerphoneOn(false);
+                                  am.setMode(AudioManager.MODE_NORMAL);
+                              }} catch (Exception ignored) {{}}
+                          }}
+                      }});
                   }}
               }}
 
@@ -217,7 +519,6 @@ jobs:
               }}
           }}
           """
-              import textwrap
               open(ma_path, "w").write(textwrap.dedent(new_ma))
 
           g = "android/app/build.gradle"
