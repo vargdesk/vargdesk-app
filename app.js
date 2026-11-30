@@ -449,6 +449,8 @@
   let localStream = null;
   let screenStream = null;
   let remoteStream = null;
+  let teacherSocketId = null;
+  const peerVideoStreams = new Map();
   const peerConnections = new Map();
   let remoteWbHandler = null;
   let mediaRecorder = null;
@@ -2006,10 +2008,62 @@
     try {
       if (localStream) localStream.getTracks().forEach((t) => t.stop());
       localStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: state.live.camFacingMode || "user" }, width: { ideal: 320 }, height: { ideal: 240 } },
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
       });
       localStream.getAudioTracks().forEach((t) => (t.enabled = state.live.mic !== false));
-    } catch (e) { }
+      localStream.getVideoTracks().forEach((t) => (t.enabled = state.live.cam !== false));
+      renderStudentCamStrip();
+    } catch (e) {
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        localStream.getAudioTracks().forEach((t) => (t.enabled = state.live.mic !== false));
+      } catch (e2) { }
+    }
+  }
+
+  function renderStudentCamStrip() {
+    const stage = document.getElementById("stage-canvas");
+    if (!stage) return;
+    let strip = document.getElementById("vd-student-cams-strip");
+    if (!strip) {
+      strip = document.createElement("div");
+      strip.id = "vd-student-cams-strip";
+      strip.style.cssText = "position:absolute;bottom:10px;right:10px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:75%;z-index:10;pointer-events:none;";
+      stage.appendChild(strip);
+    }
+    const items = [];
+    if (state.user?.role !== "teacher" && localStream && localStream.getVideoTracks().length && state.live.cam !== false) {
+      items.push({ id: "self", name: (state.user?.name || "You") + " (You)", stream: localStream, muted: true });
+    }
+    peerVideoStreams.forEach((entry, sid) => {
+      if (sid !== teacherSocketId && entry && entry.stream) {
+        const vt = entry.stream.getVideoTracks()[0];
+        if (vt && entry.enabled !== false) {
+          items.push({ id: sid, name: entry.name || "Student", stream: entry.stream, muted: true });
+        }
+      }
+    });
+    strip.innerHTML = "";
+    items.forEach((it) => {
+      const box = document.createElement("div");
+      box.style.cssText = "position:relative;width:96px;height:72px;border-radius:8px;overflow:hidden;border:2px solid rgba(255,255,255,0.75);background:#0F1115;box-shadow:0 4px 12px rgba(0,0,0,0.4);";
+      const v = document.createElement("video");
+      v.autoplay = true;
+      v.playsInline = true;
+      v.muted = true;
+      v.style.cssText = "width:100%;height:100%;object-fit:cover;display:block;";
+      v.srcObject = it.stream;
+      v.play().catch(() => { });
+      const lbl = document.createElement("div");
+      lbl.style.cssText = "position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,0.65);color:#fff;font-size:10px;padding:2px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
+      lbl.textContent = it.name;
+      box.appendChild(v);
+      box.appendChild(lbl);
+      strip.appendChild(box);
+    });
   }
 
   function replaceOutgoingVideoTrack(newTrack) {
@@ -2113,9 +2167,17 @@
               return;
             }
             if (res && res.peers) {
+              const tPeer = res.peers.find((p) => p.role === "teacher");
+              if (tPeer) teacherSocketId = tPeer.socketId;
               state.live.students = res.peers.filter((p) => p.role !== "teacher").map((p) => ({ id: p.socketId, name: p.userName, raised: false }));
               renderLiveRoster();
               if (state.user?.role === "teacher") {
+                for (const p of res.peers) {
+                  if (p.socketId !== socket.id && p.role !== "teacher") {
+                    await sendOfferToPeer(p.socketId);
+                  }
+                }
+              } else {
                 for (const p of res.peers) {
                   if (p.socketId !== socket.id && p.role !== "teacher") {
                     await sendOfferToPeer(p.socketId);
@@ -2128,6 +2190,7 @@
       });
 
       socket.on("peer-joined", async ({ socketId, userName, role }) => {
+        if (role === "teacher") teacherSocketId = socketId;
         if (role !== "teacher" && !state.live.students.some((s) => s.id === socketId)) {
           state.live.students.push({ id: socketId, name: userName, raised: false });
           renderLiveRoster();
@@ -2140,9 +2203,9 @@
       socket.on("webrtc-signal", async ({ from, signal }) => {
         let pc = peerConnections.get(from) || createPeerConnection(from);
         if (signal.type === "offer") {
-          if (state.user?.role !== "teacher" && localStream) {
+          if (localStream) {
             const senders = pc.getSenders();
-            localStream.getAudioTracks().forEach((t) => {
+            localStream.getTracks().forEach((t) => {
               if (!senders.some((s) => s.track === t)) pc.addTrack(t, localStream);
             });
           }
@@ -2182,6 +2245,12 @@
           showToast(state.live.chatEnabled ? "Chat enabled by teacher." : "Chat disabled by teacher.");
           return;
         }
+        if (payload.type === "cam-toggle" && payload.socketId) {
+          const entry = peerVideoStreams.get(payload.socketId);
+          if (entry) entry.enabled = Boolean(payload.enabled);
+          renderStudentCamStrip();
+          return;
+        }
         if (remoteWbHandler) remoteWbHandler(payload);
       });
 
@@ -2205,8 +2274,10 @@
         if (pc) pc.close();
         peerConnections.delete(socketId);
         document.getElementById("remote-audio-" + socketId)?.remove();
+        peerVideoStreams.delete(socketId);
         state.live.students = state.live.students.filter((s) => s.id !== socketId);
         renderLiveRoster();
+        renderStudentCamStrip();
       });
     } catch (err) {
       showToast(err.message);
@@ -2237,7 +2308,22 @@
     };
 
     pc.ontrack = (e) => {
-      if (state.user?.role === "teacher") {
+      const incomingStream = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
+      const isFromTeacher = state.user?.role !== "teacher" && (!teacherSocketId || targetSocketId === teacherSocketId);
+      if (isFromTeacher) {
+        if (e.track && e.track.kind === "audio") {
+          playTeacherAudio(new MediaStream([e.track]));
+        }
+        if (e.streams && e.streams[0]) {
+          remoteStream = e.streams[0];
+        } else {
+          if (!remoteStream) remoteStream = new MediaStream();
+          remoteStream.addTrack(e.track);
+        }
+        attachVideoStream();
+        return;
+      }
+      if (e.track && e.track.kind === "audio") {
         let aud = document.getElementById("remote-audio-" + targetSocketId);
         if (!aud) {
           aud = document.createElement("audio");
@@ -2246,21 +2332,18 @@
           aud.playsInline = true;
           document.body.appendChild(aud);
         }
-        aud.srcObject = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
+        aud.srcObject = new MediaStream([e.track]);
         aud.play().catch(() => { });
-        return;
       }
-      if (e.track && e.track.kind === "audio") {
-        const audStream = new MediaStream([e.track]);
-        playTeacherAudio(audStream);
+      if (e.track && e.track.kind === "video") {
+        const stInfo = state.live.students.find((st) => st.id === targetSocketId);
+        peerVideoStreams.set(targetSocketId, {
+          name: stInfo ? stInfo.name : "Student",
+          stream: incomingStream,
+          enabled: true
+        });
+        renderStudentCamStrip();
       }
-      if (e.streams && e.streams[0]) {
-        remoteStream = e.streams[0];
-      } else {
-        if (!remoteStream) remoteStream = new MediaStream();
-        remoteStream.addTrack(e.track);
-      }
-      attachVideoStream();
     };
     return pc;
   }
@@ -2369,6 +2452,10 @@
     });
     peerConnections.clear();
     remoteStream = null;
+    teacherSocketId = null;
+    peerVideoStreams.clear();
+    document.getElementById("vd-student-cams-strip")?.remove();
+    document.getElementById("remote-teacher-audio")?.remove();
     if (socket) { socket.disconnect(); socket = null; }
     runTransition(() => { document.getElementById("live-window")?.classList.add("hidden"); }, ev, true, true);
   };
@@ -2423,6 +2510,7 @@
       <video id="live-stage-video" autoplay playsinline style="width:100%;height:100%;max-height:100%;object-fit:contain;border-radius:10px;background:#0F1115;"></video>
     `;
     attachVideoStream();
+    renderStudentCamStrip();
   }
 
   function setupWhiteboardCanvas() {
@@ -2603,6 +2691,8 @@
     state.live.cam = !state.live.cam;
     if (localStream) localStream.getVideoTracks().forEach((t) => (t.enabled = state.live.cam));
     document.getElementById("dock-cam")?.classList.toggle("is-off", !state.live.cam);
+    if (socket) socket.emit("wb-sync", { type: "cam-toggle", socketId: socket.id, enabled: state.live.cam });
+    renderStudentCamStrip();
   };
   window.toggleStudentHand = function () { state.live.handRaised = !state.live.handRaised; showToast(state.live.handRaised ? "Hand raised." : "Hand lowered."); };
   window.toggleWhiteboard = function () {
