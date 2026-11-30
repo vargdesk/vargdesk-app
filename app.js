@@ -2084,8 +2084,9 @@
   function replaceOutgoingVideoTrack(newTrack) {
     if (!newTrack) return;
     peerConnections.forEach((pc) => {
-      const sender = pc.getSenders().find((s) => s.track && s.track.kind === "video");
-      if (sender) sender.replaceTrack(newTrack);
+      const sender = pc.getSenders().find((sd) => sd.track && sd.track.kind === "video") ||
+        (pc.getTransceivers ? (pc.getTransceivers().find((tr) => tr.receiver && tr.receiver.track && tr.receiver.track.kind === "video") || {}).sender : null);
+      if (sender) sender.replaceTrack(newTrack).catch(() => { });
     });
   }
 
@@ -2312,9 +2313,19 @@
           }
           await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
           if (localStream) {
-            const senders = pc.getSenders();
+            const transceivers = pc.getTransceivers ? pc.getTransceivers() : [];
             localStream.getTracks().forEach((t) => {
-              if (!senders.some((s) => s.track === t)) pc.addTrack(t, localStream);
+              const tr = transceivers.find((x) => {
+                const rk = x.receiver && x.receiver.track && x.receiver.track.kind;
+                const sk = x.sender && x.sender.track && x.sender.track.kind;
+                return (rk === t.kind || sk === t.kind);
+              });
+              if (tr) {
+                try { tr.direction = "sendrecv"; } catch (e) { }
+                tr.sender.replaceTrack(t).catch(() => { });
+              } else if (!pc.getSenders().some((sd) => sd.track === t)) {
+                pc.addTrack(t, localStream);
+              }
             });
           }
           if (pc._iceQueue && pc._iceQueue.length) {

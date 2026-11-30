@@ -2134,3 +2134,58 @@ body.dark .notebook-paper {
         border-top: 1px solid var(--stage-border);
     }
 }
+
+/* Google Meet Live Layout */
+.live-window {
+    background: #202124 !important;
+}
+
+.live-topbar {
+    background: #202124 !important;
+    border-bottom: 1px solid #3C4043 !important;
+}
+
+.stage-box {
+    background: #202124 !important;
+    padding: 8px;
+}
+
+.stage-canvas {
+    background: #17181B;
+    border-radius: 14px;
+    border: 1px solid #3C4043;
+}
+
+.roster-sidebar {
+    background: #292A2D !important;
+    border-left: 1px solid #3C4043 !important;
+}
+
+.live-dock {
+    background: #202124 !important;
+    border-top: 1px solid #3C4043 !important;
+    padding: 10px 16px !important;
+}
+
+.dock-btn {
+    border-radius: 999px !important;
+    background: #3C4043 !important;
+    border: 1px solid transparent !important;
+    color: #E8EAED !important;
+    padding: 8px 14px !important;
+}
+
+.dock-btn.is-off {
+    background: #EA4335 !important;
+    color: #FFFFFF !important;
+}
+
+.dock-btn.is-active {
+    background: #8AB4F8 !important;
+    color: #202124 !important;
+}
+
+.dock-danger {
+    background: #EA4335 !important;
+    color: #FFFFFF !important;
+}
