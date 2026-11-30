@@ -215,13 +215,12 @@ jobs:
                   attachJsInterfaces();
               }}
 
+              private boolean btPermAsked = false;
+
               @Override
               public void onStart() {{
                   super.onStart();
                   attachJsInterfaces();
-                  if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != android.content.pm.PackageManager.PERMISSION_GRANTED) {{
-                      requestPermissions(new String[]{{"android.permission.BLUETOOTH_CONNECT"}}, 9002);
-                  }}
               }}
 
               @Override
@@ -374,7 +373,8 @@ jobs:
                           @Override
                           public void run() {{
                               try {{
-                                  if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != android.content.pm.PackageManager.PERMISSION_GRANTED) {{
+                                  if (!btPermAsked && Build.VERSION.SDK_INT >= 31 && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != android.content.pm.PackageManager.PERMISSION_GRANTED) {{
+                                      btPermAsked = true;
                                       requestPermissions(new String[]{{"android.permission.BLUETOOTH_CONNECT"}}, 9002);
                                   }}
                                   AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
