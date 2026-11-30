@@ -1592,7 +1592,7 @@
               <span class="status-pill status-present">Present</span>
               <span style="font-size:12px;color:var(--muted);">${escapeHtml(l.batch_name)}${l.logged_at ? " · " + escapeHtml(formatReviewTime(l.logged_at)) : ""}</span>
             </div>
-            ${l.status === "distracted" ? `<div class="status-distracted">${escapeHtml(l.note || "Present — got distracted by another app")}</div>` : `<div class="att-log-detail">${escapeHtml(l.note || "Attended full class")}</div>`}
+            ${l.status === "distracted" ? `<div class="status-distracted">Distracted</div>` : `<div class="att-log-detail">${escapeHtml(l.note || "Attended full class")}</div>`}
           </div>
         `).join("")}
       </div>
@@ -2399,7 +2399,7 @@
       if (!state.user || state.user.role !== "student" || !state.live.open) return;
       const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       distractionEvents.push(t);
-      const note = `Present — got distracted by another app (${distractionEvents.join(", ")})`;
+      const note = "Distracted";
       try {
         const todayKey = new Date().toISOString().slice(0, 10);
         const uid = state.user.id || state.user.email || state.user.phone;
