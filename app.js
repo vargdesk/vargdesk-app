@@ -2132,8 +2132,16 @@
     aud.srcObject = stream;
     aud.muted = false;
     aud.volume = 1;
+    const applyBt = () => {
+      if (window.VargDeskAudio && typeof window.VargDeskAudio.routeAudio === "function") {
+        try { window.VargDeskAudio.routeAudio(); } catch (e) { }
+      }
+    };
+    setTimeout(applyBt, 600);
+    setTimeout(applyBt, 2200);
     aud.play().then(() => {
       document.getElementById("vd-unmute-btn")?.classList.add("hidden");
+      applyBt();
     }).catch(() => {
       showUnmuteButton(aud);
     });
@@ -2567,9 +2575,12 @@
       document.getElementById("dock-cam")?.classList.remove("is-off");
       renderLiveStage();
       renderLiveRoster();
-      if (window.VargDeskAudio && typeof window.VargDeskAudio.routeAudio === "function") { try { window.VargDeskAudio.routeAudio(); } catch (e) { } }
       if (isTeacher) await startLocalMedia();
       else await startStudentAudio();
+      if (window.VargDeskAudio && typeof window.VargDeskAudio.routeAudio === "function") {
+        try { window.VargDeskAudio.routeAudio(); } catch (e) { }
+        setTimeout(() => { try { window.VargDeskAudio.routeAudio(); } catch (e) { } }, 1500);
+      }
       await connectLiveSocket();
     }, ev, true, false);
   };
@@ -2617,6 +2628,7 @@
     peerVideoStreams.clear();
     document.getElementById("vd-student-cams-strip")?.remove();
     document.getElementById("remote-teacher-audio")?.remove();
+    if (window.VargDeskAudio && typeof window.VargDeskAudio.resetAudio === "function") { try { window.VargDeskAudio.resetAudio(); } catch (e) { } }
     if (socket) { socket.disconnect(); socket = null; }
     runTransition(() => { document.getElementById("live-window")?.classList.add("hidden"); }, ev, true, true);
   };
