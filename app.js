@@ -450,6 +450,7 @@
   let screenStream = null;
   let remoteStream = null;
   let teacherSocketId = null;
+  let activeIceServers = ICE_SERVERS;
   const peerVideoStreams = new Map();
   const peerConnections = new Map();
   let remoteWbHandler = null;
@@ -2144,8 +2145,29 @@
     if (label) label.textContent = state.live.sharing ? "Stop Screen Share" : "Share";
   }
 
+  function setRtcStatus(text) {
+    const stage = document.getElementById("stage-canvas");
+    if (!stage) return;
+    stage.style.position = "relative";
+    let badge = document.getElementById("vd-rtc-status");
+    if (!badge) {
+      badge = document.createElement("div");
+      badge.id = "vd-rtc-status";
+      badge.style.cssText = "position:absolute;top:10px;left:10px;z-index:11;background:rgba(15,17,21,0.72);color:#fff;font-size:11px;padding:4px 9px;border-radius:999px;pointer-events:none;";
+      stage.appendChild(badge);
+    }
+    badge.textContent = text;
+  }
+
   async function connectLiveSocket() {
     try {
+      setRtcStatus("Connecting server...");
+      try {
+        const iceRes = await apiFetch("/api/ice-servers");
+        if (iceRes && Array.isArray(iceRes.iceServers) && iceRes.iceServers.length) {
+          activeIceServers = iceRes.iceServers;
+        }
+      } catch (e) { }
       const ioClient = await loadSocketIoScript();
       if (socket) socket.disconnect();
       socket = ioClient(API_BASE_URL, { transports: ["websocket", "polling"] });
@@ -2188,6 +2210,7 @@
                 .catch(() => { });
             }
             if (res && res.peers) {
+              setRtcStatus("Room: " + (state.selectedBatchId || "open") + " (" + res.peers.length + " in room)");
               const tPeer = res.peers.find((p) => p.role === "teacher");
               if (tPeer) teacherSocketId = tPeer.socketId;
               state.live.students = res.peers.filter((p) => p.role !== "teacher").map((p) => ({ id: p.socketId, name: p.userName, raised: false }));
@@ -2320,7 +2343,7 @@
   }
 
   function createPeerConnection(targetSocketId) {
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const pc = new RTCPeerConnection({ iceServers: activeIceServers });
     pc._iceQueue = [];
     peerConnections.set(targetSocketId, pc);
 
@@ -2331,8 +2354,14 @@
     };
 
     pc.oniceconnectionstatechange = () => {
-      if (pc.iceConnectionState === "failed" && typeof pc.restartIce === "function") {
-        pc.restartIce();
+      const st = pc.iceConnectionState;
+      if (st === "connected" || st === "completed") {
+        setRtcStatus("Live Connected");
+      } else if (st === "checking") {
+        setRtcStatus("Connecting media...");
+      } else if (st === "failed" || st === "disconnected") {
+        setRtcStatus("Media blocked (TURN needed)");
+        if (st === "failed" && typeof pc.restartIce === "function") pc.restartIce();
       }
     };
 
