@@ -1,187 +1,254 @@
-name: Build signed APK
+name: Build VargDesk Android APK
 
-# HOW TO USE: GitHub -> Actions -> "Build signed APK" -> Run workflow.
-# Every run signs the APK with YOUR permanent key, so phones can update in place
-# (version 6 -> version 7) without uninstalling the old app first.
 on:
+  push:
+    branches: [ main ]
   workflow_dispatch:
-    inputs:
-      notes:
-        description: "What is new in this version (shown on the release page)"
-        required: false
-        default: ""
 
 permissions:
   contents: write
 
-concurrency:
-  group: build-apk
-  cancel-in-progress: false
-
 jobs:
-  build:
+  build-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      BUILD_NUMBER: ${{ github.run_number }}
     steps:
-      - name: Check signing secrets exist
-        env:
-          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          for name in KS_B64 KS_PASS KEY_ALIAS KEY_PASS; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Missing GitHub secret for $name. Add all 4 ANDROID_* secrets (Settings -> Secrets and variables -> Actions)."
-              exit 1
-            fi
-          done
-          echo "All 4 signing secrets are present."
+      - uses: actions/checkout@v4
 
-      - name: Get the code
-        uses: actions/checkout@v4
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: "20"
 
-      - name: Install Capacitor
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Prepare web assets & inject build number
         run: |
-          node - <<'JS'
-          const fs = require("fs");
-          const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-          const deps = Object.assign({}, pkg.dependencies, pkg.devDependencies);
-          const wanted = ["@capacitor/core", "@capacitor/cli", "@capacitor/android"];
-          const missing = wanted.filter((name) => !deps[name]);
-          fs.writeFileSync("missing-deps.txt", missing.map((name) => name + "@7").join(" "));
-          JS
+          mkdir -p www
+          shopt -s nullglob; cp -f *.html *.css *.js *.png *.jpg *.jpeg www/ 2>/dev/null || true
+          python3 - << 'EOF'
+          import os, re
+          for name in ("www/app.js", "www/App.js"):
+              if os.path.exists(name):
+                  s = open(name, encoding="utf-8").read()
+                  s2, n = re.subn(r'const\s+APP_BUILD_NUMBER\s*=\s*\d+;', 'const APP_BUILD_NUMBER = ${{ github.run_number }};', s, count=1)
+                  open(name, "w", encoding="utf-8").write(s2)
+                  print(f"Injected build #${{ github.run_number }} into {name} (matches={n})")
+          EOF
+
+      - name: Install Capacitor & Add Android
+        run: |
           npm install
-          if [ -s missing-deps.txt ]; then
-            echo "Installing missing Capacitor packages: $(cat missing-deps.txt)"
-            npm install --no-save $(cat missing-deps.txt)
-          fi
-          rm -f missing-deps.txt
-
-      - name: Pick the Java version Capacitor needs
-        id: cap
-        run: |
-          MAJOR=$(node -p "require('./node_modules/@capacitor/android/package.json').version.split('.')[0]")
-          echo "Capacitor Android major version: $MAJOR"
-          if [ "$MAJOR" -ge 7 ]; then
-            echo "java=21" >> "$GITHUB_OUTPUT"
-          else
-            echo "java=17" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: ${{ steps.cap.outputs.java }}
-
-      - name: Build the web bundle with this build number inside
-        run: |
-          node - <<'JS'
-          const fs = require("fs");
-          const cfg = fs.existsSync("capacitor.config.json")
-            ? JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"))
-            : {};
-          cfg.appId = cfg.appId || "com.vargdesk.app";
-          cfg.appName = cfg.appName || "VargDesk";
-          cfg.webDir = "www";
-          fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
-          console.log("Using appId:", cfg.appId);
-          JS
-          rm -rf www
-          mkdir www
-          for f in *.html *.js *.css *.png *.jpg *.jpeg *.svg *.ico *.webmanifest; do
-            if [ -f "$f" ]; then cp "$f" www/; fi
-          done
-          sed -i "s/const APP_BUILD_NUMBER = 0;/const APP_BUILD_NUMBER = ${BUILD_NUMBER};/" www/app.js
-          if ! grep -q "const APP_BUILD_NUMBER = ${BUILD_NUMBER};" www/app.js; then
-            echo "::error::Could not set APP_BUILD_NUMBER inside app.js"
-            exit 1
-          fi
-          echo "Web bundle files:"
-          ls -1 www
-
-      - name: Create the Android project
-        run: |
-          if [ ! -d android ]; then
-            npx cap add android
-          fi
+          npm install @capacitor-community/text-to-speech@^4.1.0
+          npx cap add android
           npx cap sync android
 
-      - name: Set version number and permissions
+      - name: Set App Icon from logo.png
         run: |
-          python3 - <<'PY'
-          import os, re
-          n = os.environ["BUILD_NUMBER"]
+          python3 -m pip install -q pillow
+          python3 - << 'EOF'
+          import os, glob
+          from PIL import Image
+          for xml in glob.glob("android/app/src/main/res/mipmap-anydpi-v26/*.xml"):
+              os.remove(xml)
+          img = Image.open("logo.png").convert("RGBA")
+          sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+          for d, sz in sizes.items():
+              folder = f"android/app/src/main/res/mipmap-{d}"
+              os.makedirs(folder, exist_ok=True)
+              bg = Image.new("RGBA", (sz, sz), (255, 255, 255, 255))
+              pad = int(sz * 0.14)
+              icon = img.resize((sz - 2 * pad, sz - 2 * pad), Image.LANCZOS)
+              bg.paste(icon, (pad, pad), icon)
+              bg.convert("RGB").save(f"{folder}/ic_launcher.png")
+              bg.convert("RGB").save(f"{folder}/ic_launcher_round.png")
+          EOF
 
-          manifest = "android/app/src/main/AndroidManifest.xml"
-          text = open(manifest).read()
-          needed = [
-              "android.permission.INTERNET",
-              "android.permission.CAMERA",
-              "android.permission.RECORD_AUDIO",
-              "android.permission.MODIFY_AUDIO_SETTINGS",
-          ]
-          add = "".join(
-              '    <uses-permission android:name="%s" />\n' % p
-              for p in needed
-              if p not in text
+      - name: Configure AndroidManifest, In-App Updater & VersionCode
+        run: |
+          python3 - << 'EOF'
+          import re, glob, os
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p).read()
+          perms = (
+            '    <uses-permission android:name="android.permission.CAMERA" />\n'
+            '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
+            '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n'
+            '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n'
           )
-          text = text.replace("</manifest>", add + "</manifest>")
-          open(manifest, "w").write(text)
+          if "android.permission.CAMERA" not in s:
+              s = s.replace("<application", perms + "<application", 1)
+          elif "REQUEST_INSTALL_PACKAGES" not in s:
+              s = s.replace("<application", '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n<application', 1)
+          if "resizeableActivity" not in s:
+              s = s.replace("<activity", '<activity android:resizeableActivity="false"', 1)
+          open(p, "w").write(s)
 
-          gradle = "android/app/build.gradle"
-          g = open(gradle).read()
-          g, c1 = re.subn(r"versionCode\s+\d+", "versionCode " + n, g)
-          g, c2 = re.subn(r'versionName\s+"[^"]*"', 'versionName "2.0.' + n + '"', g)
-          if not (c1 and c2):
-              raise SystemExit("Could not set versionCode/versionName in build.gradle")
-          open(gradle, "w").write(g)
-          print("versionCode =", n)
-          PY
+          fp = "android/app/src/main/res/xml/file_paths.xml"
+          if os.path.exists(fp):
+              fps = open(fp).read()
+              if "apk_cache" not in fps:
+                  fps = fps.replace("</paths>", '    <cache-path name="apk_cache" path="." />\n</paths>', 1)
+                  open(fp, "w").write(fps)
 
-      - name: Build the release APK
-        working-directory: android
-        run: ./gradlew assembleRelease --no-daemon
+          ma_files = glob.glob("android/app/src/main/java/**/MainActivity.java", recursive=True)
+          if ma_files:
+              ma_path = ma_files[0]
+              ma = open(ma_path).read()
+              pkg_match = re.search(r'package\s+([^;]+);', ma)
+              pkg = pkg_match.group(1) if pkg_match else "com.vargdesk.app"
+              new_ma = f"""package {pkg};
 
-      - name: Sign the APK with your permanent key
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.provider.Settings;
+          import android.webkit.JavascriptInterface;
+          import androidx.core.content.FileProvider;
+          import com.getcapacitor.BridgeActivity;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.InputStream;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+
+          public class MainActivity extends BridgeActivity {{
+              @Override
+              public void onCreate(Bundle savedInstanceState) {{
+                  super.onCreate(savedInstanceState);
+                  if (this.bridge != null && this.bridge.getWebView() != null) {{
+                      this.bridge.getWebView().addJavascriptInterface(new VargDeskUpdater(), "VargDeskUpdater");
+                  }}
+              }}
+
+              public class VargDeskUpdater {{
+                  @JavascriptInterface
+                  public void downloadAndInstall(final String apkUrl) {{
+                      new Thread(new Runnable() {{
+                          @Override
+                          public void run() {{
+                              try {{
+                                  String currentUrl = apkUrl;
+                                  HttpURLConnection conn = null;
+                                  for (int i = 0; i < 6; i++) {{
+                                      conn = (HttpURLConnection) new URL(currentUrl).openConnection();
+                                      conn.setInstanceFollowRedirects(true);
+                                      conn.setConnectTimeout(15000);
+                                      conn.setReadTimeout(30000);
+                                      int code = conn.getResponseCode();
+                                      if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {{
+                                          String loc = conn.getHeaderField("Location");
+                                          conn.disconnect();
+                                          if (loc == null) break;
+                                          currentUrl = loc;
+                                      }} else {{
+                                          break;
+                                      }}
+                                  }}
+                                  int total = conn.getContentLength();
+                                  File outFile = new File(getCacheDir(), "vargdesk-update.apk");
+                                  InputStream in = conn.getInputStream();
+                                  FileOutputStream out = new FileOutputStream(outFile);
+                                  byte[] buf = new byte[8192];
+                                  long downloaded = 0;
+                                  int lastPct = -1;
+                                  int n;
+                                  while ((n = in.read(buf)) != -1) {{
+                                      out.write(buf, 0, n);
+                                      downloaded += n;
+                                      if (total > 0) {{
+                                          final int pct = (int) ((downloaded * 100L) / total);
+                                          if (pct != lastPct && (pct % 2 == 0 || pct == 100)) {{
+                                              lastPct = pct;
+                                              runOnUiThread(new Runnable() {{
+                                                  @Override
+                                                  public void run() {{
+                                                      if (bridge != null && bridge.getWebView() != null) {{
+                                                          bridge.getWebView().evaluateJavascript("window.onApkDownloadProgress && window.onApkDownloadProgress(" + pct + ");", null);
+                                                      }}
+                                                  }}
+                                              }});
+                                          }}
+                                      }}
+                                  }}
+                                  out.flush();
+                                  out.close();
+                                  in.close();
+                                  conn.disconnect();
+
+                                  runOnUiThread(new Runnable() {{
+                                      @Override
+                                      public void run() {{
+                                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {{
+                                              if (bridge != null && bridge.getWebView() != null) {{
+                                                  bridge.getWebView().evaluateJavascript("window.onApkDownloadStatus && window.onApkDownloadStatus('permission');", null);
+                                              }}
+                                              Intent permIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+                                              permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                              startActivity(permIntent);
+                                              return;
+                                          }}
+                                          Uri apkUri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", outFile);
+                                          Intent intent = new Intent(Intent.ACTION_VIEW);
+                                          intent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                                          intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                                          startActivity(intent);
+                                          if (bridge != null && bridge.getWebView() != null) {{
+                                              bridge.getWebView().evaluateJavascript("window.onApkDownloadStatus && window.onApkDownloadStatus('installing');", null);
+                                          }}
+                                      }}
+                                  }});
+                              }} catch (final Exception e) {{
+                                  runOnUiThread(new Runnable() {{
+                                      @Override
+                                      public void run() {{
+                                          if (bridge != null && bridge.getWebView() != null) {{
+                                              String msg = String.valueOf(e.getMessage()).replace("'", "");
+                                              bridge.getWebView().evaluateJavascript("window.onApkDownloadError && window.onApkDownloadError('" + msg + "');", null);
+                                          }}
+                                      }}
+                                  }});
+                              }}
+                          }}
+                      }}).start();
+                  }}
+              }}
+          }}
+          """
+              import textwrap
+              open(ma_path, "w").write(textwrap.dedent(new_ma))
+
+          g = "android/app/build.gradle"
+          gs = open(g).read()
+          gs = re.sub(r'versionCode\s+\d+', 'versionCode ${{ github.run_number }}', gs)
+          gs = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.0.${{ github.run_number }}"', gs)
+          open(g, "w").write(gs)
+          EOF
+
+      - name: Build Signed APK
         env:
-          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
         run: |
-          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          UNSIGNED=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
-          echo "Unsigned APK: $UNSIGNED"
-          "$BT/zipalign" -p -f 4 "$UNSIGNED" aligned.apk
-          "$BT/apksigner" sign \
-            --ks "$RUNNER_TEMP/release.jks" \
-            --ks-key-alias "$KEY_ALIAS" \
-            --ks-pass env:KS_PASS \
-            --key-pass env:KEY_PASS \
-            --out vargdesk.apk aligned.apk
-          "$BT/apksigner" verify --print-certs vargdesk.apk
-          rm -f "$RUNNER_TEMP/release.jks"
+          cd android
+          chmod +x gradlew
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/vargdesk-release.jks
+            ./gradlew assembleRelease
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
+            "$APKSIGNER" sign --ks app/vargdesk-release.jks --ks-pass "pass:$KEYSTORE_PASS" --ks-key-alias "$KEY_ALIAS" --key-pass "pass:$KEY_PASS" --out ../vargdesk.apk app/build/outputs/apk/release/app-release-unsigned.apk
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../vargdesk.apk
+          fi
 
-      - name: Publish the release
+      - name: Publish APK to GitHub Releases
         env:
-          GH_TOKEN: ${{ github.token }}
-          NOTES: ${{ github.event.inputs.notes }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download --repo "$GITHUB_REPOSITORY" --pattern "vargdesk-guide.mp4" --dir . 2>/dev/null || true
-          FILES="vargdesk.apk"
-          if [ -f vargdesk-guide.mp4 ]; then FILES="$FILES vargdesk-guide.mp4"; fi
-          gh release create "build-${BUILD_NUMBER}" $FILES \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "VargDesk build ${BUILD_NUMBER}" \
-            --notes "${NOTES:-Bug fixes and improvements}" \
-            --latest
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" vargdesk.apk --title "VargDesk $TAG" --notes "Official VargDesk Android APK" --latest
