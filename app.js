@@ -1398,6 +1398,17 @@
       showOnlyScreen("screen-batch");
       renderBatchContent();
       if (state.batchTab === "students") loadBatchMembers(state.selectedBatchId);
+      if (state.batchTab === "attendance") {
+        apiFetch("/api/attendance").then((r) => {
+          if (r && Array.isArray(r.logs)) {
+            state.attendanceLogs = r.logs;
+            saveState();
+            if (state.batchTab === "attendance" && !document.getElementById("screen-batch")?.classList.contains("hidden")) {
+              renderBatchContent();
+            }
+          }
+        }).catch(() => { });
+      }
     }, ev, false, false);
   };
 
@@ -1439,7 +1450,7 @@
       </div>
 
       ${state.batchTab === "attendance" && isTeacher
-        ? renderAttendanceSection()
+        ? renderAttendanceSection(batch)
         : state.batchTab === "students"
           ? renderBatchStudentsSection(batch)
           : renderAssignmentsSection(batchAssigns, isTeacher)}
@@ -1530,26 +1541,58 @@
     `;
   }
 
-  function renderAttendanceSection() {
-    const total = state.attendanceLogs.length;
-    const distracted = state.attendanceLogs.filter((l) => l.status === "distracted").length;
-    const present = total - distracted;
+  let attendanceFilterBatch = "";
+
+  window.changeAttendanceBatch = function (val) {
+    attendanceFilterBatch = val;
+    if (val && val !== "all") {
+      state.selectedBatchId = val;
+      saveState();
+      renderBatchContent();
+    } else {
+      renderBatchContent();
+    }
+  };
+
+  function renderAttendanceSection(batch) {
+    const activeFilter = attendanceFilterBatch === "all" ? "all" : (batch ? batch.id : state.selectedBatchId);
+    const targetBatch = activeFilter === "all" ? null : state.batches.find((b) => b.id === activeFilter);
+    const logs = (state.attendanceLogs || []).filter((l) => {
+      if (!targetBatch) return true;
+      return l.batch_name === targetBatch.name || l.batch_name === targetBatch.id;
+    });
+    const total = logs.length;
+    const distracted = logs.filter((l) => l.status === "distracted").length;
+    const present = total;
+    const batchOptions = state.batches.map((b) =>
+      `<option value="${escapeHtml(b.id)}" ${activeFilter === b.id ? "selected" : ""}>${escapeHtml(b.name)} (${escapeHtml(getBatchCode(b))})</option>`
+    ).join("");
     return `
+      <div class="card" style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong style="font-size:13px;">Batch:</strong>
+          <select onchange="changeAttendanceBatch(this.value)" style="width:auto;min-width:180px;">
+            ${batchOptions}
+            <option value="all" ${activeFilter === "all" ? "selected" : ""}>All Batches</option>
+          </select>
+        </div>
+        <button type="button" class="btn-outline btn-sm" onclick="openBatch('${escapeHtml(batch ? batch.id : "")}', 'attendance')">Refresh</button>
+      </div>
       <div class="stats-row">
         <div class="card stat-box"><div class="stat-label">Logged Students</div><div class="stat-val">${total}</div></div>
         <div class="card stat-box"><div class="stat-label">Attended</div><div class="stat-val">${present}</div></div>
         <div class="card stat-box"><div class="stat-label">Distracted</div><div class="stat-val">${distracted}</div></div>
       </div>
       <div class="card">
-        ${total === 0 ? `<div class="att-row" style="color:var(--muted);">No attendance logs recorded yet.</div>` : state.attendanceLogs.map((l) => `
+        ${total === 0 ? `<div class="att-row" style="color:var(--muted);">No attendance logs recorded for this batch yet.</div>` : logs.map((l) => `
           <div class="att-row">
             <div class="att-grid">
               <strong>${escapeHtml(l.student_name)}</strong>
               <div class="timeline-track"><div class="timeline-seg" style="left:0%;width:${l.status === "distracted" ? "45%" : "100%"};"></div></div>
-              <span class="status-pill ${l.status === "distracted" ? "status-absent" : "status-present"}">${l.status === "distracted" ? "Not Attended" : "Present"}</span>
-              <span style="font-size:12px;color:var(--muted);">${escapeHtml(l.batch_name)}</span>
+              <span class="status-pill status-present">Present</span>
+              <span style="font-size:12px;color:var(--muted);">${escapeHtml(l.batch_name)}${l.logged_at ? " · " + escapeHtml(formatReviewTime(l.logged_at)) : ""}</span>
             </div>
-            ${l.status === "distracted" ? `<div class="status-distracted">${escapeHtml(l.note || "Joined class but not attended — got distracted by another app")}</div>` : `<div class="att-log-detail">${escapeHtml(l.note || "Attended full class")}</div>`}
+            ${l.status === "distracted" ? `<div class="status-distracted">${escapeHtml(l.note || "Present — got distracted by another app")}</div>` : `<div class="att-log-detail">${escapeHtml(l.note || "Attended full class")}</div>`}
           </div>
         `).join("")}
       </div>
@@ -2166,6 +2209,28 @@
               window.closeLiveWindow();
               return;
             }
+            if (state.user?.role !== "teacher") {
+              const todayKey = new Date().toISOString().slice(0, 10);
+              const uid = state.user.id || state.user.email || state.user.phone;
+              const activeBatch = state.batches.find((b) => b.id === state.selectedBatchId);
+              const bLabel = activeBatch ? activeBatch.name : (state.selectedBatchId || "Live Class");
+              const joinTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+              const attPayload = {
+                id: "att_" + uid + "_" + (state.selectedBatchId || "gen") + "_" + todayKey,
+                student_name: state.user.name,
+                batch_name: bLabel,
+                status: "present",
+                note: "Attended live class (joined at " + joinTime + ")"
+              };
+              apiFetch("/api/attendance", { method: "POST", body: JSON.stringify(attPayload) })
+                .then((r) => {
+                  if (r && r.log) {
+                    state.attendanceLogs = [r.log].concat((state.attendanceLogs || []).filter((x) => x.id !== r.log.id));
+                    saveState();
+                  }
+                })
+                .catch(() => { });
+            }
             if (res && res.peers) {
               const tPeer = res.peers.find((p) => p.role === "teacher");
               if (tPeer) teacherSocketId = tPeer.socketId;
@@ -2355,18 +2420,26 @@
       if (!state.user || state.user.role !== "student" || !state.live.open) return;
       const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       distractionEvents.push(t);
-      const note = `Joined class but not attended — got distracted by another app (${distractionEvents.join(", ")})`;
+      const note = `Present — got distracted by another app (${distractionEvents.join(", ")})`;
       try {
-        await apiFetch("/api/attendance", {
+        const todayKey = new Date().toISOString().slice(0, 10);
+        const uid = state.user.id || state.user.email || state.user.phone;
+        const activeBatch = state.batches.find((b) => b.id === state.selectedBatchId);
+        const bLabel = activeBatch ? activeBatch.name : (state.selectedBatchId || "Live Class");
+        const r = await apiFetch("/api/attendance", {
           method: "POST",
           body: JSON.stringify({
-            id: "att_" + (state.user.id || state.user.email || state.user.phone),
+            id: "att_" + uid + "_" + (state.selectedBatchId || "gen") + "_" + todayKey,
             student_name: state.user.name,
-            batch_name: state.selectedBatchId,
+            batch_name: bLabel,
             status: "distracted",
             note
           })
         });
+        if (r && r.log) {
+          state.attendanceLogs = [r.log].concat((state.attendanceLogs || []).filter((x) => x.id !== r.log.id));
+          saveState();
+        }
       } catch (e) { }
     };
     document.addEventListener("visibilitychange", () => { if (document.hidden) logDistraction(); });
