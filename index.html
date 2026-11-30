@@ -33,7 +33,8 @@
                     <span>Batches</span>
                 </button>
 
-                <button id="nav-btn-recordings" type="button" class="dock-nav-item" onclick="openRecordings(event)">
+                <button id="nav-btn-recordings" type="button" class="dock-nav-item"
+                    onclick="openRecordings(event)">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                         stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="12" cy="12" r="10" />
@@ -115,12 +116,10 @@
 
             <aside class="roster-sidebar">
                 <div class="roster-tabs">
-                    <button type="button" id="tab-roster-students" class="roster-tab-btn active"
-                        onclick="switchLiveSidebar('students')">
+                    <button type="button" id="tab-roster-students" class="roster-tab-btn active" onclick="switchLiveSidebar('students')">
                         <span id="roster-students-label">Students (0)</span>
                     </button>
-                    <button type="button" id="tab-roster-chat" class="roster-tab-btn"
-                        onclick="switchLiveSidebar('chat')">
+                    <button type="button" id="tab-roster-chat" class="roster-tab-btn" onclick="switchLiveSidebar('chat')">
                         <span>Chat</span>
                         <span id="chat-unread-badge" class="raised-badge hidden">0</span>
                     </button>
@@ -135,13 +134,11 @@
                 <div id="live-chat-panel" class="live-chat-panel hidden">
                     <div class="live-chat-bar">
                         <span id="live-chat-status-pill" class="live-chat-status">Chat Enabled</span>
-                        <button type="button" id="chat-enable-toggle-btn" class="stage-btn hidden"
-                            onclick="toggleLiveChatEnabled()">Disable Chat</button>
+                        <button type="button" id="chat-enable-toggle-btn" class="stage-btn hidden" onclick="toggleLiveChatEnabled()">Disable Chat</button>
                     </div>
                     <div id="live-chat-messages" class="live-chat-messages"></div>
                     <form id="live-chat-form" class="live-chat-form" onsubmit="sendLiveChat(event)">
-                        <input id="live-chat-input" type="text" maxlength="300" placeholder="Type a message..."
-                            autocomplete="off" />
+                        <input id="live-chat-input" type="text" maxlength="300" placeholder="Type a message..." autocomplete="off" />
                         <button type="submit" id="live-chat-send-btn" class="btn-primary btn-sm">Send</button>
                     </form>
                 </div>
@@ -248,8 +245,7 @@
                         <span>Lock</span>
                     </button>
 
-                    <button id="dock-chat-toggle" type="button" class="dock-btn is-active"
-                        onclick="toggleLiveChatEnabled()">
+                    <button id="dock-chat-toggle" type="button" class="dock-btn is-active" onclick="toggleLiveChatEnabled()">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
