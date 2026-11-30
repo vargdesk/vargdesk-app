@@ -13,13 +13,7 @@
   const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
   const FEEDBACK_RL_MAX = 3;
   const FEEDBACK_RL_COOLDOWN_MS = 60 * 1000;
-  const ICE_SERVERS = [
-    { urls: "stun:stun.l.google.com:19302" },
-    { urls: "stun:stun1.l.google.com:19302" },
-    { urls: "stun:stun.relay.metered.ca:80" },
-    { urls: "turn:global.relay.metered.ca:80", username: "e8dd65b92f6dde7b5e43a0d1", credential: "uWdWNmkhvyqTWB2a" },
-    { urls: "turn:global.relay.metered.ca:443", username: "e8dd65b92f6dde7b5e43a0d1", credential: "uWdWNmkhvyqTWB2a" }
-  ];
+  const ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }, { urls: "stun:stun2.l.google.com:19302" }];
 
   const LEGAL_POLICY_HTML = `
     <p><strong>1. DPDP Act 2023 &amp; DPDP Rules 2025:</strong> VargDesk collects only your name, contact, batch, attendance, and assignment records solely for classroom operations.</p>
@@ -2236,13 +2230,16 @@
       socket.on("webrtc-signal", async ({ from, signal }) => {
         let pc = peerConnections.get(from) || createPeerConnection(from);
         if (signal.type === "offer") {
+          if (state.user?.role !== "teacher" && !teacherSocketId && !state.live.students.some((st) => st.id === from)) {
+            teacherSocketId = from;
+          }
+          await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
           if (localStream) {
             const senders = pc.getSenders();
             localStream.getTracks().forEach((t) => {
               if (!senders.some((s) => s.track === t)) pc.addTrack(t, localStream);
             });
           }
-          await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
           if (pc._iceQueue && pc._iceQueue.length) {
             for (const c of pc._iceQueue) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) { } }
             pc._iceQueue = [];
@@ -2459,6 +2456,7 @@
       document.getElementById("dock-cam")?.classList.remove("is-off");
       renderLiveStage();
       renderLiveRoster();
+      if (window.VargDeskAudio && typeof window.VargDeskAudio.routeAudio === "function") { try { window.VargDeskAudio.routeAudio(); } catch (e) { } }
       if (isTeacher) await startLocalMedia();
       else await startStudentAudio();
       await connectLiveSocket();
