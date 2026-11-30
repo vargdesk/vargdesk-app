@@ -1,3 +1,4 @@
+```javascript
 (function () {
   "use strict";
 
@@ -140,6 +141,332 @@
         max-width: 820px;
         display: grid;
         grid-template-columns: 0.72fr 1.28fr;
+        border-radius: 18px;
+        overflow: hidden;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        box-shadow: 0 20px 54px rgba(0, 0, 0, 0.22);
+      }
+      .vd-auth-brand {
+        padding: 28px 24px;
+        background: linear-gradient(160deg, #213752 0%, #131E2D 100%);
+        color: #FFFFFF;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 12px;
+        border-right: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .vd-auth-logo-box {
+        width: 64px;
+        height: 64px;
+        border-radius: 16px;
+        background: #FFFFFF;
+        padding: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.24);
+      }
+      .vd-auth-logo-box img {
+        width: 44px;
+        height: 44px;
+        object-fit: contain;
+      }
+      .vd-auth-domain-tag {
+        font-size: 11.5px;
+        color: rgba(255, 255, 255, 0.8);
+        background: rgba(255, 255, 255, 0.10);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        padding: 4px 12px;
+        border-radius: 999px;
+      }
+      .vd-auth-form-panel {
+        padding: 22px 28px;
+        display: grid;
+        gap: 10px;
+        align-content: center;
+      }
+      .vd-auth-tabs {
+        display: flex;
+        gap: 20px;
+        border-bottom: 1px solid var(--border);
+      }
+      .vd-auth-tab {
+        background: transparent;
+        color: var(--muted);
+        border: none;
+        padding: 6px 2px 8px;
+        font-size: 13.5px;
+        font-weight: 600;
+        border-bottom: 2px solid transparent;
+        border-radius: 0;
+        cursor: pointer;
+      }
+      .vd-auth-tab.active {
+        color: var(--text);
+        border-bottom-color: var(--primary);
+      }
+      body.dark .vd-auth-tab.active {
+        border-bottom-color: #7BA8DB;
+      }
+      .vd-inline-seg {
+        display: inline-flex;
+        background: var(--bg-page);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        padding: 2px;
+        gap: 2px;
+      }
+      .vd-inline-seg button {
+        background: transparent;
+        color: var(--muted);
+        border: none;
+        padding: 2px 8px;
+        font-size: 11px;
+        font-weight: 600;
+        border-radius: 5px;
+        cursor: pointer;
+      }
+      .vd-inline-seg button.active {
+        background: var(--primary);
+        color: #FFFFFF;
+      }
+      .vd-role-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .vd-role-chip {
+        padding: 7px 10px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--bg-page);
+        color: var(--muted);
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .vd-role-chip.active {
+        border-color: var(--primary);
+        background: rgba(44, 74, 110, 0.14);
+        color: var(--text);
+      }
+      body.dark .vd-role-chip.active {
+        border-color: #7BA8DB;
+        background: rgba(123, 168, 219, 0.14);
+      }
+      .vd-two-col {
+        display: grid;
+        grid-template-columns: 0.85fr 1.15fr;
+        gap: 10px;
+      }
+      .vd-auth-form-panel .form-group {
+        gap: 4px;
+      }
+      .vd-auth-form-panel input {
+        height: 36px;
+        border-radius: 8px;
+        font-size: 13px;
+        padding: 6px 10px;
+      }
+      .vd-auth-form-panel input:focus {
+        outline: none;
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(44, 74, 110, 0.18);
+      }
+      .vd-auth-form-panel input:-webkit-autofill,
+      .vd-auth-form-panel input:-webkit-autofill:hover,
+      .vd-auth-form-panel input:-webkit-autofill:focus {
+        -webkit-box-shadow: 0 0 0 1000px var(--bg-page) inset !important;
+        -webkit-text-fill-color: var(--text) !important;
+        caret-color: var(--text);
+        transition: background-color 5000s ease-in-out 0s;
+      }
+      .vd-auth-label-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      body.dark .vd-auth-form-panel .auth-link-btn {
+        color: #7BA8DB;
+      }
+      .vd-auth-submit {
+        width: 100%;
+        height: 38px;
+        border-radius: 9px;
+        font-size: 13.5px;
+        font-weight: 600;
+      }
+      @media (max-width: 720px) {
+        .vd-auth-card {
+          grid-template-columns: 1fr;
+          max-width: 430px;
+        }
+        .vd-auth-brand {
+          padding: 18px;
+        }
+        .vd-two-col {
+          grid-template-columns: 1fr;
+        }
+        .vd-auth-form-panel {
+          padding: 20px;
+        }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function getDeviceId() {
+    let id = localStorage.getItem("vargdesk_device_id");
+    if (!id) {
+      id = "dev_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36);
+      localStorage.setItem("vargdesk_device_id", id);
+    }
+    return id;
+  }
+
+  function getRateLimitState() {
+    const now = Date.now();
+    let rl = null;
+    try { rl = JSON.parse(localStorage.getItem("vargdesk_rl_window") || "null"); } catch (e) { rl = null; }
+    if (!rl || now - rl.windowStart >= RATE_LIMIT_WINDOW_MS) {
+      rl = { windowStart: now, count: 0, blockedCount: 0 };
+      localStorage.setItem("vargdesk_rl_window", JSON.stringify(rl));
+    }
+    return rl;
+  }
+
+  function checkRateLimit(actionName) {
+    const rl = getRateLimitState();
+    if (rl.count >= RATE_LIMIT_MAX) {
+      rl.blockedCount = (rl.blockedCount || 0) + 1;
+      localStorage.setItem("vargdesk_rl_window", JSON.stringify(rl));
+      const mins = Math.max(1, Math.ceil((RATE_LIMIT_WINDOW_MS - (Date.now() - rl.windowStart)) / 60000));
+      showToast(`Rate limit reached (${RATE_LIMIT_MAX} req / 15 min). Wait ${mins} min before ${actionName || "continuing"}.`);
+      return false;
+    }
+    rl.count += 1;
+    localStorage.setItem("vargdesk_rl_window", JSON.stringify(rl));
+    return true;
+  }
+
+  function checkFeedbackClientLimit() {
+    const now = Date.now();
+    let fbRl = null;
+    try { fbRl = JSON.parse(localStorage.getItem("vargdesk_fb_rl") || "null"); } catch (e) { fbRl = null; }
+    if (!fbRl || now - fbRl.windowStart >= RATE_LIMIT_WINDOW_MS) {
+      fbRl = { windowStart: now, count: 0, lastAt: 0 };
+    }
+    if (fbRl.lastAt && now - fbRl.lastAt < FEEDBACK_RL_COOLDOWN_MS) {
+      const secs = Math.ceil((FEEDBACK_RL_COOLDOWN_MS - (now - fbRl.lastAt)) / 1000);
+      showToast(`Please wait ${secs}s before submitting another review.`);
+      return false;
+    }
+    if (fbRl.count >= FEEDBACK_RL_MAX) {
+      const mins = Math.max(1, Math.ceil((RATE_LIMIT_WINDOW_MS - (now - fbRl.windowStart)) / 60000));
+      showToast(`Review limit reached (${FEEDBACK_RL_MAX} per 15 min). Try again in ${mins} min.`);
+      return false;
+    }
+    fbRl.count += 1;
+    fbRl.lastAt = now;
+    localStorage.setItem("vargdesk_fb_rl", JSON.stringify(fbRl));
+    return true;
+  }
+
+  async function apiFetch(path, options) {
+    const opts = Object.assign({ method: "GET" }, options || {});
+    opts.headers = Object.assign({ "Content-Type": "application/json", "x-device-id": getDeviceId() }, opts.headers || {});
+    const res = await fetch(`${API_BASE_URL}${path}`, opts);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    return data;
+  }
+
+  const DEFAULT_CODES = { b1: "VD-1201", b2: "VD-1202", b3: "VD-1101", b4: "VD-1001" };
+
+  const DEFAULT_STATE = {
+    user: null,
+    authMode: "login",
+    selectedBatchId: "",
+    batchTab: "assignments",
+    settingsTab: "profile",
+    dark: false,
+    accentColor: "#2C4A6E",
+    nanoEnabled: true,
+    coachingName: "VargDesk Coaching",
+    batches: [],
+    assignments: [],
+    attendanceLogs: [],
+    feedbackList: [],
+    recordings: [],
+    serverRecordings: [],
+    live: {
+      open: false,
+      mic: true,
+      cam: true,
+      handRaised: false,
+      whiteboard: false,
+      sharing: false,
+      recording: false,
+      locked: false,
+      capacity: 50,
+      camFacingMode: "environment",
+      camFacing: "Back Camera · Notebook",
+      rotated: false,
+      chatEnabled: true,
+      sidebarTab: "students",
+      chatMessages: [],
+      unreadChat: 0,
+      students: []
+    },
+    legalAccepted: false
+  };
+
+  let state = loadState();
+  state.live.students = [];
+  window.state = state;
+
+  let captchaCode = "";
+  let dictationTimer = null;
+  let dictationPaused = false;
+  let dictationElapsed = 0;
+  let pendingConsentCallback = null;
+  let distractionEvents = [];
+  let focusBound = false;
+  let sessionPhotoUrls = [];
+  let profilePassBoxOpen = false;
+  let profileVerifiedPass = "";
+
+  let socket = null;
+  let localStream = null;
+  let screenStream = null;
+  let remoteStream = null;
+  const peerConnections = new Map();
+  let remoteWbHandler = null;
+  let mediaRecorder = null;
+  let recordedChunks = [];
+  let recSessionId = null;
+  let recChunkSeq = 0;
+
+  /* ---- Recording storage: real video files live in IndexedDB (localStorage cannot hold video) ---- */
+  const REC_DB_NAME = "vargdesk_recordings";
+  let recDbPromise = null;
+  function recDbOpen() {
+    if (recDbPromise) return recDbPromise;
+    recDbPromise = new Promise((resolve, reject) => {
+      if (!window.indexedDB) { reject(new Error("IndexedDB not available")); return; }
+      const req = indexedDB.open(REC_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains("videos")) db.createObjectStore("videos");
+        if (!db.objectStoreNames.contains("chunks")) db.createObjectStore("chunks");
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => { recDbPromise = null; reject(req.error); };
+    rid-template-columns: 0.72fr 1.28fr;
         border-radius: 18px;
         overflow: hidden;
         background: var(--bg-card);
