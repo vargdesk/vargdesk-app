@@ -24,6 +24,8 @@ jobs:
           java-version: "17"
 
       - name: Prepare web assets & inject build number
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           mkdir -p www
           shopt -s nullglob; cp -f *.html *.css *.js *.png *.jpg *.jpeg www/ 2>/dev/null || true
@@ -32,9 +34,9 @@ jobs:
           for name in ("www/app.js", "www/App.js"):
               if os.path.exists(name):
                   s = open(name, encoding="utf-8").read()
-                  s2, n = re.subn(r'const\s+APP_BUILD_NUMBER\s*=\s*\d+;', 'const APP_BUILD_NUMBER = ${{ github.run_number }};', s, count=1)
+                  s2, n = re.subn(r'const\s+APP_BUILD_NUMBER\s*=\s*\d+;', f'const APP_BUILD_NUMBER = {os.environ["RUN_NUMBER"]};', s, count=1)
                   open(name, "w", encoding="utf-8").write(s2)
-                  print(f"Injected build #${{ github.run_number }} into {name} (matches={n})")
+                  print(f"Injected build #{os.environ['RUN_NUMBER']} into {name} (matches={n})")
           EOF
 
       - name: Install Capacitor & Add Android
@@ -66,6 +68,8 @@ jobs:
           EOF
 
       - name: Configure AndroidManifest, In-App Updater, ScreenShare & VersionCode
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           python3 - << 'EOF'
           import re, glob, os, textwrap
@@ -523,8 +527,8 @@ jobs:
 
           g = "android/app/build.gradle"
           gs = open(g).read()
-          gs = re.sub(r'versionCode\s+\d+', 'versionCode ${{ github.run_number }}', gs)
-          gs = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.0.${{ github.run_number }}"', gs)
+          gs = re.sub(r'versionCode\s+\d+', f'versionCode {os.environ["RUN_NUMBER"]}', gs)
+          gs = re.sub(r'versionName\s+"[^"]*"', f'versionName "1.0.{os.environ["RUN_NUMBER"]}"', gs)
           open(g, "w").write(gs)
           EOF
 
