@@ -2012,3 +2012,61 @@ body.dark .notebook-paper {
     display: grid;
     gap: 10px;
 }
+
+
+.plans-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 14px;
+}
+
+.plan-card {
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    position: relative;
+}
+
+.plan-card.popular {
+    border: 2px solid var(--primary);
+}
+
+.plan-badge {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--primary-soft);
+    color: var(--primary);
+    width: fit-content;
+}
+
+.plan-price {
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.plan-price span {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--muted);
+}
+
+.plan-features {
+    list-style: none;
+    display: grid;
+    gap: 7px;
+    font-size: 12.5px;
+    color: var(--muted);
+    flex: 1;
+}
+
+.plan-features li::before {
+    content: "\2713  ";
+    color: var(--primary);
+    font-weight: 700;
+}
