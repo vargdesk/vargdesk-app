@@ -128,201 +128,6 @@
     return;
   }
 
-  function injectAuthStyles() {
-    if (document.getElementById("vargdesk-auth-redesign-css")) return;
-    const style = document.createElement("style");
-    style.id = "vargdesk-auth-redesign-css";
-    style.textContent = `
-      .vd-auth-shell {
-
-        align-items: center;
-        justify-content: center;
-        padding: 16px;
-        background: radial-gradient(circle at 18% 20%, rgba(44, 74, 110, 0.14), transparent 45%),
-                    radial-gradient(circle at 85% 80%, rgba(197, 139, 42, 0.08), transparent 40%);
-      }
-      .vd-auth-card {
-        width: 100%;
-        max-width: 820px;
-        display: grid;
-        grid-template-columns: 0.72fr 1.28fr;
-        border-radius: 18px;
-        overflow: hidden;
-        background: var(--bg-card);
-        border: 1px solid var(--border);
-        box-shadow: 0 20px 54px rgba(0, 0, 0, 0.22);
-      }
-      .vd-auth-brand {
-        padding: 28px 24px;
-        background: linear-gradient(160deg, #213752 0%, #131E2D 100%);
-        color: #FFFFFF;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        text-align: center;
-        gap: 12px;
-        border-right: 1px solid rgba(255, 255, 255, 0.08);
-      }
-      .vd-auth-logo-box {
-        width: 64px;
-        height: 64px;
-        border-radius: 16px;
-        background: #FFFFFF;
-        padding: 10px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.24);
-      }
-      .vd-auth-logo-box img {
-        width: 44px;
-        height: 44px;
-        object-fit: contain;
-      }
-      .vd-auth-domain-tag {
-        font-size: 11.5px;
-        color: rgba(255, 255, 255, 0.8);
-        background: rgba(255, 255, 255, 0.10);
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        padding: 4px 12px;
-        border-radius: 999px;
-      }
-      .vd-auth-form-panel {
-        padding: 22px 28px;
-        display: grid;
-        gap: 10px;
-        align-content: center;
-      }
-      .vd-auth-tabs {
-        display: flex;
-        gap: 20px;
-        border-bottom: 1px solid var(--border);
-      }
-      .vd-auth-tab {
-        background: transparent;
-        color: var(--muted);
-        border: none;
-        padding: 6px 2px 8px;
-        font-size: 13.5px;
-        font-weight: 600;
-        border-bottom: 2px solid transparent;
-        border-radius: 0;
-        cursor: pointer;
-      }
-      .vd-auth-tab.active {
-        color: var(--text);
-        border-bottom-color: var(--primary);
-      }
-      body.dark .vd-auth-tab.active {
-        border-bottom-color: #7BA8DB;
-      }
-      .vd-inline-seg {
-        display: inline-flex;
-        background: var(--bg-page);
-        border: 1px solid var(--border);
-        border-radius: 7px;
-        padding: 2px;
-        gap: 2px;
-      }
-      .vd-inline-seg button {
-        background: transparent;
-        color: var(--muted);
-        border: none;
-        padding: 2px 8px;
-        font-size: 11px;
-        font-weight: 600;
-        border-radius: 5px;
-        cursor: pointer;
-      }
-      .vd-inline-seg button.active {
-        background: var(--primary);
-        color: #FFFFFF;
-      }
-      .vd-role-row {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px;
-      }
-      .vd-role-chip {
-        padding: 7px 10px;
-        border-radius: 8px;
-        border: 1px solid var(--border);
-        background: var(--bg-page);
-        color: var(--muted);
-        font-size: 12.5px;
-        font-weight: 600;
-        cursor: pointer;
-      }
-      .vd-role-chip.active {
-        border-color: var(--primary);
-        background: rgba(44, 74, 110, 0.14);
-        color: var(--text);
-      }
-      body.dark .vd-role-chip.active {
-        border-color: #7BA8DB;
-        background: rgba(123, 168, 219, 0.14);
-      }
-      .vd-two-col {
-        display: grid;
-        grid-template-columns: 0.85fr 1.15fr;
-        gap: 10px;
-      }
-      .vd-auth-form-panel .form-group {
-        gap: 4px;
-      }
-      .vd-auth-form-panel input {
-        height: 36px;
-        border-radius: 8px;
-        font-size: 13px;
-        padding: 6px 10px;
-      }
-      .vd-auth-form-panel input:focus {
-        outline: none;
-        border-color: var(--primary);
-        box-shadow: 0 0 0 3px rgba(44, 74, 110, 0.18);
-      }
-      .vd-auth-form-panel input:-webkit-autofill,
-      .vd-auth-form-panel input:-webkit-autofill:hover,
-      .vd-auth-form-panel input:-webkit-autofill:focus {
-        -webkit-box-shadow: 0 0 0 1000px var(--bg-page) inset !important;
-        -webkit-text-fill-color: var(--text) !important;
-        caret-color: var(--text);
-        transition: background-color 5000s ease-in-out 0s;
-      }
-      .vd-auth-label-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-      }
-      body.dark .vd-auth-form-panel .auth-link-btn {
-        color: #7BA8DB;
-      }
-      .vd-auth-submit {
-        width: 100%;
-        height: 38px;
-        border-radius: 9px;
-        font-size: 13.5px;
-        font-weight: 600;
-      }
-      @media (max-width: 720px) {
-        .vd-auth-card {
-          grid-template-columns: 1fr;
-          max-width: 430px;
-        }
-        .vd-auth-brand {
-          padding: 18px;
-        }
-        .vd-two-col {
-          grid-template-columns: 1fr;
-        }
-        .vd-auth-form-panel {
-          padding: 20px;
-        }
-      }
-    `;
-    document.head.appendChild(style);
-  }
 
   function getDeviceId() {
     let id = localStorage.getItem("vargdesk_device_id");
@@ -620,45 +425,37 @@
   function showIntroSplash(onDone) {
     const splash = document.createElement("div");
     splash.id = "vargdesk-intro-splash";
-    const bg = state.dark ? "#121519" : "#F6F4EF";
-    const text = state.dark ? "#E8EAE6" : "#1F2421";
-    const muted = state.dark ? "#9CA3AF" : "#5E6560";
-    const primary = state.accentColor || "#2C4A6E";
+    const bg = state.dark ? "#000000" : "#FFFFFF";
+    const text = state.dark ? "#F5F5F5" : "#262626";
+    const muted = state.dark ? "#A8A8A8" : "#737373";
 
     splash.style.cssText = `
       position:fixed;inset:0;z-index:9998;background:${bg};color:${text};
-      display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;
       transition:opacity 0.35s ease, transform 0.35s ease;
     `;
     splash.innerHTML = `
-      <div style="width:76px;height:76px;border-radius:20px;background:#FFFFFF;padding:12px;box-shadow:0 12px 30px rgba(0,0,0,0.12);display:flex;align-items:center;justify-content:center;animation:vargSplashPop 0.55s ease;">
-        <img src="logo.png" alt="VargDesk" style="width:52px;height:52px;object-fit:contain;" />
+      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;">
+        <div style="width:84px;height:84px;border-radius:24px;padding:4px;background:linear-gradient(45deg,#F09433 0%,#E6683C 25%,#DC2743 50%,#CC2366 75%,#BC1888 100%);display:flex;align-items:center;justify-content:center;box-shadow:0 14px 34px rgba(220,39,67,0.26);animation:vargSplashPop 0.55s ease;">
+          <div style="width:100%;height:100%;border-radius:20px;background:${bg};display:flex;align-items:center;justify-content:center;">
+            <img src="logo.png" alt="VargDesk" style="width:50px;height:50px;object-fit:contain;" />
+          </div>
+        </div>
       </div>
-      <div style="font-size:24px;font-weight:700;letter-spacing:-0.02em;color:${primary};">VargDesk</div>
-      <div style="font-size:12.5px;color:${muted};">Online Classroom &amp; Attendance</div>
-      <div style="width:160px;height:4px;background:rgba(128,128,128,0.2);border-radius:999px;overflow:hidden;margin-top:6px;">
-        <div id="vargdesk-splash-bar" style="width:0%;height:100%;background:${primary};border-radius:999px;transition:width 1.15s cubic-bezier(0.22,1,0.36,1);"></div>
+      <div style="padding-bottom:34px;text-align:center;display:grid;gap:2px;">
+        <span style="font-size:12px;color:${muted};font-weight:500;">from</span>
+        <span style="font-size:16px;font-weight:800;letter-spacing:0.01em;background:linear-gradient(45deg,#F09433,#DC2743,#BC1888);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">VargDesk</span>
       </div>
-      <style>
-        @keyframes vargSplashPop {
-          0% { opacity:0; transform:scale(0.84) translateY(8px); }
-          100% { opacity:1; transform:scale(1) translateY(0); }
-        }
-      </style>
+
     `;
     document.body.appendChild(splash);
-
-    requestAnimationFrame(() => {
-      const bar = document.getElementById("vargdesk-splash-bar");
-      if (bar) bar.style.width = "100%";
-    });
 
     setTimeout(() => {
       if (onDone) onDone();
       splash.style.opacity = "0";
       splash.style.transform = "scale(1.02)";
       setTimeout(() => splash.remove(), 360);
-    }, 1250);
+    }, 1150);
   }
 
   function showToast(msg) {
@@ -791,7 +588,6 @@
   }
 
   function renderAuthScreen() {
-    injectAuthStyles();
     updateHeader();
     showOnlyScreen("screen-auth");
     const el = document.getElementById("screen-auth");
@@ -802,100 +598,108 @@
 
     el.innerHTML = `
       <div class="vd-auth-shell">
-        <div class="vd-auth-card">
-          <div class="vd-auth-brand">
-            <div class="vd-auth-logo-box">
-              <img src="logo.png" alt="VargDesk" />
+        <div class="vd-ig-stack">
+          <div class="vd-auth-card">
+            <div class="vd-ig-header">
+              <div class="vd-ig-ring">
+                <div class="vd-ig-ring-inner">
+                  <img src="logo.png" alt="VargDesk" />
+                </div>
+              </div>
+              <div class="vd-ig-wordmark">VargDesk</div>
+              <div class="vd-ig-sub">${isForgot ? "Trouble logging in?" : isSignup ? "Sign up to join live classes &amp; notes." : "Live classes, notes &amp; attendance"}</div>
             </div>
-            <div style="font-size:22px;font-weight:700;letter-spacing:-0.01em;">VargDesk</div>
-            <span class="vd-auth-domain-tag">vargdesk.app</span>
-          </div>
 
-          <form id="vargdesk-auth-form" class="vd-auth-form-panel" autocomplete="off">
-            <h2 style="font-size:19px;font-weight:700;letter-spacing:-0.01em;margin:0;">
-              ${isForgot ? "Reset your password" : isSignup ? "Create your account" : "Sign in to VargDesk"}
-            </h2>
+            <form id="vargdesk-auth-form" class="vd-auth-form-panel" autocomplete="off">
+              ${isForgot ? `
+                <button type="button" class="btn-outline btn-sm" id="btn-back-login" style="width:fit-content;margin-bottom:4px;">&larr; Back to Log in</button>
+              ` : ""}
 
-            ${!isForgot ? `
-              <div class="vd-auth-tabs">
-                <button type="button" class="vd-auth-tab ${!isSignup ? "active" : ""}" id="auth-tab-login">Sign In</button>
-                <button type="button" class="vd-auth-tab ${isSignup ? "active" : ""}" id="auth-tab-signup">Sign Up</button>
-              </div>
-            ` : `
-              <button type="button" class="btn-outline btn-sm" id="btn-back-login" style="width:fit-content;">&larr; Back to Sign In</button>
-            `}
-
-            ${isSignup ? `
-              <div class="vd-role-row">
-                <button type="button" class="vd-role-chip ${signupRole === "student" ? "active" : ""}" data-srole="student">Student</button>
-                <button type="button" class="vd-role-chip ${signupRole === "teacher" ? "active" : ""}" data-srole="teacher">Teacher</button>
-              </div>
-              <div class="form-group">
-                <label>Full Name</label>
-                <input id="auth-name" type="text" required placeholder="e.g. Aarav Sharma" />
-              </div>
-              ${signupRole === "student" ? `
-                <div class="dpdp-guardian-box" style="padding:8px 10px;">
-                  <label class="auth-check-row">
-                    <input id="auth-minor-check" type="checkbox" />
-                    <span>Student is under 18 (Parent/Guardian consent required)</span>
-                  </label>
-                  <div id="guardian-inputs" class="hidden" style="display:grid;gap:6px;margin-top:6px;">
-                    <input id="auth-g-name" type="text" placeholder="Parent / Guardian Name" />
-                    <input id="auth-g-contact" type="text" placeholder="Parent Email" />
+              ${isSignup ? `
+                <div class="vd-role-row">
+                  <button type="button" class="vd-role-chip ${signupRole === "student" ? "active" : ""}" data-srole="student">Student</button>
+                  <button type="button" class="vd-role-chip ${signupRole === "teacher" ? "active" : ""}" data-srole="teacher">Teacher</button>
+                </div>
+                <div class="form-group">
+                  <label>Full Name</label>
+                  <input id="auth-name" type="text" required placeholder="Full Name (e.g. Aarav Sharma)" />
+                </div>
+                ${signupRole === "student" ? `
+                  <div class="dpdp-guardian-box" style="padding:8px 10px;">
+                    <label class="auth-check-row">
+                      <input id="auth-minor-check" type="checkbox" />
+                      <span>Student is under 18 (Parent/Guardian consent required)</span>
+                    </label>
+                    <div id="guardian-inputs" class="hidden" style="display:grid;gap:6px;margin-top:6px;">
+                      <input id="auth-g-name" type="text" placeholder="Parent / Guardian Name" />
+                      <input id="auth-g-contact" type="text" placeholder="Parent Email" />
+                    </div>
                   </div>
+                ` : ""}
+              ` : (!isForgot ? `
+                <div class="vd-role-row">
+                  <button type="button" class="vd-role-chip ${loginRole === "student" ? "active" : ""}" data-lrole="student">Student</button>
+                  <button type="button" class="vd-role-chip ${loginRole === "teacher" ? "active" : ""}" data-lrole="teacher">Teacher</button>
+                </div>
+              ` : "")}
+
+              <div class="form-group">
+                <label>Email</label>
+                <div style="display:flex;gap:8px;">
+                  <input id="auth-identifier" type="email" required placeholder="Email address" />
+                  <button type="button" class="btn-outline btn-sm" id="btn-send-otp" style="white-space:nowrap;height:38px;border-radius:6px;">Send OTP</button>
+                </div>
+              </div>
+
+              <div class="vd-two-col">
+                <div class="form-group">
+                  <label>OTP</label>
+                  <input id="auth-otp" type="text" maxlength="6" placeholder="6-digit OTP" />
+                </div>
+                ${isForgot
+        ? renderPasswordField("auth-password", "New Password", "Min 6 chars", false)
+        : renderPasswordField("auth-password", "Password", "Password", false)}
+              </div>
+
+              ${!isForgot ? `
+                <div class="captcha-row">
+                  <canvas id="auth-captcha-canvas" class="captcha-canvas" width="136" height="36" style="border-radius:6px;border:1px solid var(--border);"></canvas>
+                  <button type="button" class="captcha-refresh-btn" id="btn-captcha-refresh" title="Refresh Captcha" style="height:36px;border-radius:6px;">&#8635;</button>
+                  <input id="auth-captcha-input" type="text" required placeholder="Code" style="text-transform:uppercase;" />
+                </div>
+
+                <label class="auth-check-row">
+                  <input id="auth-terms-check" type="checkbox" ${state.legalAccepted ? "checked" : ""} />
+                  <span>I agree to the <button type="button" class="auth-link-btn" id="btn-open-legal">Terms &amp; DPDP Privacy Policy</button></span>
+                </label>
+              ` : ""}
+
+              <button type="submit" class="vd-ig-btn">
+                ${isForgot ? "Reset Password" : isSignup ? "Sign up" : "Log in"}
+              </button>
+
+              ${!isForgot && !isSignup ? `
+                <div class="vd-ig-or">OR</div>
+                <div style="text-align:center;">
+                  <button type="button" class="vd-ig-forgot-link" id="btn-forgot-pass">Forgot password?</button>
                 </div>
               ` : ""}
-            ` : (!isForgot ? `
-              <div class="vd-role-row">
-                <button type="button" class="vd-role-chip ${loginRole === "student" ? "active" : ""}" data-lrole="student">Student</button>
-                <button type="button" class="vd-role-chip ${loginRole === "teacher" ? "active" : ""}" data-lrole="teacher">Teacher</button>
-              </div>
-            ` : "")}
+            </form>
+          </div>
 
-            <div class="form-group">
-              <div class="vd-auth-label-row">
-                <label>Email Address</label>
-              </div>
-              <div style="display:flex;gap:8px;">
-                <input id="auth-identifier" type="email" required placeholder="name@gmail.com" />
-                <button type="button" class="btn-outline btn-sm" id="btn-send-otp" style="white-space:nowrap;height:36px;">Send OTP</button>
-              </div>
+          ${!isForgot ? `
+            <div class="vd-ig-switch-card">
+              ${isSignup
+          ? `Have an account? <button type="button" class="vd-ig-link" id="auth-tab-login">Log in</button>`
+          : `Don't have an account? <button type="button" class="vd-ig-link" id="auth-tab-signup">Sign up</button>`}
             </div>
+          ` : ""}
 
-            <div class="vd-two-col">
-              <div class="form-group">
-                <label>OTP Code</label>
-                <input id="auth-otp" type="text" maxlength="6" placeholder="6-digit OTP" />
-              </div>
-              ${isForgot
-        ? renderPasswordField("auth-password", "New Password", "Min 6 chars", false)
-        : renderPasswordField("auth-password", "Password", "Enter password", !isSignup)}
-            </div>
-
-            ${!isForgot ? `
-              <div class="captcha-row">
-                <canvas id="auth-captcha-canvas" class="captcha-canvas" width="136" height="36" style="border-radius:8px;border:1px solid var(--border);"></canvas>
-                <button type="button" class="captcha-refresh-btn" id="btn-captcha-refresh" title="Refresh Captcha" style="height:36px;border-radius:8px;">&#8635;</button>
-                <input id="auth-captcha-input" type="text" required placeholder="Code" style="text-transform:uppercase;" />
-              </div>
-
-              <label class="auth-check-row">
-                <input id="auth-terms-check" type="checkbox" ${state.legalAccepted ? "checked" : ""} />
-                <span>I agree to the <button type="button" class="auth-link-btn" id="btn-open-legal">Terms &amp; DPDP Privacy Policy</button></span>
-              </label>
-            ` : ""}
-
-            <button type="submit" class="btn-primary vd-auth-submit">
-              ${isForgot ? "Reset Password" : isSignup ? "Create Account" : "Sign In"}
+          <div style="text-align:center;padding-top:4px;">
+            <button type="button" class="auth-link-btn" id="btn-watch-guide-auth" style="font-size:12px;">
+              Watch App Overview &amp; APK Install Guide
             </button>
-
-            <div style="text-align:center;padding-top:2px;">
-              <button type="button" class="auth-link-btn" id="btn-watch-guide-auth" style="font-size:12px;">
-                Watch App Overview &amp; APK Install Guide
-              </button>
-            </div>
-          </form>
+          </div>
         </div>
       </div>
     `;
