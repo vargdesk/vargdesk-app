@@ -128,6 +128,20 @@
     return;
   }
 
+  function getProfilePhoto() {
+    try { return localStorage.getItem("vargdesk_profile_photo") || ""; } catch (e) { return ""; }
+  }
+
+  function setProfilePhoto(dataUrl) {
+    try {
+      if (dataUrl) localStorage.setItem("vargdesk_profile_photo", dataUrl);
+      else localStorage.removeItem("vargdesk_profile_photo");
+    } catch (e) { }
+  }
+
+  function getInitials(name) {
+    return (name || "U").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "U";
+  }
 
   function getDeviceId() {
     let id = localStorage.getItem("vargdesk_device_id");
@@ -255,10 +269,14 @@
   let screenStream = null;
   let remoteStream = null;
   let teacherSocketId = null;
+  let teacherName = "Teacher";
+  let teacherPhoto = "";
+  let teacherCamOn = true;
   let activeIceServers = ICE_SERVERS;
   let stageZoom = 1;
   let presenterSocketId = null;
   const peerVideoStreams = new Map();
+  const peerAvatars = new Map();
   const peerConnections = new Map();
   let remoteWbHandler = null;
   let mediaRecorder = null;
@@ -266,7 +284,6 @@
   let recSessionId = null;
   let recChunkSeq = 0;
 
-  /* ---- Recording storage: real video files live in IndexedDB (localStorage cannot hold video) ---- */
   const REC_DB_NAME = "vargdesk_recordings";
   let recDbPromise = null;
   function recDbOpen() {
@@ -338,7 +355,6 @@
     try {
       await recDbPut("videos", recId, blob);
     } catch (e) {
-      // Storage blocked or full: never lose the class, hand the file to the teacher right now.
       downloadBlob(blob, entry.title);
       showToast("Could not store the recording inside the app, so it was downloaded to your device instead.");
       return null;
@@ -358,7 +374,6 @@
     try { return await navigator.locks.request("vd-rec-" + sid, { ifAvailable: true }, (lock) => Boolean(lock)); } catch (e) { return true; }
   }
 
-  // If the app was closed/reloaded/crashed in the middle of a recording, rebuild it from the saved chunks.
   async function recoverOrphanRecordings() {
     try {
       const keys = await recDbKeys("chunks");
@@ -446,7 +461,6 @@
         <span style="font-size:12px;color:${muted};font-weight:500;">from</span>
         <span style="font-size:16px;font-weight:800;letter-spacing:0.01em;background:linear-gradient(45deg,#F09433,#DC2743,#BC1888);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">VargDesk</span>
       </div>
-
     `;
     document.body.appendChild(splash);
 
@@ -484,9 +498,12 @@
     }
     header.classList.remove("hidden");
     const isAdmin = state.user.role === "admin";
-    const initials = (state.user.name || "U").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+    const initials = getInitials(state.user.name);
+    const photo = getProfilePhoto();
     const avatarEl = document.getElementById("header-user-avatar");
-    if (avatarEl) avatarEl.textContent = initials;
+    if (avatarEl) {
+      avatarEl.innerHTML = photo ? `<img src="${photo}" alt="You" />` : escapeHtml(initials);
+    }
     const coachEl = document.getElementById("header-coaching");
     if (coachEl) coachEl.textContent = isAdmin ? "Admin Control" : state.coachingName;
 
@@ -1264,7 +1281,6 @@
     `;
   }
 
-
   async function loadBatchMembers(batchId) {
     if (!batchId) return;
     try {
@@ -1300,7 +1316,7 @@
           <button type="button" class="btn-outline btn-sm" onclick="openBatch('${escapeHtml(batch.id)}', 'students')">Refresh</button>
         </div>
         ${members.length === 0 ? `<div class="att-row" style="color:var(--muted);">No students joined this batch yet.</div>` : members.map((m) => {
-      const ini = (m.name || "S").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+      const ini = getInitials(m.name);
       return `
             <div class="att-row" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
               <div style="display:flex;align-items:center;gap:10px;">
@@ -1523,6 +1539,52 @@
     }, ev, false, false);
   };
 
+  window.handleProfilePhotoUpload = function (ev) {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 240;
+        const c = document.createElement("canvas");
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext("2d");
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        const compressed = c.toDataURL("image/jpeg", 0.78);
+        setProfilePhoto(compressed);
+        updateHeader();
+        renderSettingsContent();
+        if (socket && state.live.open) {
+          socket.emit("wb-sync", { type: "profile-photo", socketId: socket.id, photo: compressed });
+          if (state.user?.role === "teacher") teacherPhoto = compressed;
+          renderStageCameraOffOverlay();
+          renderLiveRoster();
+        }
+        showToast("Profile photo updated.");
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  window.removeProfilePhoto = function () {
+    setProfilePhoto("");
+    updateHeader();
+    renderSettingsContent();
+    if (socket && state.live.open) {
+      socket.emit("wb-sync", { type: "profile-photo", socketId: socket.id, photo: "" });
+      if (state.user?.role === "teacher") teacherPhoto = "";
+      renderStageCameraOffOverlay();
+      renderLiveRoster();
+    }
+    showToast("Profile photo removed.");
+  };
+
   window.toggleProfilePasswordBox = function () {
     profilePassBoxOpen = !profilePassBoxOpen;
     if (!profilePassBoxOpen) profileVerifiedPass = "";
@@ -1570,7 +1632,8 @@
   function renderSettingsContent() {
     const el = document.getElementById("screen-settings");
     if (!el || !state.user) return;
-    const initials = (state.user.name || "U").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+    const initials = getInitials(state.user.name);
+    const photo = getProfilePhoto();
     const tab = state.settingsTab || "profile";
     const canDeleteAny = state.user.role === "admin" || state.user.role === "teacher";
 
@@ -1687,10 +1750,17 @@
 
       panelHtml = `
         <div class="card profile-header">
-          <div class="profile-avatar">${initials}</div>
-          <div>
+          <div class="profile-avatar">${photo ? `<img src="${photo}" alt="Profile" />` : escapeHtml(initials)}</div>
+          <div style="flex:1;min-width:160px;">
             <h3>${escapeHtml(state.user.name)}</h3>
             <p style="font-size:13px;color:var(--muted);">${escapeHtml(contactLabel)} · ${escapeHtml(roleLabel)}</p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <label class="btn-outline btn-sm" style="cursor:pointer;display:inline-flex;align-items:center;">
+              ${photo ? "Change Photo" : "Add Profile Pic"}
+              <input type="file" accept="image/*" style="display:none;" onchange="handleProfilePhotoUpload(event)" />
+            </label>
+            ${photo ? `<button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="removeProfilePhoto()">Remove</button>` : ""}
           </div>
         </div>
         <div class="card">
@@ -1951,6 +2021,39 @@
     });
   }
 
+  function renderStageCameraOffOverlay() {
+    const stage = document.getElementById("stage-canvas");
+    if (!stage || state.live.whiteboard) return;
+    let ov = document.getElementById("vd-stage-cam-off");
+    const isTeacher = state.user?.role === "teacher";
+    const presenterEntry = presenterSocketId ? peerVideoStreams.get(presenterSocketId) : null;
+    const isSharing = Boolean((state.live.sharing && screenStream) || (presenterEntry && presenterEntry.stream));
+    const camOff = !isSharing && (isTeacher ? (state.live.cam === false || !localStream || !localStream.getVideoTracks().length) : (!teacherCamOn || !remoteStream));
+
+    if (!camOff) {
+      if (ov) ov.classList.add("hidden");
+      return;
+    }
+
+    const displayName = isTeacher ? (state.user?.name || "Teacher") : (teacherName || "Teacher");
+    const displayPhoto = isTeacher ? getProfilePhoto() : (teacherPhoto || "");
+    const ini = getInitials(displayName);
+
+    if (!ov) {
+      ov = document.createElement("div");
+      ov.id = "vd-stage-cam-off";
+      ov.className = "vd-cam-off-overlay";
+      stage.appendChild(ov);
+    }
+    ov.classList.remove("hidden");
+    ov.innerHTML = `
+      <div class="vd-cam-off-circle">
+        ${displayPhoto ? `<img src="${displayPhoto}" alt="${escapeHtml(displayName)}" />` : escapeHtml(ini)}
+      </div>
+      <div class="vd-cam-off-name">${escapeHtml(displayName)} (Camera Off)</div>
+    `;
+  }
+
   function applyStageTransform() {
     const stage = document.getElementById("stage-canvas");
     const vid = document.getElementById("live-stage-video");
@@ -2013,6 +2116,7 @@
       vid.play().catch(() => { });
     }
     applyStageTransform();
+    renderStageCameraOffOverlay();
   }
 
   function updateShareButtonUI() {
@@ -2031,7 +2135,7 @@
     if (!badge) {
       badge = document.createElement("div");
       badge.id = "vd-rtc-status";
-      badge.style.cssText = "position:absolute;top:10px;left:10px;z-index:11;background:rgba(15,17,21,0.72);color:#fff;font-size:11px;padding:4px 9px;border-radius:999px;pointer-events:none;";
+      badge.style.cssText = "position:absolute;bottom:12px;left:12px;z-index:11;background:rgba(15,17,21,0.72);color:#fff;font-size:11px;padding:4px 9px;border-radius:999px;pointer-events:none;";
       stage.appendChild(badge);
     }
     badge.textContent = text;
@@ -2068,6 +2172,12 @@
               window.closeLiveWindow();
               return;
             }
+            const myPhoto = getProfilePhoto();
+            if (myPhoto) {
+              socket.emit("wb-sync", { type: "profile-photo", socketId: socket.id, role: state.user?.role, userName: state.user?.name, photo: myPhoto });
+            }
+            socket.emit("wb-sync", { type: "cam-toggle", socketId: socket.id, role: state.user?.role, enabled: state.live.cam !== false });
+
             if (state.user?.role !== "teacher") {
               const todayKey = new Date().toISOString().slice(0, 10);
               const uid = state.user.id || state.user.email || state.user.phone;
@@ -2093,7 +2203,13 @@
             if (res && res.peers) {
               setRtcStatus("Room: " + (state.selectedBatchId || "open") + " (" + res.peers.length + " in room)");
               const tPeer = res.peers.find((p) => p.role === "teacher");
-              if (tPeer) teacherSocketId = tPeer.socketId;
+              if (tPeer) {
+                teacherSocketId = tPeer.socketId;
+                teacherName = tPeer.userName || "Teacher";
+                const nameChip = document.querySelector(".stage-overlay-top-left .stage-chip");
+                if (nameChip) nameChip.textContent = teacherName;
+                renderStageCameraOffOverlay();
+              }
               state.live.students = res.peers.filter((p) => p.role !== "teacher").map((p) => ({ id: p.socketId, name: p.userName, raised: false }));
               renderLiveRoster();
               for (const p of res.peers) {
@@ -2107,7 +2223,18 @@
       });
 
       socket.on("peer-joined", async ({ socketId, userName, role }) => {
-        if (role === "teacher") teacherSocketId = socketId;
+        if (role === "teacher") {
+          teacherSocketId = socketId;
+          teacherName = userName || "Teacher";
+          const nameChip = document.querySelector(".stage-overlay-top-left .stage-chip");
+          if (nameChip) nameChip.textContent = teacherName;
+          renderStageCameraOffOverlay();
+        }
+        const myPhoto = getProfilePhoto();
+        if (myPhoto) {
+          socket.emit("wb-sync", { type: "profile-photo", socketId: socket.id, role: state.user?.role, userName: state.user?.name, photo: myPhoto });
+        }
+        socket.emit("wb-sync", { type: "cam-toggle", socketId: socket.id, role: state.user?.role, enabled: state.live.cam !== false });
         if (role !== "teacher" && !state.live.students.some((s) => s.id === socketId)) {
           state.live.students.push({ id: socketId, name: userName, raised: false });
           renderLiveRoster();
@@ -2175,10 +2302,25 @@
           showToast(state.live.chatEnabled ? "Chat enabled by teacher." : "Chat disabled by teacher.");
           return;
         }
-        if (payload.type === "cam-toggle" && payload.socketId) {
-          const entry = peerVideoStreams.get(payload.socketId);
-          if (entry) entry.enabled = Boolean(payload.enabled);
+        if (payload.type === "profile-photo" && payload.socketId) {
+          peerAvatars.set(payload.socketId, payload.photo || "");
+          if (payload.role === "teacher" || payload.socketId === teacherSocketId) {
+            teacherPhoto = payload.photo || "";
+            renderStageCameraOffOverlay();
+          }
           renderLiveRoster();
+          return;
+        }
+        if (payload.type === "cam-toggle" && payload.socketId) {
+          if (payload.role === "teacher" || payload.socketId === teacherSocketId) {
+            teacherCamOn = Boolean(payload.enabled);
+            renderStageCameraOffOverlay();
+          } else {
+            const entry = peerVideoStreams.get(payload.socketId);
+            if (entry) entry.enabled = Boolean(payload.enabled);
+            else peerVideoStreams.set(payload.socketId, { name: "Student", stream: null, enabled: Boolean(payload.enabled) });
+            renderLiveRoster();
+          }
           return;
         }
         if (payload.type === "presenter") {
@@ -2220,6 +2362,7 @@
         peerConnections.delete(socketId);
         document.getElementById("remote-audio-" + socketId)?.remove();
         peerVideoStreams.delete(socketId);
+        peerAvatars.delete(socketId);
         state.live.students = state.live.students.filter((s) => s.id !== socketId);
         renderLiveRoster();
         renderStudentCamStrip();
@@ -2297,10 +2440,11 @@
       }
       if (e.track && e.track.kind === "video") {
         const stInfo = state.live.students.find((st) => st.id === targetSocketId);
+        const existing = peerVideoStreams.get(targetSocketId);
         peerVideoStreams.set(targetSocketId, {
           name: stInfo ? stInfo.name : "Student",
           stream: new MediaStream([e.track]),
-          enabled: true
+          enabled: existing ? existing.enabled !== false : true
         });
         renderLiveRoster();
         if (presenterSocketId === targetSocketId) attachVideoStream();
@@ -2354,6 +2498,7 @@
     state.live.unreadChat = 0;
     state.live.chatEnabled = true;
     state.live.sidebarTab = "students";
+    teacherCamOn = true;
     const activeBatch = state.batches.find((b) => b.id === state.selectedBatchId) || state.batches[0];
     const code = activeBatch ? getBatchCode(activeBatch) : "OPEN";
 
@@ -2365,6 +2510,16 @@
       if (dockCodeEl) dockCodeEl.textContent = code;
 
       const isTeacher = state.user?.role === "teacher";
+      if (isTeacher) {
+        teacherName = state.user?.name || "Teacher";
+        teacherPhoto = getProfilePhoto();
+      } else {
+        teacherName = "Teacher";
+        teacherPhoto = "";
+      }
+      const nameChip = document.querySelector(".stage-overlay-top-left .stage-chip");
+      if (nameChip) nameChip.textContent = teacherName;
+
       document.getElementById("teacher-stage-actions")?.classList.toggle("hidden", !isTeacher);
       document.getElementById("teacher-dock-group")?.classList.toggle("hidden", !isTeacher);
       document.getElementById("dock-end")?.classList.toggle("hidden", !isTeacher);
@@ -2426,11 +2581,15 @@
     peerConnections.clear();
     remoteStream = null;
     teacherSocketId = null;
+    teacherPhoto = "";
+    teacherCamOn = true;
     presenterSocketId = null;
     stageZoom = 1;
     document.getElementById("live-window")?.classList.remove("stage-fullscreen");
     peerVideoStreams.clear();
+    peerAvatars.clear();
     document.getElementById("vd-student-cams-strip")?.remove();
+    document.getElementById("vd-stage-cam-off")?.remove();
     document.getElementById("remote-teacher-audio")?.remove();
     if (window.VargDeskAudio && typeof window.VargDeskAudio.resetAudio === "function") { try { window.VargDeskAudio.resetAudio(); } catch (e) { } }
     if (socket) { socket.disconnect(); socket = null; }
@@ -2488,6 +2647,7 @@
     `;
     attachVideoStream();
     renderStudentCamStrip();
+    renderStageCameraOffOverlay();
   }
 
   function setupWhiteboardCanvas() {
@@ -2662,15 +2822,17 @@
 
       const isSelf = socket && st.id === socket.id;
       let camStream = null;
-      if (isSelf && state.user?.role !== "teacher" && localStream && localStream.getVideoTracks().length && state.live.cam !== false) {
-        camStream = localStream;
+      let camEnabled = true;
+      if (isSelf && state.user?.role !== "teacher") {
+        camEnabled = state.live.cam !== false;
+        if (camEnabled && localStream && localStream.getVideoTracks().length) camStream = localStream;
       } else {
         const entry = peerVideoStreams.get(st.id);
-        if (entry && entry.stream && entry.enabled !== false && entry.stream.getVideoTracks().length) {
-          camStream = entry.stream;
-        }
+        camEnabled = entry ? entry.enabled !== false : false;
+        if (entry && entry.stream && camEnabled && entry.stream.getVideoTracks().length) camStream = entry.stream;
       }
-      if (camStream) {
+
+      if (camStream && camEnabled) {
         const v = document.createElement("video");
         v.autoplay = true;
         v.playsInline = true;
@@ -2679,6 +2841,22 @@
         v.srcObject = camStream;
         v.play().catch(() => { });
         item.appendChild(v);
+      } else {
+        const photo = isSelf ? getProfilePhoto() : (peerAvatars.get(st.id) || "");
+        const offBox = document.createElement("div");
+        offBox.className = "vd-roster-cam-off";
+        const circ = document.createElement("div");
+        circ.className = "vd-roster-cam-circle";
+        if (photo) {
+          const im = document.createElement("img");
+          im.src = photo;
+          im.alt = st.name;
+          circ.appendChild(im);
+        } else {
+          circ.textContent = getInitials(st.name);
+        }
+        offBox.appendChild(circ);
+        item.appendChild(offBox);
       }
       rail.appendChild(item);
     });
@@ -2707,7 +2885,8 @@
     state.live.cam = !state.live.cam;
     if (localStream) localStream.getVideoTracks().forEach((t) => (t.enabled = state.live.cam));
     document.getElementById("dock-cam")?.classList.toggle("is-off", !state.live.cam);
-    if (socket) socket.emit("wb-sync", { type: "cam-toggle", socketId: socket.id, enabled: state.live.cam });
+    if (socket) socket.emit("wb-sync", { type: "cam-toggle", socketId: socket.id, role: state.user?.role, enabled: state.live.cam });
+    renderStageCameraOffOverlay();
     renderStudentCamStrip();
   };
   window.toggleStudentHand = function () {
@@ -2874,7 +3053,6 @@
           startedAt: Date.now()
         };
         recDbPut("chunks", sessionId + "|meta", meta).catch(() => { });
-        // Hold a lock while this tab is recording, so recovery never touches a live session.
         if (navigator.locks && navigator.locks.request) {
           navigator.locks.request("vd-rec-" + sessionId, () => new Promise((resolve) => { window._vdRecRelease = resolve; })).catch(() => { });
         }
@@ -2931,7 +3109,6 @@
     if (socket) socket.emit("teacher-control", { action: "cap", capacity: state.live.capacity });
   };
 
-
   window.openRecordings = function (ev) {
     if (!state.user) { renderAuthScreen(); return; }
     if (!checkRateLimit("opening recordings")) return;
@@ -2975,7 +3152,6 @@
       const res = await apiFetch("/api/recordings");
       state.serverRecordings = Array.isArray(res.recordings) ? res.recordings : [];
       if (state.user && state.user.role === "teacher" && state.user.id) {
-        // One-time: link recordings an older app version kept only in this browser go to the server.
         const legacy = state.recordings.filter((r) => !r.local);
         if (legacy.length) {
           let allOk = true;
@@ -3356,9 +3532,6 @@
     }
   }
 
-
-
-
   window.openCoachingSetupModal = function () {
     let modal = document.getElementById("modal-coaching-setup");
     if (!modal) {
@@ -3477,13 +3650,10 @@
     return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
-  // Old recordings saved before this fix only had a temporary blob: link that dies on reload.
   const deadBefore = state.recordings.length;
   state.recordings = state.recordings.filter((r) => r.local || !String(r.url || "").startsWith("blob:"));
   if (state.recordings.length !== deadBefore) saveState();
   recoverOrphanRecordings();
-
-
 
   window.onApkDownloadProgress = function (pct) {
     const bar = document.getElementById("apk-update-progress-bar");

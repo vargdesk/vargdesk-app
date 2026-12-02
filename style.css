@@ -52,7 +52,7 @@ body {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-/* Minimal Top Brand Header (No Dock Box at Top) */
+/* Minimal Top Brand Header */
 .main-dock-wrap {
     position: sticky;
     top: 0;
@@ -149,7 +149,7 @@ body {
     text-overflow: ellipsis;
 }
 
-/* Floating Bottom Navigation Dock (All Devices: Desktop, Tablet, Mobile) */
+/* Floating Bottom Navigation Dock */
 .dock-nav-links {
     position: fixed;
     bottom: 14px;
@@ -201,7 +201,6 @@ body {
     font-weight: 600;
 }
 
-/* YouTube-style circular Profile icon inside bottom dock */
 .dock-nav-avatar {
     width: 24px;
     height: 24px;
@@ -215,6 +214,8 @@ body {
     justify-content: center;
     flex-shrink: 0;
     border: 2px solid transparent;
+    overflow: hidden;
+    object-fit: cover;
 }
 
 .dock-nav-item.active .dock-nav-avatar {
@@ -330,7 +331,6 @@ input:focus {
     box-shadow: 0 0 0 3px var(--primary-soft);
 }
 
-/* Desktop Default (1024px+): Professional Split Card */
 .auth-wrapper {
     min-height: calc(100vh - 48px);
     display: flex;
@@ -413,7 +413,6 @@ input:focus {
     font-size: 14.5px;
 }
 
-/* Computer-Proof Captcha */
 .captcha-row {
     display: flex;
     align-items: center;
@@ -446,7 +445,6 @@ input:focus {
     background: var(--bg-subtle);
 }
 
-/* Terms, DPDP Guardian Consent & Dictation Modal */
 .auth-check-row {
     display: flex;
     align-items: flex-start;
@@ -553,7 +551,6 @@ input:focus {
     color: var(--text);
 }
 
-/* Assignments: MCQ, Fill, Match, Descriptive & Photo */
 .assign-type-badge {
     font-size: 11px;
     font-weight: 600;
@@ -624,7 +621,7 @@ input:focus {
     border-radius: 5px;
 }
 
-/* Inbuilt Jamboard-style Whiteboard (Bottom Toolbar + Slider + 3-Mode Eraser) */
+/* Whiteboard */
 .wb-wrap {
     width: 100%;
     height: 100%;
@@ -786,7 +783,6 @@ input:focus {
     margin: 0 2px;
 }
 
-/* Tablet (641px - 1023px): Single Centered Card + Compact Top Strip */
 @media (max-width: 1023px) {
     .auth-grid {
         max-width: 480px;
@@ -822,7 +818,6 @@ input:focus {
     }
 }
 
-/* Mobile (<= 640px): App-Style Full-Screen Sheet */
 @media (max-width: 640px) {
     .container:has(#screen-auth:not(.hidden)) {
         padding: 0;
@@ -1207,6 +1202,7 @@ input:focus {
     gap: 12px;
     padding: 12px;
     overflow: hidden;
+    min-height: 0;
 }
 
 .stage-box {
@@ -1218,24 +1214,30 @@ input:focus {
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    min-height: 0;
 }
 
 .stage-overlay-top-left {
     position: absolute;
     top: 12px;
     left: 12px;
-    z-index: 5;
+    z-index: 6;
     display: flex;
-    gap: 8px;
+    gap: 6px;
+    flex-wrap: wrap;
+    max-width: 48%;
 }
 
 .stage-overlay-top-right {
     position: absolute;
     top: 12px;
     right: 12px;
-    z-index: 5;
+    z-index: 6;
     display: flex;
-    gap: 8px;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 50%;
 }
 
 .stage-chip {
@@ -1267,6 +1269,8 @@ input:focus {
     padding: 14px;
     transition: transform 0.25s ease;
     overflow: hidden;
+    position: relative;
+    min-height: 0;
 }
 
 .notebook-paper {
@@ -1298,6 +1302,7 @@ input:focus {
     border-radius: 12px;
     display: flex;
     flex-direction: column;
+    min-height: 0;
 }
 
 .roster-header {
@@ -1694,7 +1699,6 @@ body.dark .notebook-paper {
     color: #E8EAE6;
 }
 
-/* Settings, Profile, Dark Mode & Bottom Sign Out */
 .settings-layout {
     display: grid;
     grid-template-columns: 200px 1fr;
@@ -1741,6 +1745,16 @@ body.dark .notebook-paper {
     display: flex;
     align-items: center;
     justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.profile-avatar img,
+.dock-nav-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
 }
 
 .profile-header {
@@ -1748,6 +1762,7 @@ body.dark .notebook-paper {
     align-items: center;
     gap: 16px;
     padding: 20px;
+    flex-wrap: wrap;
 }
 
 .toggle-track {
@@ -1839,7 +1854,6 @@ body.dark .notebook-paper {
     color: var(--brick);
 }
 
-/* Mobile & Tablet: Horizontal Pill Tab Bar for Settings */
 @media (max-width: 768px) {
     .settings-layout {
         grid-template-columns: 1fr;
@@ -1866,7 +1880,6 @@ body.dark .notebook-paper {
     }
 }
 
-/* 2K & 4K High-Resolution Display Scaling */
 @media (min-width: 2000px) {
     html {
         zoom: 1.25;
@@ -2013,7 +2026,6 @@ body.dark .notebook-paper {
     gap: 10px;
 }
 
-
 .plans-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
@@ -2117,21 +2129,68 @@ body.dark .notebook-paper {
     }
 }
 
-@media (orientation: portrait) and (max-width: 768px) {
+/* Portrait layout for BOTH phones and tablets */
+@media (orientation: portrait) {
     .live-body {
         flex-direction: column !important;
+        gap: 10px !important;
+        padding: 8px 10px !important;
     }
 
     .stage-box {
-        min-height: 46vh;
-        flex: 1;
+        flex: 1 1 auto !important;
+        min-height: 44vh !important;
     }
 
     .roster-sidebar {
         width: 100% !important;
-        max-height: 28vh;
+        max-height: 24vh !important;
         border-left: none !important;
-        border-top: 1px solid var(--stage-border);
+        border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+    }
+
+    .stage-overlay-top-left {
+        top: 8px;
+        left: 8px;
+        max-width: 44%;
+    }
+
+    .stage-overlay-top-right {
+        top: 8px;
+        right: 8px;
+        max-width: 52%;
+    }
+
+    .stage-chip,
+    .stage-btn {
+        font-size: 11px !important;
+        padding: 4px 9px !important;
+    }
+
+    .live-dock {
+        flex-direction: column !important;
+        align-items: center !important;
+        gap: 8px !important;
+        padding: 8px 10px 12px !important;
+    }
+
+    .dock-left {
+        display: none !important;
+    }
+
+    .dock-center {
+        justify-content: center !important;
+        gap: 6px !important;
+    }
+
+    .dock-right {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .dock-right .dock-danger {
+        min-width: 180px;
+        justify-content: center;
     }
 }
 
@@ -2171,6 +2230,14 @@ body.dark .notebook-paper {
     border: 1px solid rgba(255, 255, 255, 0.08) !important;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
     padding: 0 !important;
+}
+
+#vd-rtc-status {
+    top: auto !important;
+    bottom: 12px !important;
+    left: 12px !important;
+    background: rgba(32, 33, 36, 0.8) !important;
+    backdrop-filter: blur(8px);
 }
 
 .stage-chip,
@@ -2301,6 +2368,83 @@ body.dark .notebook-paper {
 
 .dock-danger:hover {
     background: #D93025 !important;
+}
+
+/* Google Meet Camera-Off Profile Avatar Overlay */
+.vd-cam-off-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    background: radial-gradient(circle at center, #2D2E30 0%, #17181B 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+}
+
+.vd-cam-off-circle {
+    width: 112px;
+    height: 112px;
+    border-radius: 50%;
+    background: #3C4043;
+    border: 3px solid rgba(255, 255, 255, 0.16);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+    font-weight: 700;
+    color: #E8EAED;
+    overflow: hidden;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+.vd-cam-off-circle img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.vd-cam-off-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: #E8EAED;
+    background: rgba(32, 33, 36, 0.72);
+    padding: 4px 12px;
+    border-radius: 999px;
+}
+
+.vd-roster-cam-off {
+    width: 100%;
+    height: 96px;
+    border-radius: 8px;
+    background: #202124;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.vd-roster-cam-circle {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: #3C4043;
+    color: #E8EAED;
+    font-size: 18px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 2px solid rgba(255, 255, 255, 0.15);
+}
+
+.vd-roster-cam-circle img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
 }
 
 /* Instagram Auth & Splash Theme */
