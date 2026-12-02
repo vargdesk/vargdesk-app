@@ -675,7 +675,6 @@
   }
 
   function updateHeader() {
-    updateHeaderAvatarPhoto();
     const header = document.getElementById("app-header");
     if (!header) return;
     if (!state.user) {
@@ -687,6 +686,7 @@
     const initials = (state.user.name || "U").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
     const avatarEl = document.getElementById("header-user-avatar");
     if (avatarEl) avatarEl.textContent = initials;
+    updateHeaderAvatarPhoto();
     const coachEl = document.getElementById("header-coaching");
     if (coachEl) coachEl.textContent = isAdmin ? "Admin Control" : state.coachingName;
 
@@ -711,16 +711,23 @@
 
   async function syncFromBackend() {
     try {
+      const uid = encodeURIComponent(state.user?.id || "");
+      const urole = encodeURIComponent(state.user?.role || "");
+      const batchUrl = uid && urole ? `/api/batches?userId=${uid}&role=${urole}` : "/api/batches";
       const [bRes, aRes, attRes, fbRes] = await Promise.all([
-        apiFetch("/api/batches"),
+        apiFetch(batchUrl),
         apiFetch("/api/assignments"),
         apiFetch("/api/attendance"),
         apiFetch("/api/feedback")
       ]);
       const colors = ["#2C4A6E", "#3B5B78", "#C58B2A", "#B04A3A"];
-      state.batches = (bRes.batches || []).map((b, i) =>
+      const remoteBatches = (bRes.batches || []).map((b, i) =>
         Object.assign({ color: colors[i % colors.length], join_code: b.join_code || DEFAULT_CODES[b.id] || String(b.id).toUpperCase() }, b)
       );
+      if (remoteBatches.length > 0) {
+        const localOnly = (state.batches || []).filter((lb) => !remoteBatches.some((rb) => rb.id === lb.id));
+        state.batches = remoteBatches.concat(localOnly);
+      }
       if (state.batches.length && !state.batches.some((b) => b.id === state.selectedBatchId)) {
         state.selectedBatchId = state.batches[0].id;
       }
@@ -1694,6 +1701,7 @@
           </div>
           <p style="font-size:13px;color:var(--muted);">Built for focused live classes, inbuilt Jamboard whiteboard, 5-mode assignments, silent focus tracking, and DPDP Act 2023 compliance.</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+            <button type="button" class="btn-primary btn-sm" onclick="checkAppUpdate(true)">Check for App Update</button>
             <button type="button" class="btn-outline btn-sm" onclick="openVideoGuide()">Watch App Overview &amp; Install Guide</button>
           </div>
         </div>
@@ -3484,4 +3492,72 @@
       renderAuthScreen();
     }
   });
+
+  const CURRENT_APP_VERSION = "1.2";
+
+  function parseSemver(v) {
+    return String(v || "").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  }
+
+  function isNewerVersion(latest, current) {
+    const a = parseSemver(latest);
+    const b = parseSemver(current);
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      if ((a[i] || 0) > (b[i] || 0)) return true;
+      if ((a[i] || 0) < (b[i] || 0)) return false;
+    }
+    return false;
+  }
+
+  window.checkAppUpdate = async function (manual) {
+    try {
+      if (manual) showToast("Checking for updates...");
+      const res = await fetch("https://api.github.com/repos/vargdesk/vargdesk-app/releases/latest");
+      if (!res.ok) {
+        if (manual) showToast("Could not check updates right now.");
+        return;
+      }
+      const rel = await res.json();
+      const latestTag = String(rel.tag_name || "").replace(/^v/i, "");
+      if (latestTag && isNewerVersion(latestTag, CURRENT_APP_VERSION)) {
+        const apkAsset = (rel.assets || []).find((a) => /\.apk$/i.test(a.name || ""));
+        const url = apkAsset ? apkAsset.browser_download_url : APK_DOWNLOAD_URL;
+        if (window.VargDeskUpdater && window.VargDeskUpdater.downloadAndInstall) {
+          showToast(`Updating to v${latestTag}...`);
+          window.VargDeskUpdater.downloadAndInstall(url, latestTag);
+        } else {
+          showToast(`New version v${latestTag} available! Downloading...`);
+          window.open(url, "_blank", "noopener");
+        }
+      } else if (manual) {
+        showToast(`You are on the latest version (v${CURRENT_APP_VERSION}).`);
+      }
+    } catch (e) {
+      if (manual) showToast("Update check failed.");
+    }
+  };
+
+  function showInstaSplash() {
+    if (document.getElementById("ig-splash-screen")) return;
+    const splash = document.createElement("div");
+    splash.id = "ig-splash-screen";
+    splash.className = "ig-splash-screen";
+    splash.innerHTML = `
+      <div class="ig-logo-ring">
+        <div class="ig-logo-ring-inner">
+          <img src="logo.png" alt="VargDesk" />
+        </div>
+      </div>
+      <div class="ig-brand-title">VargDesk</div>
+      <div style="font-size:12.5px;color:var(--muted);">Online Classroom &amp; Attendance</div>
+    `;
+    document.body.appendChild(splash);
+    setTimeout(() => {
+      splash.classList.add("fade-out");
+      setTimeout(() => splash.remove(), 380);
+    }, 950);
+  }
+
+  showInstaSplash();
+
 })();

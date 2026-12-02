@@ -2303,3 +2303,57 @@ body.dark .notebook-paper {
         width: auto;
     }
 }
+
+/* Instagram-Style Animated Splash & Auth Entrance */
+@keyframes igPulse {
+    0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(197, 139, 42, 0.35); }
+    50% { transform: scale(1.06); box-shadow: 0 0 0 14px rgba(197, 139, 42, 0); }
+}
+
+@keyframes igFadeUp {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.ig-logo-ring {
+    width: 84px;
+    height: 84px;
+    border-radius: 24px;
+    padding: 4px;
+    background: linear-gradient(135deg, #2C4A6E, #C58B2A, #B04A3A);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: igPulse 1.6s ease-in-out infinite;
+}
+
+.ig-logo-ring-inner {
+    width: 100%;
+    height: 100%;
+    border-radius: 20px;
+    background: var(--bg-card);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+}
+
+.ig-logo-ring-inner img {
+    width: 48px;
+    height: 48px;
+    object-fit: contain;
+}
+
+.ig-splash-screen {
+    transition: opacity 0.35s ease, visibility 0.35s ease;
+}
+
+.ig-splash-screen.fade-out {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.vd-auth-card {
+    animation: igFadeUp 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
