@@ -2054,6 +2054,21 @@
     `;
   }
 
+  window.toggleLiveMoreMenu = function (ev) {
+    if (ev) ev.stopPropagation();
+    const menu = document.getElementById("dock-more-menu");
+    if (menu) menu.classList.toggle("hidden");
+  };
+
+  window.closeLiveMoreMenu = function () {
+    document.getElementById("dock-more-menu")?.classList.add("hidden");
+  };
+
+  document.addEventListener("click", (e) => {
+    const wrap = document.querySelector(".dock-more-wrap");
+    if (wrap && !wrap.contains(e.target)) window.closeLiveMoreMenu();
+  });
+
   function applyStageTransform() {
     const stage = document.getElementById("stage-canvas");
     const vid = document.getElementById("live-stage-video");
@@ -2124,7 +2139,7 @@
     if (!btn) return;
     btn.classList.toggle("is-active", state.live.sharing);
     const label = btn.querySelector("span");
-    if (label) label.textContent = state.live.sharing ? "Stop Screen Share" : "Share";
+    if (label) label.textContent = state.live.sharing ? "Stop" : "Share";
   }
 
   function setRtcStatus(text) {
@@ -2504,6 +2519,7 @@
 
     runTransition(async () => {
       document.getElementById("live-window")?.classList.remove("hidden");
+      window.closeLiveMoreMenu();
       const urlEl = document.getElementById("live-url");
       const dockCodeEl = document.getElementById("dock-batch-code");
       if (urlEl) urlEl.textContent = `vargdesk.app/live/${code}`;
@@ -2545,6 +2561,7 @@
   };
 
   window.closeLiveWindow = function (ev) {
+    window.closeLiveMoreMenu();
     const wasRecording = Boolean(state.live.recording);
     if (wasRecording) {
       state.live.recording = false;

@@ -52,7 +52,6 @@ body {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-/* Minimal Top Brand Header */
 .main-dock-wrap {
     position: sticky;
     top: 0;
@@ -149,7 +148,6 @@ body {
     text-overflow: ellipsis;
 }
 
-/* Floating Bottom Navigation Dock */
 .dock-nav-links {
     position: fixed;
     bottom: 14px;
@@ -621,7 +619,6 @@ input:focus {
     border-radius: 5px;
 }
 
-/* Whiteboard */
 .wb-wrap {
     width: 100%;
     height: 100%;
@@ -1225,7 +1222,7 @@ input:focus {
     display: flex;
     gap: 6px;
     flex-wrap: wrap;
-    max-width: 48%;
+    max-width: 65%;
 }
 
 .stage-overlay-top-right {
@@ -1235,9 +1232,6 @@ input:focus {
     z-index: 6;
     display: flex;
     gap: 6px;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    max-width: 50%;
 }
 
 .stage-chip {
@@ -1354,21 +1348,18 @@ input:focus {
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    flex-wrap: wrap;
 }
 
 .dock-zone {
     display: flex;
     align-items: center;
     gap: 8px;
-    flex-wrap: wrap;
 }
 
-.dock-group {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
+.dock-center {
+    flex: 1;
+    justify-content: center;
+    flex-wrap: nowrap;
 }
 
 .dock-batch-tag {
@@ -1393,137 +1384,160 @@ input:focus {
 }
 
 .dock-btn {
-    height: 36px;
-    padding: 0 12px;
-    border-radius: 8px;
-    background: #1D2229;
-    color: #E5E9F0;
-    border: 1px solid #2E3540;
-    font-size: 12.5px;
+    height: 40px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: #3C4043;
+    color: #E8EAED;
+    border: none;
+    font-size: 13px;
     font-weight: 500;
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    transition: background 0.15s ease, border-color 0.15s ease;
+    white-space: nowrap;
+    transition: background 0.15s ease, transform 0.1s ease;
 }
 
 .dock-btn:hover {
-    background: #272E37;
-    border-color: #3E4754;
+    background: #4A4E52;
+}
+
+.dock-btn:active {
+    transform: scale(0.97);
 }
 
 .dock-btn.is-off {
-    background: rgba(176, 74, 58, 0.16);
-    border-color: rgba(176, 74, 58, 0.55);
-    color: #F4A396;
+    background: #EA4335;
+    color: #FFFFFF;
 }
 
 .dock-btn.is-active {
-    background: rgba(44, 74, 110, 0.35);
-    border-color: #4B74A6;
-    color: #DCE7F5;
+    background: #8AB4F8;
+    color: #202124;
 }
 
 .dock-btn.dock-accent {
-    border-color: rgba(197, 139, 42, 0.6);
-    background: rgba(197, 139, 42, 0.14);
+    background: rgba(197, 139, 42, 0.22);
     color: #F3C97A;
 }
 
 .dock-btn.dock-danger {
-    background: #B04A3A;
-    border-color: #B04A3A;
+    background: #EA4335;
     color: #FFFFFF;
-    padding: 0 16px;
+    padding: 0 18px;
     font-weight: 600;
 }
 
 .dock-btn.dock-danger:hover {
-    background: #983D2F;
-    border-color: #983D2F;
+    background: #D93025;
 }
 
-.dock-limit {
-    height: 36px;
+/* Google Meet 3-Dot More Menu */
+.dock-more-wrap {
+    position: relative;
     display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    background: #1D2229;
-    border: 1px solid #2E3540;
-    padding: 0 10px;
-    border-radius: 8px;
-    font-size: 12px;
-    color: #9AA4B2;
 }
 
-.dock-limit input {
-    width: 48px;
-    padding: 3px 4px;
+.dock-more-menu {
+    position: absolute;
+    bottom: 52px;
+    right: 0;
+    z-index: 70;
+    width: 240px;
+    background: #2D2E30;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    padding: 8px;
+    display: grid;
+    gap: 4px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+}
+
+.dock-more-group {
+    display: grid;
+    gap: 4px;
+    padding-top: 4px;
+    margin-top: 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.dock-more-item {
+    width: 100%;
+    text-align: left;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: transparent;
+    color: #E8EAED;
+    font-size: 13px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.dock-more-item:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.dock-more-item.is-active {
+    background: rgba(138, 180, 248, 0.2);
+    color: #8AB4F8;
+}
+
+.dock-more-zoom,
+.dock-more-cap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px;
+    font-size: 12.5px;
+    color: #BDC1C6;
+}
+
+.dock-more-cap input {
+    width: 58px;
+    padding: 4px 6px;
     font-size: 12px;
-    background: #111418;
-    color: #E5E9F0;
-    border: 1px solid #2E3540;
-    border-radius: 5px;
+    background: #202124;
+    color: #E8EAED;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 6px;
     text-align: center;
 }
 
 @media (max-width: 640px) {
 
     .dock-left,
+    .dock-right,
     .dock-divider {
         display: none;
     }
 
     .live-dock {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 8px;
-        padding: 8px 10px;
+        padding: 8px 10px 12px;
+        justify-content: center;
     }
 
     .dock-center {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
-        gap: 6px;
+        gap: 8px;
         width: 100%;
-    }
-
-    .dock-group:not(.hidden) {
-        display: contents;
+        justify-content: center;
     }
 
     .dock-btn {
-        height: 38px;
-        padding: 0 6px;
-        justify-content: center;
-        font-size: 11px;
-        gap: 4px;
-        white-space: nowrap;
+        height: 42px;
+        padding: 0 12px;
+        font-size: 12px;
     }
 
-    .dock-limit {
-        height: 38px;
-        padding: 0 6px;
-        justify-content: center;
-        font-size: 11px;
-        gap: 4px;
+    .dock-btn span {
+        display: none;
     }
 
-    .dock-limit input {
-        width: 38px;
-        padding: 2px;
-        font-size: 11px;
-    }
-
-    .dock-right {
-        width: 100%;
-    }
-
-    .dock-right .dock-danger {
-        width: 100%;
-        height: 38px;
-        justify-content: center;
-        font-size: 13px;
+    .dock-btn.dock-danger span,
+    .dock-btn.dock-danger {
+        padding: 0 14px;
     }
 }
 
@@ -2083,12 +2097,6 @@ body.dark .notebook-paper {
     font-weight: 700;
 }
 
-.stage-zoom-controls {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-}
-
 .live-window.stage-fullscreen .live-topbar,
 .live-window.stage-fullscreen .roster-sidebar,
 .live-window.stage-fullscreen .live-dock,
@@ -2118,18 +2126,10 @@ body.dark .notebook-paper {
 
     .live-dock {
         flex-direction: row !important;
-        padding: 6px 10px !important;
-        overflow-x: auto;
-    }
-
-    .dock-center {
-        display: flex !important;
-        flex-wrap: nowrap !important;
-        gap: 6px !important;
+        padding: 6px 12px !important;
     }
 }
 
-/* Portrait layout for BOTH phones and tablets */
 @media (orientation: portrait) {
     .live-body {
         flex-direction: column !important;
@@ -2139,7 +2139,7 @@ body.dark .notebook-paper {
 
     .stage-box {
         flex: 1 1 auto !important;
-        min-height: 44vh !important;
+        min-height: 46vh !important;
     }
 
     .roster-sidebar {
@@ -2152,13 +2152,12 @@ body.dark .notebook-paper {
     .stage-overlay-top-left {
         top: 8px;
         left: 8px;
-        max-width: 44%;
+        max-width: 65%;
     }
 
     .stage-overlay-top-right {
         top: 8px;
         right: 8px;
-        max-width: 52%;
     }
 
     .stage-chip,
@@ -2168,29 +2167,18 @@ body.dark .notebook-paper {
     }
 
     .live-dock {
-        flex-direction: column !important;
-        align-items: center !important;
-        gap: 8px !important;
         padding: 8px 10px 12px !important;
+        justify-content: center !important;
     }
 
-    .dock-left {
+    .dock-left,
+    .dock-right {
         display: none !important;
     }
 
     .dock-center {
         justify-content: center !important;
-        gap: 6px !important;
-    }
-
-    .dock-right {
-        width: 100%;
-        justify-content: center;
-    }
-
-    .dock-right .dock-danger {
-        min-width: 180px;
-        justify-content: center;
+        gap: 8px !important;
     }
 }
 
@@ -2329,45 +2317,6 @@ body.dark .notebook-paper {
     border-radius: 999px !important;
     padding: 6px 12px !important;
     color: #E8EAED !important;
-}
-
-.dock-btn {
-    height: 40px;
-    border-radius: 999px !important;
-    background: #3C4043 !important;
-    border: none !important;
-    color: #E8EAED !important;
-    padding: 0 15px !important;
-    font-weight: 500;
-    transition: background 0.15s ease, transform 0.1s ease;
-}
-
-.dock-btn:hover {
-    background: #4A4E52 !important;
-}
-
-.dock-btn:active {
-    transform: scale(0.97);
-}
-
-.dock-btn.is-off {
-    background: #EA4335 !important;
-    color: #FFFFFF !important;
-}
-
-.dock-btn.is-active {
-    background: #8AB4F8 !important;
-    color: #202124 !important;
-}
-
-.dock-danger {
-    background: #EA4335 !important;
-    color: #FFFFFF !important;
-    padding: 0 18px !important;
-}
-
-.dock-danger:hover {
-    background: #D93025 !important;
 }
 
 /* Google Meet Camera-Off Profile Avatar Overlay */

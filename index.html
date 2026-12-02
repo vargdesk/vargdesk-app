@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>VargDesk — Online Classroom &amp; Attendance</title>
     <link rel="icon" type="image/png" href="logo.png" />
-    <link rel="stylesheet" href="style.css?v=9" />
+    <link rel="stylesheet" href="style.css?v=10" />
 </head>
 
 <body>
@@ -60,7 +60,6 @@
                 </button>
             </div>
 
-            <!-- Hidden compatibility hooks so app.js never throws null errors -->
             <div class="hidden" aria-hidden="true">
                 <span id="theme-moon-icon"></span>
                 <span id="theme-sun-icon"></span>
@@ -87,7 +86,7 @@
             </div>
             <div class="live-topbar-right">
                 <span class="live-timer" id="live-timer">00:34:12 / 90:00</span>
-                <span id="room-count-text" class="room-count">4 / 50 in room</span>
+                <span id="room-count-text" class="room-count">0 / 50 in room</span>
                 <button type="button" class="close-win-btn" onclick="closeLiveWindow(event)"
                     title="Minimize">&times;</button>
             </div>
@@ -96,24 +95,13 @@
         <div class="live-body">
             <div class="stage-box">
                 <div class="stage-overlay-top-left">
-                    <span class="stage-chip">Prof. Arvind Sharma</span>
+                    <span class="stage-chip">Teacher</span>
                     <span id="cam-mode-pill" class="stage-chip chip-blue">Back Camera · Notebook</span>
                 </div>
 
-                <div class="stage-overlay-top-right"
-                    style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
-                    <div class="stage-zoom-controls">
-                        <button type="button" class="stage-btn" onclick="zoomStage(-0.25)" title="Zoom Out">-</button>
-                        <button type="button" class="stage-btn" id="stage-zoom-label" onclick="resetStageZoom()"
-                            title="Reset Zoom">1.0x</button>
-                        <button type="button" class="stage-btn" onclick="zoomStage(0.25)" title="Zoom In">+</button>
-                        <button type="button" class="stage-btn" id="stage-fs-btn" onclick="toggleStageFullscreen()">Full
-                            Screen</button>
-                    </div>
-                    <div id="teacher-stage-actions" style="display:flex;gap:6px;">
-                        <button type="button" class="stage-btn" onclick="toggleCameraSource()">Flip Cam</button>
-                        <button type="button" class="stage-btn" onclick="rotateStageFeed()">Rotate 180°</button>
-                    </div>
+                <div class="stage-overlay-top-right">
+                    <button type="button" class="stage-btn" id="stage-fs-btn" onclick="toggleStageFullscreen()">Full
+                        Screen</button>
                 </div>
 
                 <div id="stage-canvas" class="stage-canvas"></div>
@@ -167,8 +155,8 @@
             </div>
 
             <div class="dock-zone dock-center">
-                <button id="dock-mic" type="button" class="dock-btn" onclick="toggleMic()">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                <button id="dock-mic" type="button" class="dock-btn" onclick="toggleMic()" title="Mic">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                         stroke-linecap="round" stroke-linejoin="round">
                         <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
                         <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
@@ -177,8 +165,8 @@
                     <span>Mic</span>
                 </button>
 
-                <button id="dock-cam" type="button" class="dock-btn" onclick="toggleCam()">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                <button id="dock-cam" type="button" class="dock-btn" onclick="toggleCam()" title="Camera">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                         stroke-linecap="round" stroke-linejoin="round">
                         <path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
                         <rect x="2" y="6" width="14" height="12" rx="2" />
@@ -186,16 +174,9 @@
                     <span>Camera</span>
                 </button>
 
-                <button id="dock-chat" type="button" class="dock-btn" onclick="openLiveChatTab()">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                        stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                    </svg>
-                    <span>Chat</span>
-                </button>
-
-                <button id="dock-share" type="button" class="dock-btn" onclick="toggleScreenShare()">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                <button id="dock-share" type="button" class="dock-btn" onclick="toggleScreenShare()"
+                    title="Share Screen">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                         stroke-linecap="round" stroke-linejoin="round">
                         <rect x="2" y="3" width="20" height="14" rx="2" />
                         <line x1="8" y1="21" x2="16" y2="21" />
@@ -204,8 +185,9 @@
                     <span>Share</span>
                 </button>
 
-                <button id="dock-raise" type="button" class="dock-btn dock-accent hidden" onclick="toggleStudentHand()">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                <button id="dock-raise" type="button" class="dock-btn dock-accent hidden" onclick="toggleStudentHand()"
+                    title="Raise Hand">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                         stroke-linecap="round" stroke-linejoin="round">
                         <path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2" />
                         <path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2" />
@@ -213,80 +195,86 @@
                         <path
                             d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
                     </svg>
-                    <span>Raise Hand</span>
+                    <span>Hand</span>
                 </button>
 
-                <div id="teacher-dock-group" class="dock-group">
-                    <span class="dock-divider"></span>
-
-                    <button id="dock-whiteboard" type="button" class="dock-btn" onclick="toggleWhiteboard()">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 20h9" />
-                            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                <div class="dock-more-wrap">
+                    <button id="dock-more-btn" type="button" class="dock-btn" onclick="toggleLiveMoreMenu(event)"
+                        title="More options">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                            <circle cx="12" cy="5" r="2" />
+                            <circle cx="12" cy="12" r="2" />
+                            <circle cx="12" cy="19" r="2" />
                         </svg>
-                        <span>Whiteboard</span>
+                        <span>More</span>
                     </button>
 
+                    <div id="dock-more-menu" class="dock-more-menu hidden" onclick="event.stopPropagation()">
+                        <button id="dock-chat" type="button" class="dock-more-item"
+                            onclick="openLiveChatTab(); closeLiveMoreMenu();">
+                            <span>Open Chat</span>
+                        </button>
 
+                        <div class="dock-more-zoom">
+                            <span>Zoom</span>
+                            <div style="display:flex;gap:4px;align-items:center;">
+                                <button type="button" class="stage-btn" onclick="zoomStage(-0.25)">-</button>
+                                <button type="button" class="stage-btn" id="stage-zoom-label"
+                                    onclick="resetStageZoom()">1.0x</button>
+                                <button type="button" class="stage-btn" onclick="zoomStage(0.25)">+</button>
+                            </div>
+                        </div>
 
-                    <button type="button" class="dock-btn" onclick="muteAll()">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="2" y1="2" x2="22" y2="22" />
-                            <path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2" />
-                            <path d="M5 10v2a7 7 0 0 0 12 5" />
-                            <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33" />
-                            <path d="M9 9v3a3 3 0 0 0 5.12 2.12" />
-                            <line x1="12" y1="19" x2="12" y2="22" />
-                        </svg>
-                        <span>Mute All</span>
-                    </button>
+                        <div id="teacher-stage-actions" class="dock-more-group">
+                            <button type="button" class="dock-more-item"
+                                onclick="toggleCameraSource(); closeLiveMoreMenu();">
+                                <span>Flip Camera</span>
+                            </button>
+                            <button type="button" class="dock-more-item"
+                                onclick="rotateStageFeed(); closeLiveMoreMenu();">
+                                <span>Rotate 180°</span>
+                            </button>
+                        </div>
 
-                    <button id="dock-rec" type="button" class="dock-btn" onclick="toggleRecording()">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2">
-                            <circle cx="12" cy="12" r="9" />
-                            <circle cx="12" cy="12" r="4" fill="currentColor" />
-                        </svg>
-                        <span>Record</span>
-                    </button>
-
-                    <button id="dock-lock" type="button" class="dock-btn" onclick="toggleRoomLock()">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="3" y="11" width="18" height="11" rx="2" />
-                            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                        </svg>
-                        <span>Lock</span>
-                    </button>
-
-                    <button id="dock-chat-toggle" type="button" class="dock-btn is-active"
-                        onclick="toggleLiveChatEnabled()">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                        </svg>
-                        <span id="dock-chat-toggle-text">Chat: On</span>
-                    </button>
-
-                    <div class="dock-limit" title="Maximum students allowed in class">
-                        <span>Cap</span>
-                        <input id="room-limit-input" type="number" min="1" max="500" value="50"
-                            onchange="updateRoomLimit(this.value)" />
+                        <div id="teacher-dock-group" class="dock-more-group">
+                            <button id="dock-whiteboard" type="button" class="dock-more-item"
+                                onclick="toggleWhiteboard(); closeLiveMoreMenu();">
+                                <span>Whiteboard</span>
+                            </button>
+                            <button type="button" class="dock-more-item" onclick="muteAll(); closeLiveMoreMenu();">
+                                <span>Mute All Students</span>
+                            </button>
+                            <button id="dock-rec" type="button" class="dock-more-item"
+                                onclick="toggleRecording(); closeLiveMoreMenu();">
+                                <span>Record Class</span>
+                            </button>
+                            <button id="dock-lock" type="button" class="dock-more-item"
+                                onclick="toggleRoomLock(); closeLiveMoreMenu();">
+                                <span>Lock / Unlock Room</span>
+                            </button>
+                            <button id="dock-chat-toggle" type="button" class="dock-more-item is-active"
+                                onclick="toggleLiveChatEnabled()">
+                                <span id="dock-chat-toggle-text">Chat: On</span>
+                            </button>
+                            <div class="dock-more-cap">
+                                <span>Room Limit</span>
+                                <input id="room-limit-input" type="number" min="1" max="500" value="50"
+                                    onchange="updateRoomLimit(this.value)" />
+                            </div>
+                        </div>
                     </div>
                 </div>
-            </div>
 
-            <div class="dock-zone dock-right">
                 <button id="dock-leave" type="button" class="dock-btn dock-danger hidden"
                     onclick="closeLiveWindow(event)">
-                    Leave Class
+                    Leave
                 </button>
                 <button id="dock-end" type="button" class="dock-btn dock-danger" onclick="endLiveClass(event)">
-                    End Class
+                    End
                 </button>
             </div>
+
+            <div class="dock-zone dock-right"></div>
         </div>
     </div>
 
