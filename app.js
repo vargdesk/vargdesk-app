@@ -7,13 +7,12 @@
       : "https://vargdesk-server.onrender.com";
 
   const APK_DOWNLOAD_URL = "https://github.com/vargdesk/vargdesk-app/releases/latest/download/vargdesk.apk";
-  const APP_BUILD_NUMBER = 0;
   const GUIDE_VIDEO_URL = "https://github.com/vargdesk/vargdesk-app/releases/latest/download/vargdesk-guide.mp4";
   const RATE_LIMIT_MAX = 100;
   const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
   const FEEDBACK_RL_MAX = 3;
   const FEEDBACK_RL_COOLDOWN_MS = 60 * 1000;
-  const ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }, { urls: "stun:stun2.l.google.com:19302" }];
+  const ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }];
 
   const LEGAL_POLICY_HTML = `
     <p><strong>1. DPDP Act 2023 &amp; DPDP Rules 2025:</strong> VargDesk collects only your name, contact, batch, attendance, and assignment records solely for classroom operations.</p>
@@ -93,7 +92,7 @@
 
             <a href="${APK_DOWNLOAD_URL}" download class="btn-primary" style="text-decoration:none;display:flex;align-items:center;justify-content:center;gap:9px;padding:14px 18px;border-radius:12px;font-size:15px;box-shadow:0 8px 20px rgba(44,74,110,0.28);">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              <span id="vd-visit-dl-label">Download VargDesk APK</span>
+              <span>Download VargDesk APK</span>
             </a>
 
             <button type="button" id="vd-android-guide-btn" class="btn-outline" style="width:100%;display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 14px;border-radius:12px;font-size:13.5px;font-weight:600;">
@@ -118,29 +117,204 @@
     document.getElementById("vd-android-guide-btn")?.addEventListener("click", () => {
       window.open(GUIDE_VIDEO_URL, "_blank", "noopener");
     });
-    fetch("https://api.github.com/repos/vargdesk/vargdesk-app/releases/latest", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((rel) => {
-        const el = document.getElementById("vd-visit-dl-label");
-        if (el && rel && rel.tag_name) el.textContent = "Download VargDesk APK (" + rel.tag_name + ")";
-      })
-      .catch(() => { });
     return;
   }
 
-  function getProfilePhoto() {
-    try { return localStorage.getItem("vargdesk_profile_photo") || ""; } catch (e) { return ""; }
-  }
-
-  function setProfilePhoto(dataUrl) {
-    try {
-      if (dataUrl) localStorage.setItem("vargdesk_profile_photo", dataUrl);
-      else localStorage.removeItem("vargdesk_profile_photo");
-    } catch (e) { }
-  }
-
-  function getInitials(name) {
-    return (name || "U").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "U";
+  function injectAuthStyles() {
+    if (document.getElementById("vargdesk-auth-redesign-css")) return;
+    const style = document.createElement("style");
+    style.id = "vargdesk-auth-redesign-css";
+    style.textContent = `
+      .vd-auth-shell {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        background: radial-gradient(circle at 18% 20%, rgba(44, 74, 110, 0.14), transparent 45%),
+                    radial-gradient(circle at 85% 80%, rgba(197, 139, 42, 0.08), transparent 40%);
+      }
+      .vd-auth-card {
+        width: 100%;
+        max-width: 820px;
+        display: grid;
+        grid-template-columns: 0.72fr 1.28fr;
+        border-radius: 18px;
+        overflow: hidden;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        box-shadow: 0 20px 54px rgba(0, 0, 0, 0.22);
+      }
+      .vd-auth-brand {
+        padding: 28px 24px;
+        background: linear-gradient(160deg, #213752 0%, #131E2D 100%);
+        color: #FFFFFF;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 12px;
+        border-right: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .vd-auth-logo-box {
+        width: 64px;
+        height: 64px;
+        border-radius: 16px;
+        background: #FFFFFF;
+        padding: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.24);
+      }
+      .vd-auth-logo-box img {
+        width: 44px;
+        height: 44px;
+        object-fit: contain;
+      }
+      .vd-auth-domain-tag {
+        font-size: 11.5px;
+        color: rgba(255, 255, 255, 0.8);
+        background: rgba(255, 255, 255, 0.10);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        padding: 4px 12px;
+        border-radius: 999px;
+      }
+      .vd-auth-form-panel {
+        padding: 22px 28px;
+        display: grid;
+        gap: 10px;
+        align-content: center;
+      }
+      .vd-auth-tabs {
+        display: flex;
+        gap: 20px;
+        border-bottom: 1px solid var(--border);
+      }
+      .vd-auth-tab {
+        background: transparent;
+        color: var(--muted);
+        border: none;
+        padding: 6px 2px 8px;
+        font-size: 13.5px;
+        font-weight: 600;
+        border-bottom: 2px solid transparent;
+        border-radius: 0;
+        cursor: pointer;
+      }
+      .vd-auth-tab.active {
+        color: var(--text);
+        border-bottom-color: var(--primary);
+      }
+      body.dark .vd-auth-tab.active {
+        border-bottom-color: #7BA8DB;
+      }
+      .vd-inline-seg {
+        display: inline-flex;
+        background: var(--bg-page);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        padding: 2px;
+        gap: 2px;
+      }
+      .vd-inline-seg button {
+        background: transparent;
+        color: var(--muted);
+        border: none;
+        padding: 2px 8px;
+        font-size: 11px;
+        font-weight: 600;
+        border-radius: 5px;
+        cursor: pointer;
+      }
+      .vd-inline-seg button.active {
+        background: var(--primary);
+        color: #FFFFFF;
+      }
+      .vd-role-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .vd-role-chip {
+        padding: 7px 10px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--bg-page);
+        color: var(--muted);
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .vd-role-chip.active {
+        border-color: var(--primary);
+        background: rgba(44, 74, 110, 0.14);
+        color: var(--text);
+      }
+      body.dark .vd-role-chip.active {
+        border-color: #7BA8DB;
+        background: rgba(123, 168, 219, 0.14);
+      }
+      .vd-two-col {
+        display: grid;
+        grid-template-columns: 0.85fr 1.15fr;
+        gap: 10px;
+      }
+      .vd-auth-form-panel .form-group {
+        gap: 4px;
+      }
+      .vd-auth-form-panel input {
+        height: 36px;
+        border-radius: 8px;
+        font-size: 13px;
+        padding: 6px 10px;
+      }
+      .vd-auth-form-panel input:focus {
+        outline: none;
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(44, 74, 110, 0.18);
+      }
+      .vd-auth-form-panel input:-webkit-autofill,
+      .vd-auth-form-panel input:-webkit-autofill:hover,
+      .vd-auth-form-panel input:-webkit-autofill:focus {
+        -webkit-box-shadow: 0 0 0 1000px var(--bg-page) inset !important;
+        -webkit-text-fill-color: var(--text) !important;
+        caret-color: var(--text);
+        transition: background-color 5000s ease-in-out 0s;
+      }
+      .vd-auth-label-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      body.dark .vd-auth-form-panel .auth-link-btn {
+        color: #7BA8DB;
+      }
+      .vd-auth-submit {
+        width: 100%;
+        height: 38px;
+        border-radius: 9px;
+        font-size: 13.5px;
+        font-weight: 600;
+      }
+      @media (max-width: 720px) {
+        .vd-auth-card {
+          grid-template-columns: 1fr;
+          max-width: 430px;
+        }
+        .vd-auth-brand {
+          padding: 18px;
+        }
+        .vd-two-col {
+          grid-template-columns: 1fr;
+        }
+        .vd-auth-form-panel {
+          padding: 20px;
+        }
+      }
+    `;
+    document.head.appendChild(style);
   }
 
   function getDeviceId() {
@@ -209,6 +383,54 @@
     return data;
   }
 
+  const VARGDESK_PLANS = [
+    {
+      id: "free",
+      name: "Starter (Free)",
+      price: 0,
+      period: "year",
+      maxBatches: 1,
+      maxStudents: 25,
+      badge: "Free Trial",
+      features: [
+        "1 Batch (up to 25 total students)",
+        "45-min Live Class & Whiteboard",
+        "Basic Homework & Email OTP"
+      ]
+    },
+    {
+      id: "pro",
+      name: "Pro Teacher",
+      price: 2499,
+      period: "year",
+      maxBatches: 4,
+      maxStudents: 300,
+      badge: "Most Popular",
+      popular: true,
+      features: [
+        "Up to 4 Batches (300 total students)",
+        "90-min Live Classes & Recordings Tab",
+        "Live Chat On/Off Control",
+        "5-Mode Assignments & Silent Focus Logs"
+      ]
+    },
+    {
+      id: "institute",
+      name: "Institute",
+      price: 5000,
+      period: "year",
+      maxBatches: 999,
+      maxStudents: 1000,
+      badge: "Top Tier",
+      features: [
+        "Unlimited Batches (500+ total students)",
+        "Up to 5 Teacher Accounts",
+        "Institute Name & Logo Branding",
+        "Fee & Due Tracker + Priority Support"
+      ]
+    }
+  ];
+
   const DEFAULT_CODES = { b1: "VD-1201", b2: "VD-1202", b3: "VD-1101", b4: "VD-1001" };
 
   const DEFAULT_STATE = {
@@ -221,6 +443,7 @@
     accentColor: "#2C4A6E",
     nanoEnabled: true,
     coachingName: "VargDesk Coaching",
+    planTier: "free",
     batches: [],
     assignments: [],
     attendanceLogs: [],
@@ -265,25 +488,25 @@
   let profileVerifiedPass = "";
 
   let socket = null;
+  let notifSocket = null;
+  let liveStatusPollTimer = null;
+  let liveDurationTimer = null;
   let localStream = null;
   let screenStream = null;
   let remoteStream = null;
-  let teacherSocketId = null;
-  let teacherName = "Teacher";
-  let teacherPhoto = "";
-  let teacherCamOn = true;
-  let activeIceServers = ICE_SERVERS;
-  let stageZoom = 1;
-  let presenterSocketId = null;
-  const peerVideoStreams = new Map();
-  const peerAvatars = new Map();
+  let remoteAudioStream = null;
   const peerConnections = new Map();
+  const pendingCandidates = new Map();
   let remoteWbHandler = null;
+  let teacherRemoteCamOff = false;
+  let teacherRemotePhoto = "";
+  let stageZoom = 1;
   let mediaRecorder = null;
   let recordedChunks = [];
   let recSessionId = null;
   let recChunkSeq = 0;
 
+  /* ---- Recording storage: real video files live in IndexedDB (localStorage cannot hold video) ---- */
   const REC_DB_NAME = "vargdesk_recordings";
   let recDbPromise = null;
   function recDbOpen() {
@@ -355,6 +578,7 @@
     try {
       await recDbPut("videos", recId, blob);
     } catch (e) {
+      // Storage blocked or full: never lose the class, hand the file to the teacher right now.
       downloadBlob(blob, entry.title);
       showToast("Could not store the recording inside the app, so it was downloaded to your device instead.");
       return null;
@@ -374,6 +598,7 @@
     try { return await navigator.locks.request("vd-rec-" + sid, { ifAvailable: true }, (lock) => Boolean(lock)); } catch (e) { return true; }
   }
 
+  // If the app was closed/reloaded/crashed in the middle of a recording, rebuild it from the saved chunks.
   async function recoverOrphanRecordings() {
     try {
       const keys = await recDbKeys("chunks");
@@ -440,36 +665,45 @@
   function showIntroSplash(onDone) {
     const splash = document.createElement("div");
     splash.id = "vargdesk-intro-splash";
-    const bg = state.dark ? "#000000" : "#FFFFFF";
-    const text = state.dark ? "#F5F5F5" : "#262626";
-    const muted = state.dark ? "#A8A8A8" : "#737373";
+    const bg = state.dark ? "#121519" : "#F6F4EF";
+    const text = state.dark ? "#E8EAE6" : "#1F2421";
+    const muted = state.dark ? "#9CA3AF" : "#5E6560";
+    const primary = state.accentColor || "#2C4A6E";
 
     splash.style.cssText = `
       position:fixed;inset:0;z-index:9998;background:${bg};color:${text};
-      display:flex;flex-direction:column;align-items:center;justify-content:center;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
       transition:opacity 0.35s ease, transform 0.35s ease;
     `;
     splash.innerHTML = `
-      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;">
-        <div style="width:84px;height:84px;border-radius:24px;padding:4px;background:linear-gradient(45deg,#F09433 0%,#E6683C 25%,#DC2743 50%,#CC2366 75%,#BC1888 100%);display:flex;align-items:center;justify-content:center;box-shadow:0 14px 34px rgba(220,39,67,0.26);animation:vargSplashPop 0.55s ease;">
-          <div style="width:100%;height:100%;border-radius:20px;background:${bg};display:flex;align-items:center;justify-content:center;">
-            <img src="logo.png" alt="VargDesk" style="width:50px;height:50px;object-fit:contain;" />
-          </div>
-        </div>
+      <div style="width:76px;height:76px;border-radius:20px;background:#FFFFFF;padding:12px;box-shadow:0 12px 30px rgba(0,0,0,0.12);display:flex;align-items:center;justify-content:center;animation:vargSplashPop 0.55s ease;">
+        <img src="logo.png" alt="VargDesk" style="width:52px;height:52px;object-fit:contain;" />
       </div>
-      <div style="padding-bottom:34px;text-align:center;display:grid;gap:2px;">
-        <span style="font-size:12px;color:${muted};font-weight:500;">from</span>
-        <span style="font-size:16px;font-weight:800;letter-spacing:0.01em;background:linear-gradient(45deg,#F09433,#DC2743,#BC1888);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">VargDesk</span>
+      <div style="font-size:24px;font-weight:700;letter-spacing:-0.02em;color:${primary};">VargDesk</div>
+      <div style="font-size:12.5px;color:${muted};">Online Classroom &amp; Attendance</div>
+      <div style="width:160px;height:4px;background:rgba(128,128,128,0.2);border-radius:999px;overflow:hidden;margin-top:6px;">
+        <div id="vargdesk-splash-bar" style="width:0%;height:100%;background:${primary};border-radius:999px;transition:width 1.15s cubic-bezier(0.22,1,0.36,1);"></div>
       </div>
+      <style>
+        @keyframes vargSplashPop {
+          0% { opacity:0; transform:scale(0.84) translateY(8px); }
+          100% { opacity:1; transform:scale(1) translateY(0); }
+        }
+      </style>
     `;
     document.body.appendChild(splash);
+
+    requestAnimationFrame(() => {
+      const bar = document.getElementById("vargdesk-splash-bar");
+      if (bar) bar.style.width = "100%";
+    });
 
     setTimeout(() => {
       if (onDone) onDone();
       splash.style.opacity = "0";
       splash.style.transform = "scale(1.02)";
       setTimeout(() => splash.remove(), 360);
-    }, 1150);
+    }, 1250);
   }
 
   function showToast(msg) {
@@ -490,6 +724,7 @@
   }
 
   function updateHeader() {
+    updateHeaderAvatarPhoto();
     const header = document.getElementById("app-header");
     if (!header) return;
     if (!state.user) {
@@ -498,12 +733,9 @@
     }
     header.classList.remove("hidden");
     const isAdmin = state.user.role === "admin";
-    const initials = getInitials(state.user.name);
-    const photo = getProfilePhoto();
+    const initials = (state.user.name || "U").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
     const avatarEl = document.getElementById("header-user-avatar");
-    if (avatarEl) {
-      avatarEl.innerHTML = photo ? `<img src="${photo}" alt="You" />` : escapeHtml(initials);
-    }
+    if (avatarEl) avatarEl.textContent = initials;
     const coachEl = document.getElementById("header-coaching");
     if (coachEl) coachEl.textContent = isAdmin ? "Admin Control" : state.coachingName;
 
@@ -529,7 +761,7 @@
   async function syncFromBackend() {
     try {
       const [bRes, aRes, attRes, fbRes] = await Promise.all([
-        apiFetch(`/api/batches?userId=${encodeURIComponent(state.user?.id || "")}&role=${encodeURIComponent(state.user?.role || "")}`),
+        apiFetch("/api/batches"),
         apiFetch("/api/assignments"),
         apiFetch("/api/attendance"),
         apiFetch("/api/feedback")
@@ -540,8 +772,6 @@
       );
       if (state.batches.length && !state.batches.some((b) => b.id === state.selectedBatchId)) {
         state.selectedBatchId = state.batches[0].id;
-      } else if (!state.batches.length) {
-        state.selectedBatchId = "";
       }
       state.assignments = aRes.assignments || [];
       state.attendanceLogs = attRes.logs || [];
@@ -605,6 +835,7 @@
   }
 
   function renderAuthScreen() {
+    injectAuthStyles();
     updateHeader();
     showOnlyScreen("screen-auth");
     const el = document.getElementById("screen-auth");
@@ -615,108 +846,100 @@
 
     el.innerHTML = `
       <div class="vd-auth-shell">
-        <div class="vd-ig-stack">
-          <div class="vd-auth-card">
-            <div class="vd-ig-header">
-              <div class="vd-ig-ring">
-                <div class="vd-ig-ring-inner">
-                  <img src="logo.png" alt="VargDesk" />
-                </div>
-              </div>
-              <div class="vd-ig-wordmark">VargDesk</div>
-              <div class="vd-ig-sub">${isForgot ? "Trouble logging in?" : isSignup ? "Sign up to join live classes &amp; notes." : "Live classes, notes &amp; attendance"}</div>
+        <div class="vd-auth-card">
+          <div class="vd-auth-brand">
+            <div class="vd-auth-logo-box">
+              <img src="logo.png" alt="VargDesk" />
             </div>
+            <div style="font-size:22px;font-weight:700;letter-spacing:-0.01em;">VargDesk</div>
+            <span class="vd-auth-domain-tag">vargdesk.app</span>
+          </div>
 
-            <form id="vargdesk-auth-form" class="vd-auth-form-panel" autocomplete="off">
-              ${isForgot ? `
-                <button type="button" class="btn-outline btn-sm" id="btn-back-login" style="width:fit-content;margin-bottom:4px;">&larr; Back to Log in</button>
-              ` : ""}
+          <form id="vargdesk-auth-form" class="vd-auth-form-panel" autocomplete="off">
+            <h2 style="font-size:19px;font-weight:700;letter-spacing:-0.01em;margin:0;">
+              ${isForgot ? "Reset your password" : isSignup ? "Create your account" : "Sign in to VargDesk"}
+            </h2>
 
-              ${isSignup ? `
-                <div class="vd-role-row">
-                  <button type="button" class="vd-role-chip ${signupRole === "student" ? "active" : ""}" data-srole="student">Student</button>
-                  <button type="button" class="vd-role-chip ${signupRole === "teacher" ? "active" : ""}" data-srole="teacher">Teacher</button>
-                </div>
-                <div class="form-group">
-                  <label>Full Name</label>
-                  <input id="auth-name" type="text" required placeholder="Full Name (e.g. Aarav Sharma)" />
-                </div>
-                ${signupRole === "student" ? `
-                  <div class="dpdp-guardian-box" style="padding:8px 10px;">
-                    <label class="auth-check-row">
-                      <input id="auth-minor-check" type="checkbox" />
-                      <span>Student is under 18 (Parent/Guardian consent required)</span>
-                    </label>
-                    <div id="guardian-inputs" class="hidden" style="display:grid;gap:6px;margin-top:6px;">
-                      <input id="auth-g-name" type="text" placeholder="Parent / Guardian Name" />
-                      <input id="auth-g-contact" type="text" placeholder="Parent Email" />
-                    </div>
-                  </div>
-                ` : ""}
-              ` : (!isForgot ? `
-                <div class="vd-role-row">
-                  <button type="button" class="vd-role-chip ${loginRole === "student" ? "active" : ""}" data-lrole="student">Student</button>
-                  <button type="button" class="vd-role-chip ${loginRole === "teacher" ? "active" : ""}" data-lrole="teacher">Teacher</button>
-                </div>
-              ` : "")}
+            ${!isForgot ? `
+              <div class="vd-auth-tabs">
+                <button type="button" class="vd-auth-tab ${!isSignup ? "active" : ""}" id="auth-tab-login">Sign In</button>
+                <button type="button" class="vd-auth-tab ${isSignup ? "active" : ""}" id="auth-tab-signup">Sign Up</button>
+              </div>
+            ` : `
+              <button type="button" class="btn-outline btn-sm" id="btn-back-login" style="width:fit-content;">&larr; Back to Sign In</button>
+            `}
 
+            ${isSignup ? `
+              <div class="vd-role-row">
+                <button type="button" class="vd-role-chip ${signupRole === "student" ? "active" : ""}" data-srole="student">Student</button>
+                <button type="button" class="vd-role-chip ${signupRole === "teacher" ? "active" : ""}" data-srole="teacher">Teacher</button>
+              </div>
               <div class="form-group">
-                <label>Email</label>
-                <div style="display:flex;gap:8px;">
-                  <input id="auth-identifier" type="email" required placeholder="Email address" />
-                  <button type="button" class="btn-outline btn-sm" id="btn-send-otp" style="white-space:nowrap;height:38px;border-radius:6px;">Send OTP</button>
-                </div>
+                <label>Full Name</label>
+                <input id="auth-name" type="text" required placeholder="e.g. Aarav Sharma" />
               </div>
-
-              <div class="vd-two-col">
-                <div class="form-group">
-                  <label>OTP</label>
-                  <input id="auth-otp" type="text" maxlength="6" placeholder="6-digit OTP" />
-                </div>
-                ${isForgot
-        ? renderPasswordField("auth-password", "New Password", "Min 6 chars", false)
-        : renderPasswordField("auth-password", "Password", "Password", false)}
-              </div>
-
-              ${!isForgot ? `
-                <div class="captcha-row">
-                  <canvas id="auth-captcha-canvas" class="captcha-canvas" width="136" height="36" style="border-radius:6px;border:1px solid var(--border);"></canvas>
-                  <button type="button" class="captcha-refresh-btn" id="btn-captcha-refresh" title="Refresh Captcha" style="height:36px;border-radius:6px;">&#8635;</button>
-                  <input id="auth-captcha-input" type="text" required placeholder="Code" style="text-transform:uppercase;" />
-                </div>
-
-                <label class="auth-check-row">
-                  <input id="auth-terms-check" type="checkbox" ${state.legalAccepted ? "checked" : ""} />
-                  <span>I agree to the <button type="button" class="auth-link-btn" id="btn-open-legal">Terms &amp; DPDP Privacy Policy</button></span>
-                </label>
-              ` : ""}
-
-              <button type="submit" class="vd-ig-btn">
-                ${isForgot ? "Reset Password" : isSignup ? "Sign up" : "Log in"}
-              </button>
-
-              ${!isForgot && !isSignup ? `
-                <div class="vd-ig-or">OR</div>
-                <div style="text-align:center;">
-                  <button type="button" class="vd-ig-forgot-link" id="btn-forgot-pass">Forgot password?</button>
+              ${signupRole === "student" ? `
+                <div class="dpdp-guardian-box" style="padding:8px 10px;">
+                  <label class="auth-check-row">
+                    <input id="auth-minor-check" type="checkbox" />
+                    <span>Student is under 18 (Parent/Guardian consent required)</span>
+                  </label>
+                  <div id="guardian-inputs" class="hidden" style="display:grid;gap:6px;margin-top:6px;">
+                    <input id="auth-g-name" type="text" placeholder="Parent / Guardian Name" />
+                    <input id="auth-g-contact" type="text" placeholder="Parent Email" />
+                  </div>
                 </div>
               ` : ""}
-            </form>
-          </div>
+            ` : (!isForgot ? `
+              <div class="vd-role-row">
+                <button type="button" class="vd-role-chip ${loginRole === "student" ? "active" : ""}" data-lrole="student">Student</button>
+                <button type="button" class="vd-role-chip ${loginRole === "teacher" ? "active" : ""}" data-lrole="teacher">Teacher</button>
+              </div>
+            ` : "")}
 
-          ${!isForgot ? `
-            <div class="vd-ig-switch-card">
-              ${isSignup
-          ? `Have an account? <button type="button" class="vd-ig-link" id="auth-tab-login">Log in</button>`
-          : `Don't have an account? <button type="button" class="vd-ig-link" id="auth-tab-signup">Sign up</button>`}
+            <div class="form-group">
+              <div class="vd-auth-label-row">
+                <label>Email Address</label>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <input id="auth-identifier" type="email" required placeholder="name@gmail.com" />
+                <button type="button" class="btn-outline btn-sm" id="btn-send-otp" style="white-space:nowrap;height:36px;">Send OTP</button>
+              </div>
             </div>
-          ` : ""}
 
-          <div style="text-align:center;padding-top:4px;">
-            <button type="button" class="auth-link-btn" id="btn-watch-guide-auth" style="font-size:12px;">
-              Watch App Overview &amp; APK Install Guide
+            <div class="vd-two-col">
+              <div class="form-group">
+                <label>OTP Code</label>
+                <input id="auth-otp" type="text" maxlength="6" placeholder="6-digit OTP" />
+              </div>
+              ${isForgot
+        ? renderPasswordField("auth-password", "New Password", "Min 6 chars", false)
+        : renderPasswordField("auth-password", "Password", "Enter password", !isSignup)}
+            </div>
+
+            ${!isForgot ? `
+              <div class="captcha-row">
+                <canvas id="auth-captcha-canvas" class="captcha-canvas" width="136" height="36" style="border-radius:8px;border:1px solid var(--border);"></canvas>
+                <button type="button" class="captcha-refresh-btn" id="btn-captcha-refresh" title="Refresh Captcha" style="height:36px;border-radius:8px;">&#8635;</button>
+                <input id="auth-captcha-input" type="text" required placeholder="Code" style="text-transform:uppercase;" />
+              </div>
+
+              <label class="auth-check-row">
+                <input id="auth-terms-check" type="checkbox" ${state.legalAccepted ? "checked" : ""} />
+                <span>I agree to the <button type="button" class="auth-link-btn" id="btn-open-legal">Terms &amp; DPDP Privacy Policy</button></span>
+              </label>
+            ` : ""}
+
+            <button type="submit" class="btn-primary vd-auth-submit">
+              ${isForgot ? "Reset Password" : isSignup ? "Create Account" : "Sign In"}
             </button>
-          </div>
+
+            <div style="text-align:center;padding-top:2px;">
+              <button type="button" class="auth-link-btn" id="btn-watch-guide-auth" style="font-size:12px;">
+                Watch App Overview &amp; APK Install Guide
+              </button>
+            </div>
+          </form>
         </div>
       </div>
     `;
@@ -728,7 +951,7 @@
     document.getElementById("btn-back-login")?.addEventListener("click", () => { state.authMode = "login"; renderAuthScreen(); });
     document.getElementById("btn-forgot-pass")?.addEventListener("click", () => { state.authMode = "forgot"; renderAuthScreen(); });
     document.getElementById("btn-captcha-refresh")?.addEventListener("click", drawCaptcha);
-    document.getElementById("btn-open-legal")?.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); openLegalModal(); });
+    document.getElementById("btn-open-legal")?.addEventListener("click", () => openLegalModal());
     document.getElementById("btn-watch-guide-auth")?.addEventListener("click", () => window.openVideoGuide());
 
     document.querySelectorAll("[data-srole]").forEach((b) => { b.onclick = () => { signupRole = b.getAttribute("data-srole"); renderAuthScreen(); }; });
@@ -824,11 +1047,9 @@
               body: JSON.stringify({ identifier, password, otp })
             });
             state.user = res.user;
-            if (signupRole === "teacher") state.needsCoachingSetup = true;
             saveState();
             await syncFromBackend();
             goHome();
-            if (signupRole === "teacher") openCoachingSetupModal();
           } else {
             if (!otp) { showToast("Please enter the OTP to verify your " + contactChannel + "."); return; }
             const name = (document.getElementById("auth-name")?.value || "").trim();
@@ -847,7 +1068,7 @@
                 phone: contactChannel === "phone" ? identifier : null,
                 password,
                 role: signupRole,
-                batchId: null,
+                batchId: "b1",
                 isMinor,
                 guardianName,
                 guardianContact,
@@ -864,8 +1085,7 @@
         }
       };
 
-      const termsChecked = document.getElementById("auth-terms-check")?.checked;
-      if (!state.legalAccepted || !termsChecked) {
+      if (!state.legalAccepted) {
         openLegalModal(proceedAuth);
       } else {
         await proceedAuth();
@@ -895,73 +1115,24 @@
     if (acceptBtn) acceptBtn.disabled = true;
     if (playBtn) playBtn.textContent = "Pause Audio";
 
-    let ttsActive = false;
-    let finished = false;
-    const finishDictation = () => {
-      if (finished) return;
-      finished = true;
-      clearInterval(dictationTimer);
-      if (fill) fill.style.width = "100%";
-      if (status) status.textContent = "Completed 100%";
-      if (acceptBtn) acceptBtn.disabled = false;
-    };
-
-    const nativeTts = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech;
-    if (nativeTts && typeof nativeTts.speak === "function") {
-      ttsActive = true;
-      try {
-        nativeTts.stop().catch(() => { }).finally(() => {
-          nativeTts.speak({ text: LEGAL_DICTATION_TEXT, lang: "en-IN", rate: 1.0, volume: 1.0 })
-            .then(() => { if (!dictationPaused) finishDictation(); })
-            .catch(() => { ttsActive = false; });
-        });
-      } catch (e) { ttsActive = false; }
-    } else if ("speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
-      ttsActive = true;
-      try {
-        window.speechSynthesis.cancel();
-        let speechStarted = false;
-        const speakNow = () => {
-          if (speechStarted) return;
-          const u = new SpeechSynthesisUtterance(LEGAL_DICTATION_TEXT);
-          u.lang = "en-IN";
-          u.volume = 1;
-          u.rate = 1.0;
-          u.onstart = () => { speechStarted = true; };
-          u.onend = () => { if (!dictationPaused) finishDictation(); };
-          u.onerror = () => {
-            if (!speechStarted) return;
-            ttsActive = false;
-            if (status) status.textContent = "Reading mode (tap Replay for audio)";
-          };
-          window._vdUtterance = u;
-          window.speechSynthesis.speak(u);
-        };
-        const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-        if (voices.length) {
-          setTimeout(speakNow, 50);
-        } else {
-          window.speechSynthesis.onvoiceschanged = () => {
-            window.speechSynthesis.onvoiceschanged = null;
-            if (!speechStarted) speakNow();
-          };
-          setTimeout(speakNow, 50);
-        }
-      } catch (e) { ttsActive = false; }
-    } else if (status) {
-      status.textContent = "Please read policy below...";
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(LEGAL_DICTATION_TEXT);
+      u.rate = 1.05;
+      window.speechSynthesis.speak(u);
     }
 
-    const totalMs = Math.max(15000, LEGAL_DICTATION_TEXT.split(/\s+/).length * 430);
+    const totalMs = 9000;
     dictationTimer = setInterval(() => {
-      if (dictationPaused || finished) return;
+      if (dictationPaused) return;
       dictationElapsed += 200;
-      const rawPct = Math.round((dictationElapsed / totalMs) * 100);
-      const maxWaitMs = totalMs + 15000;
-      const pct = ttsActive && dictationElapsed < maxWaitMs ? Math.min(95, rawPct) : Math.min(100, rawPct);
+      const pct = Math.min(100, Math.round((dictationElapsed / totalMs) * 100));
       if (fill) fill.style.width = pct + "%";
       if (status) status.textContent = pct < 100 ? `Listening... ${pct}%` : "Completed 100%";
-      if (pct >= 100) finishDictation();
+      if (pct >= 100) {
+        clearInterval(dictationTimer);
+        if (acceptBtn) acceptBtn.disabled = false;
+      }
     }, 200);
   };
 
@@ -969,11 +1140,7 @@
     dictationPaused = !dictationPaused;
     const playBtn = document.getElementById("dictation-play-btn");
     if (playBtn) playBtn.textContent = dictationPaused ? "Resume Audio" : "Pause Audio";
-    const nativeTts = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech;
-    if (nativeTts && typeof nativeTts.stop === "function") {
-      if (dictationPaused) nativeTts.stop().catch(() => { });
-      else nativeTts.speak({ text: LEGAL_DICTATION_TEXT, lang: "en-IN", rate: 1.0, volume: 1.0 }).catch(() => { });
-    } else if ("speechSynthesis" in window) {
+    if ("speechSynthesis" in window) {
       if (dictationPaused) window.speechSynthesis.pause();
       else window.speechSynthesis.resume();
     }
@@ -981,8 +1148,6 @@
 
   window.closeLegalModal = function () {
     clearInterval(dictationTimer);
-    const nativeTts = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech;
-    if (nativeTts && typeof nativeTts.stop === "function") nativeTts.stop().catch(() => { });
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     document.getElementById("modal-legal")?.classList.add("hidden");
   };
@@ -1007,8 +1172,7 @@
       updateHeader();
       setActiveDock("nav-btn-home");
       showOnlyScreen("screen-home");
-      renderHomeContent();
-      if (state.user?.role === "teacher" && state.needsCoachingSetup) openCoachingSetupModal();
+      updateHeaderAvatarPhoto(); initAppNotificationSocket(); renderHomeContent();
     }, ev, false, false);
   };
 
@@ -1021,36 +1185,18 @@
     }
   };
 
-  window.joinBatchByCode = async function () {
+  window.joinBatchByCode = function () {
     if (!checkRateLimit("joining batch")) return;
     const input = document.getElementById("join-batch-code-input");
     const code = (input?.value || "").trim().toUpperCase();
     if (!code) { showToast("Enter a Batch ID first."); return; }
-    let res;
-    try {
-      res = await apiFetch("/api/batches/join", {
-        method: "POST",
-        body: JSON.stringify({ code, userId: state.user?.id, userName: state.user?.name })
-      });
-    } catch (e) {
-      showToast(e.message || `No batch found with ID "${code}".`);
-      return;
-    }
-    const found = res && res.batch;
+    const found = state.batches.find(
+      (b) => getBatchCode(b).toUpperCase() === code || String(b.id).toUpperCase() === code
+    );
     if (!found) {
       showToast(`No batch found with ID "${code}".`);
       return;
     }
-    const existingIdx = state.batches.findIndex((b) => b.id === found.id);
-    if (existingIdx >= 0) state.batches[existingIdx] = Object.assign(state.batches[existingIdx], found);
-    else state.batches.push(found);
-    if (state.user) state.user.batch_id = found.id;
-    state.selectedBatchId = found.id;
-    if (!Array.isArray(found.members)) found.members = [];
-    if (state.user?.name && !found.members.some((m) => m.name === state.user.name)) {
-      found.members.push({ id: state.user.id || Date.now(), name: state.user.name, role: state.user.role || "student" });
-    }
-    saveState();
     showToast(`Joined ${found.name}`);
     window.openBatch(found.id, "assignments");
   };
@@ -1157,18 +1303,29 @@
     }
 
     const isTeacher = state.user.role === "teacher";
+    const activePlan = VARGDESK_PLANS.find((p) => p.id === (state.planTier || "free")) || VARGDESK_PLANS[0];
     el.innerHTML = `
       <div class="card banner">
-        <div><h2>Live Classroom</h2></div>
-        <button type="button" class="btn-primary" onclick="openLiveWindow(state.selectedBatchId, event)">
-          ${isTeacher ? "Start Live Class" : "Join Live Class"}
-        </button>
+        <div>
+          <h2>Live Classroom</h2>
+          ${isTeacher ? `<p style="font-size:12.5px;color:var(--muted);margin-top:2px;">Current Plan: <strong>${escapeHtml(activePlan.name)}</strong> (${activePlan.maxBatches >= 999 ? "Unlimited" : activePlan.maxBatches} batches · ${activePlan.maxStudents}+ students)</p>` : ""}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${isTeacher ? `<button type="button" class="btn-outline" onclick="openPlansTab(event)">Plans &amp; Upgrade</button>` : ""}
+          ${(() => {
+            const activeBatchId = state.selectedBatchId || (state.batches[0] && state.batches[0].id);
+            const isBatchLive = Boolean(activeBatchId && state.liveStatus && state.liveStatus[activeBatchId]?.active);
+            const btnClass = isTeacher ? "btn-primary" : (isBatchLive ? "btn-live-on" : "btn-live-off");
+            const btnText = isTeacher ? "Start Live Class" : (isBatchLive ? "Join Live Class (Live)" : "Join Live Class");
+            return `<button id="home-live-class-btn" type="button" class="${btnClass}" onclick="openLiveWindow(state.selectedBatchId, event)">${btnText}</button>`;
+          })()}
+        </div>
       </div>
 
       ${!isTeacher ? `
         <div class="card" style="padding:14px 18px;margin-bottom:20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
           <strong style="font-size:13.5px;">Join Batch by ID:</strong>
-          <input id="join-batch-code-input" type="text" placeholder="Enter Batch ID (e.g. VD-1201)" style="max-width:240px;text-transform:uppercase;" />
+          <input id="join-batch-code-input" type="text" placeholder="Enter Batch ID" style="max-width:240px;text-transform:uppercase;" />
           <button type="button" class="btn-primary btn-sm" onclick="joinBatchByCode()">Join Batch</button>
         </div>
       ` : ""}
@@ -1198,10 +1355,7 @@
                 <p style="font-size:13px;color:var(--muted);">${escapeHtml(b.schedule)}</p>
                 <div class="batch-meta">
                   <span>${b.student_count || 0} students</span>
-                  <div style="display:flex;align-items:center;gap:10px;">
-                    ${isTeacher ? `<button type="button" class="btn-outline btn-sm" style="padding:2px 8px;font-size:11px;color:var(--brick);" onclick="deleteBatch('${escapeHtml(b.id)}', event)">Delete</button>` : ""}
-                    <span>Open Batch &rarr;</span>
-                  </div>
+                  <span>Open Batch &rarr;</span>
                 </div>
               </div>
             </div>
@@ -1221,18 +1375,6 @@
       setActiveDock(state.batchTab === "attendance" ? "nav-btn-attendance" : "nav-btn-home");
       showOnlyScreen("screen-batch");
       renderBatchContent();
-      if (state.batchTab === "students") loadBatchMembers(state.selectedBatchId);
-      if (state.batchTab === "attendance") {
-        apiFetch("/api/attendance").then((r) => {
-          if (r && Array.isArray(r.logs)) {
-            state.attendanceLogs = r.logs;
-            saveState();
-            if (state.batchTab === "attendance" && !document.getElementById("screen-batch")?.classList.contains("hidden")) {
-              renderBatchContent();
-            }
-          }
-        }).catch(() => { });
-      }
     }, ev, false, false);
   };
 
@@ -1263,71 +1405,15 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn-primary btn-sm" onclick="openLiveWindow('${batch.id}', event)">${isTeacher ? "Start Live Class" : "Join Live Class"}</button>
           ${isTeacher ? `<button type="button" class="btn-outline btn-sm" onclick="openAssignmentModal()">+ Add Assignment</button>` : ""}
-          ${isTeacher ? `<button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="deleteBatch('${escapeHtml(batch.id)}', event)">Delete Batch</button>` : ""}
         </div>
       </div>
 
       <div class="pill-switch" style="margin-bottom:16px;">
-        <button type="button" class="pill-btn ${state.batchTab === "students" ? "active" : ""}" onclick="openBatch('${batch.id}', 'students', event)">Students</button>
         <button type="button" class="pill-btn ${state.batchTab === "assignments" ? "active" : ""}" onclick="openBatch('${batch.id}', 'assignments', event)">Assignments</button>
         ${isTeacher ? `<button type="button" class="pill-btn ${state.batchTab === "attendance" ? "active" : ""}" onclick="openBatch('${batch.id}', 'attendance', event)">Attendance &amp; Focus</button>` : ""}
       </div>
 
-      ${state.batchTab === "attendance" && isTeacher
-        ? renderAttendanceSection(batch)
-        : state.batchTab === "students"
-          ? renderBatchStudentsSection(batch)
-          : renderAssignmentsSection(batchAssigns, isTeacher)}
-    `;
-  }
-
-  async function loadBatchMembers(batchId) {
-    if (!batchId) return;
-    try {
-      const res = await apiFetch(`/api/batches/${encodeURIComponent(batchId)}/members`);
-      const batch = state.batches.find((b) => b.id === batchId);
-      if (batch && Array.isArray(res.members)) {
-        batch.members = res.members;
-        saveState();
-        if (state.batchTab === "students" && !document.getElementById("screen-batch")?.classList.contains("hidden")) {
-          renderBatchContent();
-        }
-      }
-    } catch (e) { }
-  }
-
-  function renderBatchStudentsSection(batch) {
-    const members = Array.isArray(batch.members) ? batch.members.slice() : [];
-    const fromLogs = (state.attendanceLogs || [])
-      .filter((l) => l.batch_name === batch.id || l.batch_name === batch.name)
-      .map((l) => ({ name: l.student_name, role: "student" }));
-    fromLogs.forEach((m) => {
-      if (m.name && !members.some((x) => x.name === m.name)) members.push(m);
-    });
-    if (state.user && (state.user.batch_id === batch.id || state.user.role === "teacher") && state.user.name) {
-      if (!members.some((x) => x.name === state.user.name)) {
-        members.unshift({ name: state.user.name, role: state.user.role || "student" });
-      }
-    }
-    return `
-      <div class="card">
-        <div class="setting-row">
-          <strong>Joined Members (${members.length})</strong>
-          <button type="button" class="btn-outline btn-sm" onclick="openBatch('${escapeHtml(batch.id)}', 'students')">Refresh</button>
-        </div>
-        ${members.length === 0 ? `<div class="att-row" style="color:var(--muted);">No students joined this batch yet.</div>` : members.map((m) => {
-      const ini = getInitials(m.name);
-      return `
-            <div class="att-row" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
-              <div style="display:flex;align-items:center;gap:10px;">
-                <span class="dock-nav-avatar" style="width:30px;height:30px;font-size:11px;">${escapeHtml(ini)}</span>
-                <strong>${escapeHtml(m.name)}</strong>
-              </div>
-              <span class="status-pill status-present">${escapeHtml((m.role || "student").toUpperCase())}</span>
-            </div>
-          `;
-    }).join("")}
-      </div>
+      ${state.batchTab === "attendance" && isTeacher ? renderAttendanceSection() : renderAssignmentsSection(batchAssigns, isTeacher)}
     `;
   }
 
@@ -1364,58 +1450,26 @@
     `;
   }
 
-  let attendanceFilterBatch = "";
-
-  window.changeAttendanceBatch = function (val) {
-    attendanceFilterBatch = val;
-    if (val && val !== "all") {
-      state.selectedBatchId = val;
-      saveState();
-      renderBatchContent();
-    } else {
-      renderBatchContent();
-    }
-  };
-
-  function renderAttendanceSection(batch) {
-    const activeFilter = attendanceFilterBatch === "all" ? "all" : (batch ? batch.id : state.selectedBatchId);
-    const targetBatch = activeFilter === "all" ? null : state.batches.find((b) => b.id === activeFilter);
-    const logs = (state.attendanceLogs || []).filter((l) => {
-      if (!targetBatch) return true;
-      return l.batch_name === targetBatch.name || l.batch_name === targetBatch.id;
-    });
-    const total = logs.length;
-    const distracted = logs.filter((l) => l.status === "distracted").length;
-    const present = total;
-    const batchOptions = state.batches.map((b) =>
-      `<option value="${escapeHtml(b.id)}" ${activeFilter === b.id ? "selected" : ""}>${escapeHtml(b.name)} (${escapeHtml(getBatchCode(b))})</option>`
-    ).join("");
+  function renderAttendanceSection() {
+    const total = state.attendanceLogs.length;
+    const distracted = state.attendanceLogs.filter((l) => l.status === "distracted").length;
+    const present = total - distracted;
     return `
-      <div class="card" style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <strong style="font-size:13px;">Batch:</strong>
-          <select onchange="changeAttendanceBatch(this.value)" style="width:auto;min-width:180px;">
-            ${batchOptions}
-            <option value="all" ${activeFilter === "all" ? "selected" : ""}>All Batches</option>
-          </select>
-        </div>
-        <button type="button" class="btn-outline btn-sm" onclick="openBatch('${escapeHtml(batch ? batch.id : "")}', 'attendance')">Refresh</button>
-      </div>
       <div class="stats-row">
         <div class="card stat-box"><div class="stat-label">Logged Students</div><div class="stat-val">${total}</div></div>
         <div class="card stat-box"><div class="stat-label">Attended</div><div class="stat-val">${present}</div></div>
         <div class="card stat-box"><div class="stat-label">Distracted</div><div class="stat-val">${distracted}</div></div>
       </div>
       <div class="card">
-        ${total === 0 ? `<div class="att-row" style="color:var(--muted);">No attendance logs recorded for this batch yet.</div>` : logs.map((l) => `
+        ${total === 0 ? `<div class="att-row" style="color:var(--muted);">No attendance logs recorded yet.</div>` : state.attendanceLogs.map((l) => `
           <div class="att-row">
             <div class="att-grid">
               <strong>${escapeHtml(l.student_name)}</strong>
               <div class="timeline-track"><div class="timeline-seg" style="left:0%;width:${l.status === "distracted" ? "45%" : "100%"};"></div></div>
-              <span class="status-pill status-present">Present</span>
-              <span style="font-size:12px;color:var(--muted);">${escapeHtml(l.batch_name)}${l.logged_at ? " · " + escapeHtml(formatReviewTime(l.logged_at)) : ""}</span>
+              <span class="status-pill ${l.status === "distracted" ? "status-absent" : "status-present"}">${l.status === "distracted" ? "Not Attended" : "Present"}</span>
+              <span style="font-size:12px;color:var(--muted);">${escapeHtml(l.batch_name)}</span>
             </div>
-            ${l.status === "distracted" ? `<div class="status-distracted">Distracted</div>` : `<div class="att-log-detail">${escapeHtml(l.note || "Attended full class")}</div>`}
+            ${l.status === "distracted" ? `<div class="status-distracted">${escapeHtml(l.note || "Joined class but not attended — got distracted by another app")}</div>` : `<div class="att-log-detail">${escapeHtml(l.note || "Attended full class")}</div>`}
           </div>
         `).join("")}
       </div>
@@ -1500,8 +1554,20 @@
   };
 
   window.createBatch = async function () {
+    const activePlan = VARGDESK_PLANS.find((p) => p.id === (state.planTier || "free")) || VARGDESK_PLANS[0];
+    if (state.batches.length >= activePlan.maxBatches) {
+      closeModal("modal-batch");
+      showToast(`${activePlan.name} allows max ${activePlan.maxBatches} batch. Upgrade to add more.`);
+      window.openPlansTab();
+      return;
+    }
     const name = (document.getElementById("new-batch-name")?.value || "").trim();
-    const sched = (document.getElementById("new-batch-sched")?.value || "").trim();
+    const baseSched = (document.getElementById("new-batch-sched")?.value || "").trim() || "Mon, Wed, Fri · 6:00 PM";
+    const durSel = document.getElementById("new-batch-duration-select")?.value || "90";
+    let durationMins = durSel === "custom" ? Number(document.getElementById("new-batch-duration-custom")?.value || 60) : Number(durSel);
+    if (!Number.isFinite(durationMins) || durationMins < 5) durationMins = 60;
+    if (durationMins > 480) durationMins = 480;
+    const sched = /\(\d+\s*min\)/i.test(baseSched) ? baseSched : `${baseSched} (${durationMins} min)`;
     if (!name) return;
     const code = "VD-" + Math.floor(1000 + Math.random() * 9000);
     const newBatch = {
@@ -1509,16 +1575,14 @@
       join_code: code,
       name,
       schedule: sched,
+      duration_minutes: durationMins,
+      teacher_id: state.user?.id || null,
       student_count: 0,
-      color: "#2C4A6E",
-      teacher_id: state.user?.id || null
+      color: "#2C4A6E"
     };
     try {
       await apiFetch("/api/batches", { method: "POST", body: JSON.stringify(newBatch) });
-    } catch (e) {
-      showToast("Server could not save batch: " + (e.message || "Update server.js"));
-      return;
-    }
+    } catch (e) { }
     state.batches.push(newBatch);
     if (!state.selectedBatchId) state.selectedBatchId = newBatch.id;
     saveState();
@@ -1537,52 +1601,6 @@
       showOnlyScreen("screen-settings");
       renderSettingsContent();
     }, ev, false, false);
-  };
-
-  window.handleProfilePhotoUpload = function (ev) {
-    const file = ev.target.files && ev.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const size = 240;
-        const c = document.createElement("canvas");
-        c.width = size;
-        c.height = size;
-        const ctx = c.getContext("2d");
-        const minSide = Math.min(img.width, img.height);
-        const sx = (img.width - minSide) / 2;
-        const sy = (img.height - minSide) / 2;
-        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-        const compressed = c.toDataURL("image/jpeg", 0.78);
-        setProfilePhoto(compressed);
-        updateHeader();
-        renderSettingsContent();
-        if (socket && state.live.open) {
-          socket.emit("wb-sync", { type: "profile-photo", socketId: socket.id, photo: compressed });
-          if (state.user?.role === "teacher") teacherPhoto = compressed;
-          renderStageCameraOffOverlay();
-          renderLiveRoster();
-        }
-        showToast("Profile photo updated.");
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
-  };
-
-  window.removeProfilePhoto = function () {
-    setProfilePhoto("");
-    updateHeader();
-    renderSettingsContent();
-    if (socket && state.live.open) {
-      socket.emit("wb-sync", { type: "profile-photo", socketId: socket.id, photo: "" });
-      if (state.user?.role === "teacher") teacherPhoto = "";
-      renderStageCameraOffOverlay();
-      renderLiveRoster();
-    }
-    showToast("Profile photo removed.");
   };
 
   window.toggleProfilePasswordBox = function () {
@@ -1632,8 +1650,7 @@
   function renderSettingsContent() {
     const el = document.getElementById("screen-settings");
     if (!el || !state.user) return;
-    const initials = getInitials(state.user.name);
-    const photo = getProfilePhoto();
+    const initials = (state.user.name || "U").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
     const tab = state.settingsTab || "profile";
     const canDeleteAny = state.user.role === "admin" || state.user.role === "teacher";
 
@@ -1724,6 +1741,34 @@
       }).join("")}
         </div>
       `;
+    } else if (tab === "plans") {
+      const currentPlan = state.planTier || "free";
+      panelHtml = `
+        <div class="card" style="padding:18px;display:grid;gap:6px;">
+          <h3>VargDesk Coaching Plans (Yearly)</h3>
+          <p style="font-size:13px;color:var(--muted);">Transparent annual pricing designed for independent teachers and coaching institutes.</p>
+        </div>
+        <div class="plans-grid">
+          ${VARGDESK_PLANS.map((p) => {
+        const isCurrent = p.id === currentPlan;
+        return `
+              <div class="card plan-card ${p.popular ? "popular" : ""}">
+                <span class="plan-badge">${escapeHtml(p.badge)}</span>
+                <div>
+                  <h4>${escapeHtml(p.name)}</h4>
+                  <div class="plan-price">&#8377;${p.price.toLocaleString("en-IN")} <span>/ ${p.period}</span></div>
+                </div>
+                <ul class="plan-features">
+                  ${p.features.map((ft) => `<li>${escapeHtml(ft)}</li>`).join("")}
+                </ul>
+                <button type="button" class="${isCurrent ? "btn-outline" : "btn-primary"}" ${isCurrent ? "disabled" : ""} onclick="requestPlanUpgrade('${p.id}')">
+                  ${isCurrent ? "Current Plan" : p.price === 0 ? "Switch to Free" : "Upgrade Plan"}
+                </button>
+              </div>
+            `;
+      }).join("")}
+        </div>
+      `;
     } else if (tab === "about") {
       panelHtml = `
         <div class="card" style="padding:20px;display:grid;gap:10px;">
@@ -1731,13 +1776,12 @@
             <img src="logo.png" alt="VargDesk" style="width:42px;height:42px;object-fit:contain;" />
             <div>
               <h3>VargDesk</h3>
-              <p style="font-size:12.5px;color:var(--muted);">Version ${APP_BUILD_NUMBER ? "1.0." + APP_BUILD_NUMBER : "2.0"} (Build #${APP_BUILD_NUMBER}) · Desktop Web &amp; Android APK</p>
+              <p style="font-size:12.5px;color:var(--muted);">Version 2.0 · Desktop Web &amp; Android APK</p>
             </div>
           </div>
           <p style="font-size:13px;color:var(--muted);">Built for focused live classes, inbuilt Jamboard whiteboard, 5-mode assignments, silent focus tracking, and DPDP Act 2023 compliance.</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
             <button type="button" class="btn-outline btn-sm" onclick="openVideoGuide()">Watch App Overview &amp; Install Guide</button>
-            <button type="button" class="btn-outline btn-sm" onclick="checkForAppUpdate(true)">Check for Updates</button>
           </div>
         </div>
         <button type="button" class="settings-signout-btn" onclick="signOutUser()">Sign Out</button>
@@ -1749,18 +1793,20 @@
       const roleLabel = state.user.role ? state.user.role.charAt(0).toUpperCase() + state.user.role.slice(1) : "User";
 
       panelHtml = `
-        <div class="card profile-header">
-          <div class="profile-avatar">${photo ? `<img src="${photo}" alt="Profile" />` : escapeHtml(initials)}</div>
-          <div style="flex:1;min-width:160px;">
-            <h3>${escapeHtml(state.user.name)}</h3>
-            <p style="font-size:13px;color:var(--muted);">${escapeHtml(contactLabel)} · ${escapeHtml(roleLabel)}</p>
+        <div class="card profile-header" style="justify-content:space-between;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:16px;">
+            <div class="profile-avatar">${getProfilePhoto() ? `<img src="${getProfilePhoto()}" alt="Profile" />` : initials}</div>
+            <div>
+              <h3>${escapeHtml(state.user.name)}</h3>
+              <p style="font-size:13px;color:var(--muted);">${escapeHtml(contactLabel)} · ${escapeHtml(roleLabel)}</p>
+            </div>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <label class="btn-outline btn-sm" style="cursor:pointer;display:inline-flex;align-items:center;">
-              ${photo ? "Change Photo" : "Add Profile Pic"}
-              <input type="file" accept="image/*" style="display:none;" onchange="handleProfilePhotoUpload(event)" />
+            <label class="btn-outline btn-sm" style="cursor:pointer;margin:0;">
+              ${getProfilePhoto() ? "Change Photo" : "Add Profile Pic"}
+              <input type="file" accept="image/*" class="hidden" onchange="uploadProfilePhoto(this)" />
             </label>
-            ${photo ? `<button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="removeProfilePhoto()">Remove</button>` : ""}
+            ${getProfilePhoto() ? `<button type="button" class="btn-outline btn-sm" onclick="removeProfilePhoto()">Remove</button>` : ""}
           </div>
         </div>
         <div class="card">
@@ -1821,6 +1867,7 @@
           <button type="button" class="settings-nav-btn ${tab === "profile" ? "active" : ""}" onclick="switchSettingsTab('profile', event)">Profile</button>
           <button type="button" class="settings-nav-btn ${tab === "appearance" ? "active" : ""}" onclick="switchSettingsTab('appearance', event)">Appearance</button>
           <button type="button" class="settings-nav-btn ${tab === "privacy" ? "active" : ""}" onclick="switchSettingsTab('privacy', event)">Privacy &amp; Legal</button>
+          ${state.user.role !== "student" ? `<button type="button" class="settings-nav-btn ${tab === "plans" ? "active" : ""}" onclick="switchSettingsTab('plans', event)">Plans</button>` : ""}
           <button type="button" class="settings-nav-btn ${tab === "feedback" ? "active" : ""}" onclick="switchSettingsTab('feedback', event)">Feedback</button>
           <button type="button" class="settings-nav-btn ${tab === "about" ? "active" : ""}" onclick="switchSettingsTab('about', event)">About</button>
         </div>
@@ -1884,254 +1931,329 @@
     profilePassBoxOpen = false;
     profileVerifiedPass = "";
     state.user = null;
-    state.batches = [];
-    state.selectedBatchId = "";
-    state.legalAccepted = false;
     state.live.open = false;
     saveState();
     renderAuthScreen();
   };
 
+  function getProfilePhoto() {
+    try { return localStorage.getItem("vargdesk_profile_photo") || ""; } catch (e) { return ""; }
+  }
+
+  window.uploadProfilePhoto = function (input) {
+    const file = input?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 240;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+        try { localStorage.setItem("vargdesk_profile_photo", dataUrl); } catch (e) { }
+        updateHeaderAvatarPhoto();
+        if (typeof renderSettingsContent === "function") renderSettingsContent();
+        if (socket) socket.emit("wb-sync", { type: "profile-photo", photo: dataUrl, role: state.user?.role, name: state.user?.name });
+        showToast("Profile picture updated.");
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  window.removeProfilePhoto = function () {
+    try { localStorage.removeItem("vargdesk_profile_photo"); } catch (e) { }
+    updateHeaderAvatarPhoto();
+    if (typeof renderSettingsContent === "function") renderSettingsContent();
+    if (socket) socket.emit("wb-sync", { type: "profile-photo", photo: "", role: state.user?.role, name: state.user?.name });
+    showToast("Profile picture removed.");
+  };
+
+  function updateHeaderAvatarPhoto() {
+    const el = document.getElementById("header-user-avatar");
+    if (!el || !state.user) return;
+    const photo = getProfilePhoto();
+    const initials = (state.user.name || "U").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+    el.innerHTML = photo ? `<img src="${photo}" alt="Avatar" />` : initials;
+  }
+
+  window.toggleCustomBatchDuration = function () {
+    const sel = document.getElementById("new-batch-duration-select")?.value;
+    const wrap = document.getElementById("new-batch-duration-custom-wrap");
+    if (wrap) wrap.classList.toggle("hidden", sel !== "custom");
+  };
+
+  function getBatchDurationMinutes(batch) {
+    if (!batch) return 90;
+    if (Number(batch.duration_minutes) > 0) return Number(batch.duration_minutes);
+    const m = String(batch.schedule || "").match(/\((\d+)\s*min\)/i);
+    return m ? Number(m[1]) : 90;
+  }
+
+  function playNotifChime() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = new AC();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(660, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.14);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.36);
+    } catch (e) { }
+  }
+
+  function showLiveNotifBanner(batchId, teacherName) {
+    if (!state.user || state.user.role !== "student" || state.live.open) return;
+    const batch = state.batches.find((b) => b.id === batchId);
+    const banner = document.getElementById("vd-live-notif-banner");
+    const titleEl = document.getElementById("vd-live-notif-title");
+    const subEl = document.getElementById("vd-live-notif-sub");
+    const joinBtn = document.getElementById("vd-live-notif-join");
+    if (!banner || !titleEl || !subEl || !joinBtn) return;
+    titleEl.textContent = `Live Class Started${batch ? ": " + batch.name : ""}`;
+    subEl.textContent = `${teacherName || "Your teacher"} is live now. Tap Join to enter.`;
+    joinBtn.onclick = (ev) => {
+      window.dismissLiveNotif();
+      window.openLiveWindow(batchId, ev);
+    };
+    banner.classList.remove("hidden");
+    playNotifChime();
+    showToast(`${teacherName || "Teacher"} started live class!`);
+  }
+
+  window.dismissLiveNotif = function () {
+    document.getElementById("vd-live-notif-banner")?.classList.add("hidden");
+  };
+
+  function refreshLiveStatusUI() {
+    const activeBatchId = state.selectedBatchId || (state.batches[0] && state.batches[0].id);
+    const isLive = Boolean(activeBatchId && state.liveStatus && state.liveStatus[activeBatchId]?.active);
+    const dot = document.getElementById("nav-live-dot");
+    if (dot) dot.classList.toggle("hidden", !isLive);
+    const btn = document.getElementById("home-live-class-btn");
+    if (btn && state.user?.role === "student") {
+      btn.className = isLive ? "btn-live-on" : "btn-live-off";
+      btn.textContent = isLive ? "Join Live Class (Live)" : "Join Live Class";
+    }
+  }
+
+  async function pollLiveStatus() {
+    if (!state.user || state.user.role !== "student" || !state.batches.length) return;
+    try {
+      const ids = state.batches.map((b) => b.id).filter(Boolean).join(",");
+      if (!ids) return;
+      const res = await fetch(`${API_BASE_URL}/api/live-status?batchIds=${encodeURIComponent(ids)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const prev = state.liveStatus || {};
+      const next = data.activeBatches || {};
+      Object.keys(next).forEach((bid) => {
+        if (next[bid]?.active && !prev[bid]?.active) {
+          showLiveNotifBanner(bid, next[bid].teacherName);
+        }
+      });
+      state.liveStatus = next;
+      refreshLiveStatusUI();
+    } catch (e) { }
+  }
+
+  async function initAppNotificationSocket() {
+    if (!state.user || state.user.role !== "student") return;
+    try {
+      const ioClient = await loadSocketIoScript();
+      if (notifSocket) notifSocket.disconnect();
+      notifSocket = ioClient(API_BASE_URL, { transports: ["websocket", "polling"], reconnection: true });
+      const watch = () => {
+        const batchIds = state.batches.map((b) => b.id).filter(Boolean);
+        if (batchIds.length) notifSocket.emit("watch-batches", { batchIds });
+      };
+      notifSocket.on("connect", watch);
+      notifSocket.on("class-started", ({ batchId, teacherName, durationMinutes }) => {
+        state.liveStatus = state.liveStatus || {};
+        state.liveStatus[batchId] = { active: true, teacherName, durationMinutes };
+        refreshLiveStatusUI();
+        showLiveNotifBanner(batchId, teacherName);
+      });
+      notifSocket.on("class-ended", ({ batchId }) => {
+        if (state.liveStatus && state.liveStatus[batchId]) {
+          delete state.liveStatus[batchId];
+          refreshLiveStatusUI();
+        }
+      });
+      if (liveStatusPollTimer) clearInterval(liveStatusPollTimer);
+      liveStatusPollTimer = setInterval(pollLiveStatus, 12000);
+      pollLiveStatus();
+    } catch (e) { }
+  }
+
   function loadSocketIoScript() {
     return new Promise((resolve, reject) => {
       if (window.io) return resolve(window.io);
-      const loadUrl = (url, onFail) => {
-        const s = document.createElement("script");
-        s.src = url;
-        s.onload = () => (window.io ? resolve(window.io) : onFail());
-        s.onerror = onFail;
-        document.head.appendChild(s);
+      const s = document.createElement("script");
+      s.src = `${API_BASE_URL}/socket.io/socket.io.js`;
+      s.onload = () => resolve(window.io);
+      s.onerror = () => {
+        const cdn = document.createElement("script");
+        cdn.src = "https://cdn.socket.io/4.7.5/socket.io.min.js";
+        cdn.onload = () => resolve(window.io);
+        cdn.onerror = () => reject(new Error("Could not load live server socket."));
+        document.head.appendChild(cdn);
       };
-      loadUrl(`${API_BASE_URL}/socket.io/socket.io.js`, () => {
-        loadUrl("https://cdn.socket.io/4.7.5/socket.io.min.js", () => {
-          reject(new Error("Could not load live server socket."));
-        });
-      });
+      document.head.appendChild(s);
     });
   }
 
-  async function startLocalMedia() {
+  async function refreshIceServers() {
     try {
-      if (localStream) localStream.getTracks().forEach((t) => t.stop());
-      localStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: state.live.camFacingMode || "environment" } },
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      });
-      localStream.getAudioTracks().forEach((t) => (t.enabled = state.live.mic !== false));
-      localStream.getVideoTracks().forEach((t) => (t.enabled = state.live.cam !== false));
-      replaceOutgoingVideoTrack(localStream.getVideoTracks()[0]);
-      attachVideoStream();
-    } catch (err) {
-      try {
-        localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-        localStream.getAudioTracks().forEach((t) => (t.enabled = state.live.mic !== false));
-      } catch (e2) {
-        showToast("Camera/Mic permission not granted.");
+      const res = await fetch(`${API_BASE_URL}/api/ice-servers`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.iceServers) && data.iceServers.length) ICE_SERVERS = data.iceServers;
       }
-    }
+    } catch (e) { }
   }
 
-  async function startStudentAudio() {
+  function setRtcStatus(text, isConnected) {
+    const el = document.getElementById("vd-rtc-status");
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle("connected", Boolean(isConnected));
+  }
+
+  window.unlockRemoteAudio = function () {
+    const audioEl = document.getElementById("live-remote-audio");
+    const btn = document.getElementById("vd-audio-unlock-btn");
+    if (audioEl) {
+      audioEl.muted = false;
+      audioEl.volume = 1.0;
+      audioEl.play().then(() => {
+        if (btn) btn.classList.add("hidden");
+      }).catch(() => { });
+    }
+  };
+
+  async function startLocalMedia() {
+    const audioConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
     try {
       if (localStream) localStream.getTracks().forEach((t) => t.stop());
-      localStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: state.live.camFacingMode || "user" }, width: { ideal: 320 }, height: { ideal: 240 } },
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      });
-      localStream.getAudioTracks().forEach((t) => (t.enabled = state.live.mic !== false));
-      localStream.getVideoTracks().forEach((t) => (t.enabled = state.live.cam !== false));
-      renderLiveRoster();
-    } catch (e) {
       try {
         localStream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+          video: { facingMode: state.live.camFacingMode || "environment" },
+          audio: audioConstraints
         });
-        localStream.getAudioTracks().forEach((t) => (t.enabled = state.live.mic !== false));
-      } catch (e2) { }
+      } catch (camErr) {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+        state.live.cam = false;
+        document.getElementById("dock-cam")?.classList.add("is-off");
+      }
+      localStream.getAudioTracks().forEach((t) => { t.enabled = state.live.mic !== false; });
+      localStream.getVideoTracks().forEach((t) => { t.enabled = state.live.cam !== false; });
+      await syncTracksToAllPeers(localStream);
+      attachVideoStream();
+      renderStageCameraOffOverlay();
+    } catch (err) {
+      showToast("Camera/Mic permission not granted.");
     }
   }
 
-  function renderStudentCamStrip() {
-    renderLiveRoster();
+  async function syncTracksToAllPeers(stream) {
+    if (!stream) return;
+    const videoTrack = stream.getVideoTracks()[0] || null;
+    const audioTrack = stream.getAudioTracks()[0] || null;
+    for (const [sid, pc] of peerConnections.entries()) {
+      let needsNegotiation = false;
+      if (videoTrack) {
+        const vSender = pc.getSenders().find((s) => s.track && s.track.kind === "video");
+        if (vSender) await vSender.replaceTrack(videoTrack);
+        else { pc.addTrack(videoTrack, stream); needsNegotiation = true; }
+      }
+      if (audioTrack) {
+        const aSender = pc.getSenders().find((s) => s.track && s.track.kind === "audio");
+        if (aSender) await aSender.replaceTrack(audioTrack);
+        else { pc.addTrack(audioTrack, stream); needsNegotiation = true; }
+      }
+      if (needsNegotiation && socket) {
+        try {
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          socket.emit("webrtc-signal", { to: sid, signal: { type: "offer", sdp: offer } });
+        } catch (e) { }
+      }
+    }
   }
 
   function replaceOutgoingVideoTrack(newTrack) {
     if (!newTrack) return;
     peerConnections.forEach((pc) => {
-      const sender = pc.getSenders().find((sd) => sd.track && sd.track.kind === "video") ||
-        (pc.getTransceivers ? (pc.getTransceivers().find((tr) => tr.receiver && tr.receiver.track && tr.receiver.track.kind === "video") || {}).sender : null);
-      if (sender) sender.replaceTrack(newTrack).catch(() => { });
+      const sender = pc.getSenders().find((s) => s.track && s.track.kind === "video");
+      if (sender) sender.replaceTrack(newTrack);
     });
   }
 
-  function showUnmuteButton(mediaEl) {
-    const stage = document.getElementById("stage-canvas");
-    if (!stage) return;
-    let btn = document.getElementById("vd-unmute-btn");
-    if (!btn) {
-      btn = document.createElement("button");
-      btn.id = "vd-unmute-btn";
-      btn.type = "button";
-      btn.className = "btn-primary btn-sm";
-      btn.style.cssText = "position:absolute;bottom:52px;left:50%;transform:translateX(-50%);z-index:12;box-shadow:0 6px 20px rgba(0,0,0,0.45);";
-      btn.textContent = "Tap to Unmute Teacher Audio";
-      stage.appendChild(btn);
-    }
-    btn.classList.remove("hidden");
-    btn.onclick = () => {
-      document.querySelectorAll("audio").forEach((a) => {
-        a.muted = false;
-        a.volume = 1;
-        a.play().catch(() => { });
+  function attachVideoStream() {
+    const vid = document.getElementById("live-stage-video");
+    const audioEl = document.getElementById("live-remote-audio");
+    if (audioEl && remoteAudioStream && audioEl.srcObject !== remoteAudioStream) {
+      audioEl.srcObject = remoteAudioStream;
+      audioEl.muted = false;
+      audioEl.volume = 1.0;
+      audioEl.play().catch(() => {
+        document.getElementById("vd-audio-unlock-btn")?.classList.remove("hidden");
       });
-      if (mediaEl) {
-        mediaEl.muted = false;
-        mediaEl.volume = 1;
-        mediaEl.play().catch(() => { });
-      }
-      btn.classList.add("hidden");
-    };
-  }
-
-  function playTeacherAudio(stream) {
-    if (!stream) return;
-    let aud = document.getElementById("remote-teacher-audio");
-    if (!aud) {
-      aud = document.createElement("audio");
-      aud.id = "remote-teacher-audio";
-      aud.autoplay = true;
-      aud.playsInline = true;
-      document.body.appendChild(aud);
     }
-    aud.srcObject = stream;
-    aud.muted = false;
-    aud.volume = 1;
-    const applyBt = () => {
-      if (window.VargDeskAudio && typeof window.VargDeskAudio.routeAudio === "function") {
-        try { window.VargDeskAudio.routeAudio(); } catch (e) { }
-      }
-    };
-    setTimeout(applyBt, 600);
-    setTimeout(applyBt, 2200);
-    aud.play().then(() => {
-      document.getElementById("vd-unmute-btn")?.classList.add("hidden");
-      applyBt();
-    }).catch(() => {
-      showUnmuteButton(aud);
-    });
+    if (!vid) return;
+    vid.muted = true;
+    if (state.live.sharing && screenStream) {
+      vid.srcObject = screenStream;
+    } else if (state.user?.role === "teacher" && localStream) {
+      vid.srcObject = localStream;
+    } else if (remoteStream) {
+      vid.srcObject = remoteStream;
+    }
+    vid.play().catch(() => { });
+    renderStageCameraOffOverlay();
   }
 
   function renderStageCameraOffOverlay() {
     const stage = document.getElementById("stage-canvas");
     if (!stage || state.live.whiteboard) return;
-    let ov = document.getElementById("vd-stage-cam-off");
+    const existing = document.getElementById("vd-cam-off-overlay");
     const isTeacher = state.user?.role === "teacher";
-    const presenterEntry = presenterSocketId ? peerVideoStreams.get(presenterSocketId) : null;
-    const isSharing = Boolean((state.live.sharing && screenStream) || (presenterEntry && presenterEntry.stream));
-    const camOff = !isSharing && (isTeacher ? (state.live.cam === false || !localStream || !localStream.getVideoTracks().length) : (!teacherCamOn || !remoteStream));
-
-    if (!camOff) {
-      if (ov) ov.classList.add("hidden");
+    const isCamOff = isTeacher ? (!state.live.cam && !state.live.sharing) : teacherRemoteCamOff;
+    if (!isCamOff) {
+      if (existing) existing.remove();
       return;
     }
-
-    const displayName = isTeacher ? (state.user?.name || "Teacher") : (teacherName || "Teacher");
-    const displayPhoto = isTeacher ? getProfilePhoto() : (teacherPhoto || "");
-    const ini = getInitials(displayName);
-
-    if (!ov) {
-      ov = document.createElement("div");
-      ov.id = "vd-stage-cam-off";
-      ov.className = "vd-cam-off-overlay";
-      stage.appendChild(ov);
-    }
-    ov.classList.remove("hidden");
-    ov.innerHTML = `
-      <div class="vd-cam-off-circle">
-        ${displayPhoto ? `<img src="${displayPhoto}" alt="${escapeHtml(displayName)}" />` : escapeHtml(ini)}
-      </div>
+    const displayName = isTeacher ? (state.user?.name || "Teacher") : (state.liveStatus?.[state.selectedBatchId]?.teacherName || "Teacher");
+    const photo = isTeacher ? getProfilePhoto() : teacherRemotePhoto;
+    const initials = displayName.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+    const html = `
+      <div class="vd-cam-off-avatar">${photo ? `<img src="${photo}" alt="Avatar" />` : escapeHtml(initials)}</div>
       <div class="vd-cam-off-name">${escapeHtml(displayName)} (Camera Off)</div>
     `;
-  }
-
-  window.toggleLiveMoreMenu = function (ev) {
-    if (ev) ev.stopPropagation();
-    const menu = document.getElementById("dock-more-menu");
-    if (menu) menu.classList.toggle("hidden");
-  };
-
-  window.closeLiveMoreMenu = function () {
-    document.getElementById("dock-more-menu")?.classList.add("hidden");
-  };
-
-  document.addEventListener("click", (e) => {
-    const wrap = document.querySelector(".dock-more-wrap");
-    if (wrap && !wrap.contains(e.target)) window.closeLiveMoreMenu();
-  });
-
-  function applyStageTransform() {
-    const stage = document.getElementById("stage-canvas");
-    const vid = document.getElementById("live-stage-video");
-    if (stage) stage.style.transform = state.live.rotated ? "rotate(180deg)" : "none";
-    if (vid) {
-      vid.style.transformOrigin = "center center";
-      vid.style.transform = "scale(" + stageZoom + ")";
+    if (existing) {
+      existing.innerHTML = html;
+      return;
     }
-    const lbl = document.getElementById("stage-zoom-label");
-    if (lbl) lbl.textContent = stageZoom.toFixed(2).replace(/\.00$/, ".0") + "x";
-  }
-
-  window.zoomStage = function (delta) {
-    stageZoom = Math.min(3, Math.max(1, Number((stageZoom + delta).toFixed(2))));
-    applyStageTransform();
-  };
-
-  window.resetStageZoom = function () {
-    stageZoom = 1;
-    applyStageTransform();
-  };
-
-  window.toggleStageFullscreen = function () {
-    const win = document.getElementById("live-window");
-    const btn = document.getElementById("stage-fs-btn");
-    if (!win) return;
-    const entering = !win.classList.contains("stage-fullscreen");
-    win.classList.toggle("stage-fullscreen", entering);
-    if (btn) btn.textContent = entering ? "Exit Full" : "Full Screen";
-    if (entering && win.requestFullscreen) {
-      win.requestFullscreen().catch(() => { });
-    } else if (!entering && document.fullscreenElement && document.exitFullscreen) {
-      document.exitFullscreen().catch(() => { });
-    }
-  };
-
-  function attachVideoStream() {
-    const vid = document.getElementById("live-stage-video");
-    if (!vid) return;
-    vid.ondblclick = () => {
-      stageZoom = stageZoom > 1 ? 1 : 2;
-      applyStageTransform();
-    };
-    const presenterEntry = presenterSocketId ? peerVideoStreams.get(presenterSocketId) : null;
-    if (state.live.sharing && screenStream) {
-      vid.srcObject = screenStream;
-      vid.muted = true;
-      vid.play().catch(() => { });
-    } else if (presenterEntry && presenterEntry.stream) {
-      vid.srcObject = presenterEntry.stream;
-      vid.muted = true;
-      vid.play().catch(() => { });
-    } else if (state.user?.role === "teacher" && localStream) {
-      vid.srcObject = localStream;
-      vid.muted = true;
-      vid.play().catch(() => { });
-    } else if (remoteStream) {
-      vid.srcObject = remoteStream;
-      vid.muted = true;
-      vid.play().catch(() => { });
-    }
-    applyStageTransform();
-    renderStageCameraOffOverlay();
+    const overlay = document.createElement("div");
+    overlay.id = "vd-cam-off-overlay";
+    overlay.className = "vd-cam-off-overlay";
+    overlay.innerHTML = html;
+    stage.appendChild(overlay);
   }
 
   function updateShareButtonUI() {
@@ -2139,47 +2261,38 @@
     if (!btn) return;
     btn.classList.toggle("is-active", state.live.sharing);
     const label = btn.querySelector("span");
-    if (label) label.textContent = state.live.sharing ? "Stop" : "Share";
+    if (label) label.textContent = state.live.sharing ? "Stop Share" : "Share";
   }
 
-  function setRtcStatus(text) {
-    const stage = document.getElementById("stage-canvas");
-    if (!stage) return;
-    stage.style.position = "relative";
-    let badge = document.getElementById("vd-rtc-status");
-    if (!badge) {
-      badge = document.createElement("div");
-      badge.id = "vd-rtc-status";
-      badge.style.cssText = "position:absolute;bottom:12px;left:12px;z-index:11;background:rgba(15,17,21,0.72);color:#fff;font-size:11px;padding:4px 9px;border-radius:999px;pointer-events:none;";
-      stage.appendChild(badge);
-    }
-    badge.textContent = text;
+  async function initiateOfferToPeer(socketId) {
+    const activeStream = state.live.sharing && screenStream ? screenStream : localStream;
+    if (!activeStream) return;
+    const pc = createPeerConnection(socketId);
+    activeStream.getTracks().forEach((track) => pc.addTrack(track, activeStream));
+    const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
+    await pc.setLocalDescription(offer);
+    if (socket) socket.emit("webrtc-signal", { to: socketId, signal: { type: "offer", sdp: offer } });
   }
 
   async function connectLiveSocket() {
     try {
-      setRtcStatus("Connecting server...");
-      try {
-        const iceRes = await apiFetch("/api/ice-servers");
-        if (iceRes && Array.isArray(iceRes.iceServers) && iceRes.iceServers.length) {
-          activeIceServers = iceRes.iceServers;
-        }
-      } catch (e) { }
+      await refreshIceServers();
       const ioClient = await loadSocketIoScript();
       if (socket) socket.disconnect();
-      socket = ioClient(API_BASE_URL, { transports: ["polling", "websocket"], reconnectionAttempts: 8, reconnectionDelay: 2000 });
-      socket.on("connect_error", (err) => {
-        setRtcStatus("Server waking... (" + (err && err.message ? err.message : "retrying") + ")");
-      });
+      socket = ioClient(API_BASE_URL, { transports: ["websocket", "polling"], reconnection: true });
+      const activeBatch = state.batches.find((b) => b.id === state.selectedBatchId) || state.batches[0];
+      const durationMinutes = getBatchDurationMinutes(activeBatch);
 
       socket.on("connect", () => {
+        setRtcStatus("Signaling Connected", false);
         socket.emit(
           "join-live",
           {
             batchId: state.selectedBatchId,
             userName: state.user.name,
             role: state.user.role,
-            userId: state.user.id || state.user.email || state.user.phone
+            userId: state.user.id || state.user.email || state.user.phone,
+            durationMinutes
           },
           async (res) => {
             if (res && res.error) {
@@ -2187,50 +2300,22 @@
               window.closeLiveWindow();
               return;
             }
-            const myPhoto = getProfilePhoto();
-            if (myPhoto) {
-              socket.emit("wb-sync", { type: "profile-photo", socketId: socket.id, role: state.user?.role, userName: state.user?.name, photo: myPhoto });
-            }
-            socket.emit("wb-sync", { type: "cam-toggle", socketId: socket.id, role: state.user?.role, enabled: state.live.cam !== false });
-
-            if (state.user?.role !== "teacher") {
-              const todayKey = new Date().toISOString().slice(0, 10);
-              const uid = state.user.id || state.user.email || state.user.phone;
-              const activeBatch = state.batches.find((b) => b.id === state.selectedBatchId);
-              const bLabel = activeBatch ? activeBatch.name : (state.selectedBatchId || "Live Class");
-              const joinTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-              const attPayload = {
-                id: "att_" + uid + "_" + (state.selectedBatchId || "gen") + "_" + todayKey,
-                student_name: state.user.name,
-                batch_name: bLabel,
-                status: "present",
-                note: "Attended live class (joined at " + joinTime + ")"
-              };
-              apiFetch("/api/attendance", { method: "POST", body: JSON.stringify(attPayload) })
-                .then((r) => {
-                  if (r && r.log) {
-                    state.attendanceLogs = [r.log].concat((state.attendanceLogs || []).filter((x) => x.id !== r.log.id));
-                    saveState();
-                  }
-                })
-                .catch(() => { });
-            }
             if (res && res.peers) {
-              setRtcStatus("Room: " + (state.selectedBatchId || "open") + " (" + res.peers.length + " in room)");
-              const tPeer = res.peers.find((p) => p.role === "teacher");
-              if (tPeer) {
-                teacherSocketId = tPeer.socketId;
-                teacherName = tPeer.userName || "Teacher";
-                const nameChip = document.querySelector(".stage-overlay-top-left .stage-chip");
-                if (nameChip) nameChip.textContent = teacherName;
-                renderStageCameraOffOverlay();
-              }
-              state.live.students = res.peers.filter((p) => p.role !== "teacher").map((p) => ({ id: p.socketId, name: p.userName, raised: false }));
+              state.live.students = res.peers
+                .filter((p) => p.role !== "teacher")
+                .map((p) => ({ id: p.socketId, name: p.userName, raised: false }));
               renderLiveRoster();
-              for (const p of res.peers) {
-                if (p.socketId !== socket.id && p.role !== "teacher") {
-                  await sendOfferToPeer(p.socketId);
+              if (state.user?.role === "teacher") {
+                for (const p of res.peers) {
+                  if (p.socketId !== socket.id) {
+                    await initiateOfferToPeer(p.socketId);
+                  }
                 }
+                socket.emit("wb-sync", {
+                  type: "cam-state",
+                  camOff: !state.live.cam && !state.live.sharing,
+                  photo: getProfilePhoto()
+                });
               }
             }
           }
@@ -2238,71 +2323,52 @@
       });
 
       socket.on("peer-joined", async ({ socketId, userName, role }) => {
-        if (role === "teacher") {
-          teacherSocketId = socketId;
-          teacherName = userName || "Teacher";
-          const nameChip = document.querySelector(".stage-overlay-top-left .stage-chip");
-          if (nameChip) nameChip.textContent = teacherName;
-          renderStageCameraOffOverlay();
-        }
-        const myPhoto = getProfilePhoto();
-        if (myPhoto) {
-          socket.emit("wb-sync", { type: "profile-photo", socketId: socket.id, role: state.user?.role, userName: state.user?.name, photo: myPhoto });
-        }
-        socket.emit("wb-sync", { type: "cam-toggle", socketId: socket.id, role: state.user?.role, enabled: state.live.cam !== false });
         if (role !== "teacher" && !state.live.students.some((s) => s.id === socketId)) {
           state.live.students.push({ id: socketId, name: userName, raised: false });
           renderLiveRoster();
         }
         if (state.user?.role === "teacher") {
-          await sendOfferToPeer(socketId);
+          await initiateOfferToPeer(socketId);
+          socket.emit("wb-sync", {
+            type: "cam-state",
+            camOff: !state.live.cam && !state.live.sharing,
+            photo: getProfilePhoto()
+          });
         }
       });
 
       socket.on("webrtc-signal", async ({ from, signal }) => {
         let pc = peerConnections.get(from) || createPeerConnection(from);
-        if (signal.type === "offer") {
-          if (state.user?.role !== "teacher" && !teacherSocketId && !state.live.students.some((st) => st.id === from)) {
-            teacherSocketId = from;
-          }
-          await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
-          if (localStream) {
-            const transceivers = pc.getTransceivers ? pc.getTransceivers() : [];
-            localStream.getTracks().forEach((t) => {
-              const tr = transceivers.find((x) => {
-                const rk = x.receiver && x.receiver.track && x.receiver.track.kind;
-                const sk = x.sender && x.sender.track && x.sender.track.kind;
-                return (rk === t.kind || sk === t.kind);
+        try {
+          if (signal.type === "offer") {
+            await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+            const queued = pendingCandidates.get(from) || [];
+            for (const c of queued) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) { } }
+            pendingCandidates.delete(from);
+            if (localStream) {
+              localStream.getTracks().forEach((track) => {
+                if (!pc.getSenders().some((s) => s.track && s.track.id === track.id)) {
+                  pc.addTrack(track, localStream);
+                }
               });
-              if (tr) {
-                try { tr.direction = "sendrecv"; } catch (e) { }
-                tr.sender.replaceTrack(t).catch(() => { });
-              } else if (!pc.getSenders().some((sd) => sd.track === t)) {
-                pc.addTrack(t, localStream);
-              }
-            });
+            }
+            const ans = await pc.createAnswer();
+            await pc.setLocalDescription(ans);
+            socket.emit("webrtc-signal", { to: from, signal: { type: "answer", sdp: ans } });
+          } else if (signal.type === "answer") {
+            await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+            const queued = pendingCandidates.get(from) || [];
+            for (const c of queued) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) { } }
+            pendingCandidates.delete(from);
+          } else if (signal.candidate) {
+            if (pc.remoteDescription && pc.remoteDescription.type) {
+              await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+            } else {
+              if (!pendingCandidates.has(from)) pendingCandidates.set(from, []);
+              pendingCandidates.get(from).push(signal.candidate);
+            }
           }
-          if (pc._iceQueue && pc._iceQueue.length) {
-            for (const c of pc._iceQueue) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) { } }
-            pc._iceQueue = [];
-          }
-          const ans = await pc.createAnswer();
-          await pc.setLocalDescription(ans);
-          socket.emit("webrtc-signal", { to: from, signal: { type: "answer", sdp: ans } });
-        } else if (signal.type === "answer") {
-          await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
-          if (pc._iceQueue && pc._iceQueue.length) {
-            for (const c of pc._iceQueue) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) { } }
-            pc._iceQueue = [];
-          }
-        } else if (signal.candidate) {
-          if (pc.remoteDescription && pc.remoteDescription.type) {
-            try { await pc.addIceCandidate(new RTCIceCandidate(signal.candidate)); } catch (e) { }
-          } else {
-            pc._iceQueue = pc._iceQueue || [];
-            pc._iceQueue.push(signal.candidate);
-          }
-        }
+        } catch (e) { }
       });
 
       socket.on("wb-sync", (payload) => {
@@ -2317,40 +2383,15 @@
           showToast(state.live.chatEnabled ? "Chat enabled by teacher." : "Chat disabled by teacher.");
           return;
         }
-        if (payload.type === "profile-photo" && payload.socketId) {
-          peerAvatars.set(payload.socketId, payload.photo || "");
-          if (payload.role === "teacher" || payload.socketId === teacherSocketId) {
-            teacherPhoto = payload.photo || "";
-            renderStageCameraOffOverlay();
-          }
-          renderLiveRoster();
+        if (payload.type === "cam-state") {
+          teacherRemoteCamOff = Boolean(payload.camOff);
+          if (typeof payload.photo === "string") teacherRemotePhoto = payload.photo;
+          renderStageCameraOffOverlay();
           return;
         }
-        if (payload.type === "cam-toggle" && payload.socketId) {
-          if (payload.role === "teacher" || payload.socketId === teacherSocketId) {
-            teacherCamOn = Boolean(payload.enabled);
-            renderStageCameraOffOverlay();
-          } else {
-            const entry = peerVideoStreams.get(payload.socketId);
-            if (entry) entry.enabled = Boolean(payload.enabled);
-            else peerVideoStreams.set(payload.socketId, { name: "Student", stream: null, enabled: Boolean(payload.enabled) });
-            renderLiveRoster();
-          }
-          return;
-        }
-        if (payload.type === "presenter") {
-          presenterSocketId = payload.active ? payload.socketId : null;
-          attachVideoStream();
-          if (payload.active && payload.userName) showToast(payload.userName + " is sharing screen.");
-          return;
-        }
-        if (payload.type === "raise-hand" && payload.socketId) {
-          const st = state.live.students.find((x) => x.id === payload.socketId);
-          if (st) {
-            st.raised = Boolean(payload.raised);
-            renderLiveRoster();
-            if (st.raised) showToast((st.name || "Student") + " raised hand.");
-          }
+        if (payload.type === "profile-photo" && payload.role === "teacher") {
+          teacherRemotePhoto = payload.photo || "";
+          renderStageCameraOffOverlay();
           return;
         }
         if (remoteWbHandler) remoteWbHandler(payload);
@@ -2371,42 +2412,32 @@
         }
       });
 
+      socket.on("class-ended", () => {
+        if (state.user?.role === "student") {
+          showToast("Teacher ended the live class.");
+          window.closeLiveWindow();
+        }
+      });
+
       socket.on("peer-left", ({ socketId }) => {
         const pc = peerConnections.get(socketId);
         if (pc) pc.close();
         peerConnections.delete(socketId);
-        document.getElementById("remote-audio-" + socketId)?.remove();
-        peerVideoStreams.delete(socketId);
-        peerAvatars.delete(socketId);
+        pendingCandidates.delete(socketId);
         state.live.students = state.live.students.filter((s) => s.id !== socketId);
         renderLiveRoster();
-        renderStudentCamStrip();
       });
     } catch (err) {
       showToast(err.message);
     }
   }
 
-  async function sendOfferToPeer(socketId) {
-    if (!socket) return;
-    const activeStream = state.live.sharing && screenStream ? screenStream : localStream;
-    const oldPc = peerConnections.get(socketId);
-    if (oldPc) { oldPc.close(); peerConnections.delete(socketId); }
-    const pc = createPeerConnection(socketId);
-    if (activeStream) {
-      activeStream.getTracks().forEach((track) => pc.addTrack(track, activeStream));
-    } else {
-      pc.addTransceiver("video", { direction: "recvonly" });
-      pc.addTransceiver("audio", { direction: "recvonly" });
-    }
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    socket.emit("webrtc-signal", { to: socketId, signal: { type: "offer", sdp: offer } });
-  }
-
   function createPeerConnection(targetSocketId) {
-    const pc = new RTCPeerConnection({ iceServers: activeIceServers });
-    pc._iceQueue = [];
+    const existing = peerConnections.get(targetSocketId);
+    if (existing) {
+      try { existing.close(); } catch (e) { }
+    }
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceTransportPolicy: "all" });
     peerConnections.set(targetSocketId, pc);
 
     pc.onicecandidate = (e) => {
@@ -2415,55 +2446,32 @@
       }
     };
 
-    pc.oniceconnectionstatechange = () => {
-      const st = pc.iceConnectionState;
-      if (st === "connected" || st === "completed") {
-        setRtcStatus("Live Connected");
-      } else if (st === "checking") {
-        setRtcStatus("Connecting media...");
-      } else if (st === "failed" || st === "disconnected") {
-        setRtcStatus("Media blocked (TURN needed)");
-        if (st === "failed" && typeof pc.restartIce === "function") pc.restartIce();
-      }
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "connected") setRtcStatus("Live Connected", true);
+      else if (pc.connectionState === "connecting") setRtcStatus("Connecting...", false);
+      else if (pc.connectionState === "disconnected" || pc.connectionState === "failed") setRtcStatus("Reconnecting...", false);
     };
 
     pc.ontrack = (e) => {
-      const isFromTeacher = state.user?.role !== "teacher" && Boolean(teacherSocketId && targetSocketId === teacherSocketId);
-      if (isFromTeacher) {
-        if (e.track && e.track.kind === "audio") {
-          playTeacherAudio(new MediaStream([e.track]));
-        }
-        if (e.track && e.track.kind === "video") {
-          remoteStream = new MediaStream([e.track]);
-          attachVideoStream();
-        }
-        return;
+      if (!remoteAudioStream) remoteAudioStream = new MediaStream();
+      if (!remoteStream) remoteStream = new MediaStream();
+      if (e.track.kind === "audio") {
+        remoteAudioStream.getAudioTracks().forEach((t) => remoteAudioStream.removeTrack(t));
+        remoteAudioStream.addTrack(e.track);
+      } else if (e.track.kind === "video") {
+        remoteStream.getVideoTracks().forEach((t) => remoteStream.removeTrack(t));
+        remoteStream.addTrack(e.track);
       }
-      if (e.track && e.track.kind === "audio") {
-        let aud = document.getElementById("remote-audio-" + targetSocketId);
-        if (!aud) {
-          aud = document.createElement("audio");
-          aud.id = "remote-audio-" + targetSocketId;
-          aud.autoplay = true;
-          aud.playsInline = true;
-          document.body.appendChild(aud);
-        }
-        aud.srcObject = new MediaStream([e.track]);
-        aud.muted = false;
-        aud.volume = 1;
-        aud.play().catch(() => { showUnmuteButton(aud); });
-      }
-      if (e.track && e.track.kind === "video") {
-        const stInfo = state.live.students.find((st) => st.id === targetSocketId);
-        const existing = peerVideoStreams.get(targetSocketId);
-        peerVideoStreams.set(targetSocketId, {
-          name: stInfo ? stInfo.name : "Student",
-          stream: new MediaStream([e.track]),
-          enabled: existing ? existing.enabled !== false : true
+      if (e.streams && e.streams[0]) {
+        e.streams[0].getAudioTracks().forEach((t) => {
+          if (!remoteAudioStream.getAudioTracks().some((x) => x.id === t.id)) remoteAudioStream.addTrack(t);
         });
-        renderLiveRoster();
-        if (presenterSocketId === targetSocketId) attachVideoStream();
+        e.streams[0].getVideoTracks().forEach((t) => {
+          if (!remoteStream.getVideoTracks().some((x) => x.id === t.id)) remoteStream.addTrack(t);
+        });
       }
+      setRtcStatus("Live Connected", true);
+      attachVideoStream();
     };
     return pc;
   }
@@ -2475,26 +2483,18 @@
       if (!state.user || state.user.role !== "student" || !state.live.open) return;
       const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       distractionEvents.push(t);
-      const note = "Distracted";
+      const note = `Joined class but not attended — got distracted by another app (${distractionEvents.join(", ")})`;
       try {
-        const todayKey = new Date().toISOString().slice(0, 10);
-        const uid = state.user.id || state.user.email || state.user.phone;
-        const activeBatch = state.batches.find((b) => b.id === state.selectedBatchId);
-        const bLabel = activeBatch ? activeBatch.name : (state.selectedBatchId || "Live Class");
-        const r = await apiFetch("/api/attendance", {
+        await apiFetch("/api/attendance", {
           method: "POST",
           body: JSON.stringify({
-            id: "att_" + uid + "_" + (state.selectedBatchId || "gen") + "_" + todayKey,
+            id: "att_" + (state.user.id || state.user.email || state.user.phone) + "_" + state.selectedBatchId + "_" + new Date().toISOString().slice(0, 10),
             student_name: state.user.name,
-            batch_name: bLabel,
-            status: "distracted",
+            batch_name: state.selectedBatchId,
+            status: "Present",
             note
           })
         });
-        if (r && r.log) {
-          state.attendanceLogs = [r.log].concat((state.attendanceLogs || []).filter((x) => x.id !== r.log.id));
-          saveState();
-        }
       } catch (e) { }
     };
     document.addEventListener("visibilitychange", () => { if (document.hidden) logDistraction(); });
@@ -2507,61 +2507,74 @@
   window.openLiveWindow = async function (batchId, ev) {
     if (!checkRateLimit("opening live classroom")) return;
     if (batchId) state.selectedBatchId = batchId;
+    window.dismissLiveNotif();
     state.live.open = true;
     state.live.students = [];
     state.live.chatMessages = [];
     state.live.unreadChat = 0;
     state.live.chatEnabled = true;
     state.live.sidebarTab = "students";
-    teacherCamOn = true;
+    state.live.mic = state.user?.role === "teacher";
+    state.live.cam = state.user?.role === "teacher";
+    teacherRemoteCamOff = false;
+    teacherRemotePhoto = "";
+    stageZoom = 1;
     const activeBatch = state.batches.find((b) => b.id === state.selectedBatchId) || state.batches[0];
     const code = activeBatch ? getBatchCode(activeBatch) : "OPEN";
+    const durationMins = getBatchDurationMinutes(activeBatch);
 
     runTransition(async () => {
-      document.getElementById("live-window")?.classList.remove("hidden");
-      window.closeLiveMoreMenu();
+      const liveWin = document.getElementById("live-window");
+      liveWin?.classList.remove("hidden");
+      if (liveWin && !liveWin.dataset.audioBound) {
+        liveWin.dataset.audioBound = "1";
+        liveWin.addEventListener("click", () => window.unlockRemoteAudio(), { passive: true });
+      }
       const urlEl = document.getElementById("live-url");
       const dockCodeEl = document.getElementById("dock-batch-code");
+      const durTextEl = document.getElementById("dock-duration-text");
+      const teacherChip = document.getElementById("stage-teacher-chip");
       if (urlEl) urlEl.textContent = `vargdesk.app/live/${code}`;
       if (dockCodeEl) dockCodeEl.textContent = code;
+      if (durTextEl) durTextEl.textContent = `${durationMins}m session`;
+      if (teacherChip && state.user?.role === "teacher") teacherChip.textContent = state.user.name || "Teacher";
+
+      const startedAt = Date.now();
+      const updateTimer = () => {
+        const timerEl = document.getElementById("live-timer");
+        if (!timerEl) return;
+        const sec = Math.floor((Date.now() - startedAt) / 1000);
+        const h = String(Math.floor(sec / 3600)).padStart(2, "0");
+        const m = String(Math.floor((sec % 3600) / 60)).padStart(2, "0");
+        const s = String(sec % 60).padStart(2, "0");
+        timerEl.textContent = `${h}:${m}:${s} / ${durationMins}:00`;
+      };
+      if (liveDurationTimer) clearInterval(liveDurationTimer);
+      updateTimer();
+      liveDurationTimer = setInterval(updateTimer, 1000);
 
       const isTeacher = state.user?.role === "teacher";
-      if (isTeacher) {
-        teacherName = state.user?.name || "Teacher";
-        teacherPhoto = getProfilePhoto();
-      } else {
-        teacherName = "Teacher";
-        teacherPhoto = "";
-      }
-      const nameChip = document.querySelector(".stage-overlay-top-left .stage-chip");
-      if (nameChip) nameChip.textContent = teacherName;
-
-      document.getElementById("teacher-stage-actions")?.classList.toggle("hidden", !isTeacher);
-      document.getElementById("teacher-dock-group")?.classList.toggle("hidden", !isTeacher);
+      document.getElementById("teacher-more-items")?.classList.toggle("hidden", !isTeacher);
+      document.getElementById("dock-share")?.classList.toggle("hidden", !isTeacher);
+      document.getElementById("dock-cam")?.classList.toggle("hidden", !isTeacher);
       document.getElementById("dock-end")?.classList.toggle("hidden", !isTeacher);
       document.getElementById("dock-leave")?.classList.toggle("hidden", isTeacher);
       document.getElementById("dock-raise")?.classList.toggle("hidden", isTeacher);
+      document.getElementById("dock-mic")?.classList.toggle("is-off", !state.live.mic);
+      document.getElementById("dock-cam")?.classList.toggle("is-off", !state.live.cam);
+      try { window.VargDeskAudio?.startLiveAudio?.(); } catch (e) { }
+
       updateShareButtonUI();
       window.switchLiveSidebar("students");
       renderLiveChat();
-      state.live.mic = true;
-      state.live.cam = true;
-      document.getElementById("dock-mic")?.classList.remove("is-off");
-      document.getElementById("dock-cam")?.classList.remove("is-off");
       renderLiveStage();
       renderLiveRoster();
       if (isTeacher) await startLocalMedia();
-      else await startStudentAudio();
-      if (window.VargDeskAudio && typeof window.VargDeskAudio.routeAudio === "function") {
-        try { window.VargDeskAudio.routeAudio(); } catch (e) { }
-        setTimeout(() => { try { window.VargDeskAudio.routeAudio(); } catch (e) { } }, 1500);
-      }
       await connectLiveSocket();
     }, ev, true, false);
   };
 
   window.closeLiveWindow = function (ev) {
-    window.closeLiveMoreMenu();
     const wasRecording = Boolean(state.live.recording);
     if (wasRecording) {
       state.live.recording = false;
@@ -2574,14 +2587,19 @@
         } catch (e) { }
       }
     }
+    if (liveDurationTimer) { clearInterval(liveDurationTimer); liveDurationTimer = null; }
+    try { window.VargDeskAudio?.stopLiveAudio?.(); } catch (e) { }
     state.live.open = false;
     state.live.whiteboard = false;
     state.live.sharing = false;
     state.live.students = [];
     updateShareButtonUI();
+    window.closeLiveMoreMenu();
     setTimeout(() => {
       if (screenStream) { screenStream.getTracks().forEach((t) => t.stop()); screenStream = null; }
       if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
+      remoteStream = null;
+      remoteAudioStream = null;
       if (window._vdFallbackStream) {
         window._vdFallbackStream.getTracks().forEach((t) => t.stop());
         window._vdFallbackStream = null;
@@ -2591,34 +2609,69 @@
         window._vdFallbackTimer = null;
       }
     }, wasRecording ? 450 : 100);
-    peerConnections.forEach((pc, sid) => {
-      pc.close();
-      document.getElementById("remote-audio-" + sid)?.remove();
-    });
+    peerConnections.forEach((pc) => pc.close());
     peerConnections.clear();
-    remoteStream = null;
-    teacherSocketId = null;
-    teacherPhoto = "";
-    teacherCamOn = true;
-    presenterSocketId = null;
-    stageZoom = 1;
-    document.getElementById("live-window")?.classList.remove("stage-fullscreen");
-    peerVideoStreams.clear();
-    peerAvatars.clear();
-    document.getElementById("vd-student-cams-strip")?.remove();
-    document.getElementById("vd-stage-cam-off")?.remove();
-    document.getElementById("remote-teacher-audio")?.remove();
-    if (window.VargDeskAudio && typeof window.VargDeskAudio.resetAudio === "function") { try { window.VargDeskAudio.resetAudio(); } catch (e) { } }
+    pendingCandidates.clear();
     if (socket) { socket.disconnect(); socket = null; }
     runTransition(() => { document.getElementById("live-window")?.classList.add("hidden"); }, ev, true, true);
   };
 
-  window.endLiveClass = function (ev) { showToast("Live class ended."); window.closeLiveWindow(ev); };
+  window.endLiveClass = function (ev) {
+    if (socket && state.user?.role === "teacher") socket.emit("end-live");
+    showToast("Live class ended.");
+    window.closeLiveWindow(ev);
+  };
+
+  window.toggleLiveMoreMenu = function (ev) {
+    if (ev) ev.stopPropagation();
+    document.getElementById("dock-more-menu")?.classList.toggle("hidden");
+  };
+
+  window.closeLiveMoreMenu = function () {
+    document.getElementById("dock-more-menu")?.classList.add("hidden");
+  };
+
+  window.toggleLiveSidebarPanel = function (tab) {
+    const sidebar = document.getElementById("live-roster-sidebar");
+    if (!sidebar) return;
+    const wasHidden = sidebar.classList.contains("hidden");
+    if (wasHidden) {
+      sidebar.classList.remove("hidden");
+      if (tab) window.switchLiveSidebar(tab);
+    } else if (tab && state.live.sidebarTab !== tab) {
+      window.switchLiveSidebar(tab);
+    } else {
+      sidebar.classList.add("hidden");
+    }
+    window.closeLiveMoreMenu();
+  };
+
+  window.toggleStageFullscreen = function () {
+    const box = document.querySelector(".stage-box");
+    if (!box) return;
+    if (!document.fullscreenElement) {
+      box.requestFullscreen?.().catch(() => { });
+    } else {
+      document.exitFullscreen?.().catch(() => { });
+    }
+  };
+
+  window.adjustStageZoom = function (delta) {
+    stageZoom = Math.min(2.2, Math.max(0.8, Number((stageZoom + delta).toFixed(1))));
+    const lbl = document.getElementById("stage-zoom-label");
+    if (lbl) lbl.textContent = `${stageZoom.toFixed(1)}x`;
+    const stage = document.getElementById("stage-canvas");
+    if (stage) {
+      const rot = state.live.rotated ? "rotate(180deg) " : "";
+      stage.style.transform = `${rot}scale(${stageZoom})`;
+    }
+  };
 
   function renderLiveStage() {
     const stage = document.getElementById("stage-canvas");
     if (!stage) return;
-    stage.style.transform = state.live.rotated ? "rotate(180deg)" : "none";
+    const rot = state.live.rotated ? "rotate(180deg) " : "";
+    stage.style.transform = `${rot}scale(${stageZoom})`;
 
     if (state.live.whiteboard) {
       stage.innerHTML = `
@@ -2660,11 +2713,9 @@
     }
 
     stage.innerHTML = `
-      <video id="live-stage-video" autoplay playsinline style="width:100%;height:100%;max-height:100%;object-fit:contain;border-radius:10px;background:#0F1115;"></video>
+      <video id="live-stage-video" autoplay playsinline muted style="width:100%;height:100%;max-height:100%;object-fit:contain;border-radius:10px;background:#0F1115;"></video>
     `;
     attachVideoStream();
-    renderStudentCamStrip();
-    renderStageCameraOffOverlay();
   }
 
   function setupWhiteboardCanvas() {
@@ -2814,69 +2865,18 @@
       rail.innerHTML = `<div style="padding:12px;font-size:12px;color:#8E98A4;text-align:center;">Waiting for students to join...</div>`;
       return;
     }
-    rail.innerHTML = "";
-    state.live.students.forEach((st) => {
-      const item = document.createElement("div");
-      item.className = "roster-item" + (st.raised ? " raised" : "");
-      item.style.flexDirection = "column";
-      item.style.alignItems = "stretch";
-      item.style.gap = "6px";
-
-      const topRow = document.createElement("div");
-      topRow.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;";
-      const nameEl = document.createElement("span");
-      nameEl.textContent = st.name + (st.raised ? " (Hand Raised)" : "");
-      topRow.appendChild(nameEl);
-      if (isTeacher) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "ban-btn";
-        btn.textContent = "Ban 1d";
-        btn.onclick = () => window.banStudent(st.id);
-        topRow.appendChild(btn);
-      }
-      item.appendChild(topRow);
-
-      const isSelf = socket && st.id === socket.id;
-      let camStream = null;
-      let camEnabled = true;
-      if (isSelf && state.user?.role !== "teacher") {
-        camEnabled = state.live.cam !== false;
-        if (camEnabled && localStream && localStream.getVideoTracks().length) camStream = localStream;
-      } else {
-        const entry = peerVideoStreams.get(st.id);
-        camEnabled = entry ? entry.enabled !== false : false;
-        if (entry && entry.stream && camEnabled && entry.stream.getVideoTracks().length) camStream = entry.stream;
-      }
-
-      if (camStream && camEnabled) {
-        const v = document.createElement("video");
-        v.autoplay = true;
-        v.playsInline = true;
-        v.muted = true;
-        v.style.cssText = "width:100%;height:110px;border-radius:8px;object-fit:cover;background:#0F1115;display:block;";
-        v.srcObject = camStream;
-        v.play().catch(() => { });
-        item.appendChild(v);
-      } else {
-        const photo = isSelf ? getProfilePhoto() : (peerAvatars.get(st.id) || "");
-        const offBox = document.createElement("div");
-        offBox.className = "vd-roster-cam-off";
-        const circ = document.createElement("div");
-        circ.className = "vd-roster-cam-circle";
-        if (photo) {
-          const im = document.createElement("img");
-          im.src = photo;
-          im.alt = st.name;
-          circ.appendChild(im);
-        } else {
-          circ.textContent = getInitials(st.name);
-        }
-        offBox.appendChild(circ);
-        item.appendChild(offBox);
-      }
-      rail.appendChild(item);
-    });
+    rail.innerHTML = state.live.students.map((s) => {
+      const ini = (s.name || "S").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+      return `
+        <div class="roster-item ${s.raised ? "raised" : ""}">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="vd-roster-cam-off">${escapeHtml(ini)}</span>
+            <span>${escapeHtml(s.name)}</span>
+          </div>
+          ${isTeacher ? `<button type="button" class="ban-btn" onclick="banStudent('${s.id}')">Ban 1d</button>` : ""}
+        </div>
+      `;
+    }).join("");
   }
 
   window.banStudent = function (sid) {
@@ -2893,8 +2893,19 @@
     if (state.user?.role === "teacher" && !state.live.sharing) await startLocalMedia();
   };
   window.rotateStageFeed = function () { state.live.rotated = !state.live.rotated; renderLiveStage(); };
-  window.toggleMic = function () {
+  window.toggleMic = async function () {
     state.live.mic = !state.live.mic;
+    if (!localStream && state.live.mic) {
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        await syncTracksToAllPeers(localStream);
+      } catch (e) {
+        state.live.mic = false;
+        showToast("Microphone permission not granted.");
+      }
+    }
     if (localStream) localStream.getAudioTracks().forEach((t) => (t.enabled = state.live.mic));
     document.getElementById("dock-mic")?.classList.toggle("is-off", !state.live.mic);
   };
@@ -2902,16 +2913,16 @@
     state.live.cam = !state.live.cam;
     if (localStream) localStream.getVideoTracks().forEach((t) => (t.enabled = state.live.cam));
     document.getElementById("dock-cam")?.classList.toggle("is-off", !state.live.cam);
-    if (socket) socket.emit("wb-sync", { type: "cam-toggle", socketId: socket.id, role: state.user?.role, enabled: state.live.cam });
     renderStageCameraOffOverlay();
-    renderStudentCamStrip();
+    if (socket && state.user?.role === "teacher") {
+      socket.emit("wb-sync", {
+        type: "cam-state",
+        camOff: !state.live.cam && !state.live.sharing,
+        photo: getProfilePhoto()
+      });
+    }
   };
-  window.toggleStudentHand = function () {
-    state.live.handRaised = !state.live.handRaised;
-    document.getElementById("dock-raise")?.classList.toggle("is-active", state.live.handRaised);
-    if (socket) socket.emit("wb-sync", { type: "raise-hand", socketId: socket.id, raised: state.live.handRaised });
-    showToast(state.live.handRaised ? "Hand raised." : "Hand lowered.");
-  };
+  window.toggleStudentHand = function () { state.live.handRaised = !state.live.handRaised; showToast(state.live.handRaised ? "Hand raised." : "Hand lowered."); };
   window.toggleWhiteboard = function () {
     state.live.whiteboard = !state.live.whiteboard;
     document.getElementById("dock-whiteboard")?.classList.toggle("is-active", state.live.whiteboard);
@@ -2919,77 +2930,19 @@
   };
 
   async function stopScreenShare() {
-    if (window.VargDeskScreenShare && typeof window.VargDeskScreenShare.stopScreenShare === "function") {
-      try { window.VargDeskScreenShare.stopScreenShare(); } catch (e) { }
-    }
-    window.onNativeScreenFrame = null;
     if (screenStream) {
       screenStream.getTracks().forEach((t) => t.stop());
       screenStream = null;
     }
     state.live.sharing = false;
     updateShareButtonUI();
-    if (socket) socket.emit("wb-sync", { type: "presenter", socketId: socket.id, active: false });
-    if (presenterSocketId === socket?.id) presenterSocketId = null;
     if (state.user?.role === "teacher") await startLocalMedia();
-    else await startStudentAudio();
-    attachVideoStream();
     showToast("Screen sharing stopped.");
   }
-
-  window.onNativeScreenShareStarted = function () {
-    let cvs = document.getElementById("vd-native-screen-canvas");
-    if (!cvs) {
-      cvs = document.createElement("canvas");
-      cvs.id = "vd-native-screen-canvas";
-      cvs.width = 720;
-      cvs.height = 1280;
-    }
-    const ctx = cvs.getContext("2d");
-    if (ctx) {
-      ctx.fillStyle = "#0F1115";
-      ctx.fillRect(0, 0, cvs.width, cvs.height);
-    }
-    screenStream = cvs.captureStream(10);
-    const screenTrack = screenStream.getVideoTracks()[0];
-    if (screenTrack) replaceOutgoingVideoTrack(screenTrack);
-    window.onNativeScreenFrame = function (b64) {
-      const img = new Image();
-      img.onload = () => {
-        if (cvs.width !== img.width || cvs.height !== img.height) {
-          cvs.width = img.width;
-          cvs.height = img.height;
-        }
-        ctx && ctx.drawImage(img, 0, 0, cvs.width, cvs.height);
-      };
-      img.src = "data:image/jpeg;base64," + b64;
-    };
-    state.live.sharing = true;
-    updateShareButtonUI();
-    attachVideoStream();
-    if (socket) socket.emit("wb-sync", { type: "presenter", socketId: socket.id, userName: state.user?.name, active: true });
-    showToast("Phone screen sharing started.");
-  };
-
-  window.onNativeScreenShareStopped = function () {
-    if (state.live.sharing) stopScreenShare();
-  };
 
   window.toggleScreenShare = async function () {
     if (state.live.sharing) {
       await stopScreenShare();
-      return;
-    }
-    if (window.VargDeskScreenShare && typeof window.VargDeskScreenShare.startScreenShare === "function") {
-      try {
-        window.VargDeskScreenShare.startScreenShare();
-      } catch (e) {
-        showToast("Could not start phone screen share.");
-      }
-      return;
-    }
-    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== "function") {
-      showToast("Screen share works on Desktop/Laptop or inside the VargDesk Android APK.");
       return;
     }
     try {
@@ -3004,7 +2957,6 @@
       state.live.sharing = true;
       updateShareButtonUI();
       attachVideoStream();
-      if (socket) socket.emit("wb-sync", { type: "presenter", socketId: socket.id, userName: state.user?.name, active: true });
       showToast("Screen sharing started.");
     } catch (e) {
       showToast("Screen share cancelled.");
@@ -3070,6 +3022,7 @@
           startedAt: Date.now()
         };
         recDbPut("chunks", sessionId + "|meta", meta).catch(() => { });
+        // Hold a lock while this tab is recording, so recovery never touches a live session.
         if (navigator.locks && navigator.locks.request) {
           navigator.locks.request("vd-rec-" + sessionId, () => new Promise((resolve) => { window._vdRecRelease = resolve; })).catch(() => { });
         }
@@ -3126,6 +3079,7 @@
     if (socket) socket.emit("teacher-control", { action: "cap", capacity: state.live.capacity });
   };
 
+
   window.openRecordings = function (ev) {
     if (!state.user) { renderAuthScreen(); return; }
     if (!checkRateLimit("opening recordings")) return;
@@ -3169,6 +3123,7 @@
       const res = await apiFetch("/api/recordings");
       state.serverRecordings = Array.isArray(res.recordings) ? res.recordings : [];
       if (state.user && state.user.role === "teacher" && state.user.id) {
+        // One-time: link recordings an older app version kept only in this browser go to the server.
         const legacy = state.recordings.filter((r) => !r.local);
         if (legacy.length) {
           let allOk = true;
@@ -3549,71 +3504,73 @@
     }
   }
 
-  window.openCoachingSetupModal = function () {
-    let modal = document.getElementById("modal-coaching-setup");
+
+
+  window.openPlansTab = function (ev) {
+    state.settingsTab = "plans";
+    window.openSettings(ev);
+  };
+
+  window.requestPlanUpgrade = function (planId) {
+    const plan = VARGDESK_PLANS.find((p) => p.id === planId);
+    if (!plan) return;
+    if (plan.price === 0) {
+      state.planTier = "free";
+      saveState();
+      renderSettingsContent();
+      showToast("Switched to Starter (Free) plan.");
+      return;
+    }
+    let modal = document.getElementById("modal-plan-upgrade");
     if (!modal) {
       modal = document.createElement("div");
-      modal.id = "modal-coaching-setup";
+      modal.id = "modal-plan-upgrade";
       modal.className = "modal-backdrop";
       document.body.appendChild(modal);
     }
     modal.innerHTML = `
-      <div class="card modal-box" style="max-width:440px;">
+      <div class="card modal-box" style="max-width:460px;">
         <div class="modal-head">
-          <h3>Set Up Your Coaching</h3>
-          <button type="button" class="close-modal" onclick="skipCoachingSetup()">&times;</button>
+          <h3>Upgrade to ${escapeHtml(plan.name)}</h3>
+          <button type="button" class="close-modal" onclick="closeModal('modal-plan-upgrade')">&times;</button>
         </div>
-        <p style="font-size:13px;color:var(--muted);line-height:1.5;">
-          Enter your Coaching or Academy name. Students will see this name at the top of the app.
-        </p>
+        <div style="font-size:13px;color:var(--muted);line-height:1.5;">
+          Annual Fee: <strong style="color:var(--text);">&#8377;${plan.price.toLocaleString("en-IN")} / year</strong><br/>
+          Submit your UPI / payment reference below to notify VargDesk Admin for instant activation.
+        </div>
         <div class="form-group">
-          <label>Coaching / Institute Name</label>
-          <input id="setup-coaching-input" type="text" placeholder="e.g. Sharma Maths Academy" value="${escapeHtml(state.coachingName === "VargDesk Coaching" ? "" : state.coachingName)}" />
+          <label>UPI Transaction / Reference ID</label>
+          <input id="plan-utr-input" type="text" placeholder="e.g. 432910582910" />
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn-outline btn-sm" onclick="skipCoachingSetup()">Skip</button>
-          <button type="button" class="btn-primary btn-sm" onclick="saveCoachingSetup()">Save &amp; Continue</button>
+          <button type="button" class="btn-outline btn-sm" onclick="closeModal('modal-plan-upgrade')">Cancel</button>
+          <button type="button" class="btn-primary btn-sm" onclick="submitPlanUpgrade('${plan.id}')">Submit Request</button>
         </div>
       </div>
     `;
     modal.classList.remove("hidden");
   };
 
-  window.skipCoachingSetup = function () {
-    state.needsCoachingSetup = false;
-    saveState();
-    closeModal("modal-coaching-setup");
-  };
-
-  window.saveCoachingSetup = function () {
-    const val = (document.getElementById("setup-coaching-input")?.value || "").trim();
-    if (!val) { showToast("Please enter your coaching name."); return; }
-    state.coachingName = val;
-    state.needsCoachingSetup = false;
-    saveState();
-    updateHeader();
-    closeModal("modal-coaching-setup");
-    showToast(`Welcome to ${val}! Click + New Batch to create your first batch.`);
-  };
-
-  window.deleteBatch = async function (batchId, ev) {
-    if (ev) ev.stopPropagation();
-    if (state.user?.role !== "teacher") return;
-    if (!confirm("Delete this batch? This cannot be undone.")) return;
+  window.submitPlanUpgrade = async function (planId) {
+    const plan = VARGDESK_PLANS.find((p) => p.id === planId);
+    const utr = (document.getElementById("plan-utr-input")?.value || "").trim();
+    if (!plan) return;
+    if (!utr) { showToast("Enter your UPI Transaction / Reference ID."); return; }
     try {
-      await apiFetch(`/api/batches/${encodeURIComponent(batchId)}`, { method: "DELETE" });
-    } catch (e) { }
-    state.batches = state.batches.filter((b) => b.id !== batchId);
-    if (state.selectedBatchId === batchId) {
-      state.selectedBatchId = state.batches[0] ? state.batches[0].id : "";
+      await apiFetch("/api/feedback", {
+        method: "POST",
+        body: JSON.stringify({
+          sender_name: state.user?.name || "Teacher",
+          sender_role: state.user?.role || "teacher",
+          type: "plan_upgrade",
+          message: `Plan upgrade request: ${plan.name} (Rs ${plan.price}/yr) | UTR: ${utr} | Account: ${state.user?.email || state.user?.phone || ""}`
+        })
+      });
+      closeModal("modal-plan-upgrade");
+      showToast("Upgrade request sent! Admin will activate your plan shortly.");
+    } catch (err) {
+      showToast(err.message);
     }
-    saveState();
-    if (!document.getElementById("screen-batch")?.classList.contains("hidden")) {
-      window.goHome();
-    } else {
-      renderHomeContent();
-    }
-    showToast("Batch deleted.");
   };
 
   window.openVideoGuide = function () {
@@ -3667,105 +3624,11 @@
     return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
+  // Old recordings saved before this fix only had a temporary blob: link that dies on reload.
   const deadBefore = state.recordings.length;
   state.recordings = state.recordings.filter((r) => r.local || !String(r.url || "").startsWith("blob:"));
   if (state.recordings.length !== deadBefore) saveState();
   recoverOrphanRecordings();
-
-  window.onApkDownloadProgress = function (pct) {
-    const bar = document.getElementById("apk-update-progress-bar");
-    const txt = document.getElementById("apk-update-progress-text");
-    if (bar) bar.style.width = Math.min(100, Math.max(0, Number(pct) || 0)) + "%";
-    if (txt) txt.textContent = "Downloading update... " + Math.min(100, Math.max(0, Number(pct) || 0)) + "%";
-  };
-
-  window.onApkDownloadStatus = function (status) {
-    const txt = document.getElementById("apk-update-progress-text");
-    const btn = document.getElementById("btn-apk-update-now");
-    if (status === "installing") {
-      if (txt) txt.textContent = "Download complete! Tap Update on the system prompt.";
-      if (btn) { btn.disabled = false; btn.textContent = "Install Update"; }
-    } else if (status === "permission") {
-      if (txt) txt.textContent = "Allow 'Install unknown apps' in Settings, then tap Update Now again.";
-      if (btn) { btn.disabled = false; btn.textContent = "Update Now"; }
-    }
-  };
-
-  window.onApkDownloadError = function (msg) {
-    const txt = document.getElementById("apk-update-progress-text");
-    const btn = document.getElementById("btn-apk-update-now");
-    if (txt) txt.textContent = "In-app download failed (" + (msg || "error") + "). Opening browser...";
-    if (btn) { btn.disabled = false; btn.textContent = "Update Now"; }
-    window.open(APK_DOWNLOAD_URL, "_blank", "noopener");
-  };
-
-  window.startInAppApkUpdate = function () {
-    if (window.VargDeskUpdater && typeof window.VargDeskUpdater.downloadAndInstall === "function") {
-      const wrap = document.getElementById("apk-update-progress-wrap");
-      const btn = document.getElementById("btn-apk-update-now");
-      const txt = document.getElementById("apk-update-progress-text");
-      if (wrap) wrap.classList.remove("hidden");
-      if (txt) txt.textContent = "Downloading update... 0%";
-      if (btn) { btn.disabled = true; btn.textContent = "Downloading..."; }
-      window.VargDeskUpdater.downloadAndInstall(APK_DOWNLOAD_URL);
-    } else {
-      window.open(APK_DOWNLOAD_URL, "_blank", "noopener");
-    }
-  };
-
-  window.checkForAppUpdate = async function (manual) {
-    if (!manual && (!isCapacitorApp() || !APP_BUILD_NUMBER)) return;
-    try {
-      const res = await fetch("https://api.github.com/repos/vargdesk/vargdesk-app/releases/latest", {
-        cache: "no-store",
-        headers: { "Accept": "application/vnd.github+json" }
-      });
-      if (!res.ok) {
-        if (manual) showToast("Could not check updates (GitHub status " + res.status + ").");
-        return;
-      }
-      const rel = await res.json();
-      const tag = String(rel.tag_name || "");
-      const m = tag.match(/(\d+)$/);
-      const latestBuild = m ? Number(m[1]) : 0;
-      if (latestBuild > APP_BUILD_NUMBER) {
-        let modal = document.getElementById("modal-app-update");
-        if (!modal) {
-          modal = document.createElement("div");
-          modal.id = "modal-app-update";
-          modal.className = "modal-backdrop";
-          modal.style.zIndex = "9999";
-          document.body.appendChild(modal);
-        }
-        modal.innerHTML = `
-          <div class="card modal-box" style="max-width:420px;">
-            <div class="modal-head">
-              <h3>Update Available (${escapeHtml(tag)})</h3>
-              <button type="button" class="close-modal" onclick="closeModal('modal-app-update')">&times;</button>
-            </div>
-            <p style="font-size:13px;color:var(--muted);line-height:1.5;">
-              A newer version of VargDesk is ready (Installed: #${APP_BUILD_NUMBER}, Latest: #${latestBuild}). Tap <strong>Update Now</strong> to download and install inside the app.
-            </p>
-            <div id="apk-update-progress-wrap" class="hidden" style="display:grid;gap:6px;margin-bottom:10px;">
-              <div style="height:8px;border-radius:99px;background:var(--border);overflow:hidden;">
-                <div id="apk-update-progress-bar" style="height:100%;width:0%;background:var(--primary);transition:width 0.2s;"></div>
-              </div>
-              <div id="apk-update-progress-text" style="font-size:12px;color:var(--muted);">Starting download...</div>
-            </div>
-            <div class="modal-actions">
-              <button type="button" class="btn-outline btn-sm" onclick="closeModal('modal-app-update')">Later</button>
-              <button type="button" class="btn-primary btn-sm" id="btn-apk-update-now" onclick="startInAppApkUpdate()">Update Now</button>
-            </div>
-          </div>
-        `;
-        modal.classList.remove("hidden");
-      } else if (manual) {
-        showToast("You are on the latest build (#" + APP_BUILD_NUMBER + ").");
-      }
-    } catch (e) {
-      if (manual) showToast("Update check failed: " + (e.message || "Network error"));
-    }
-  };
 
   applyTheme();
   bindSilentFocusObserver();
@@ -3775,6 +3638,5 @@
     } else {
       renderAuthScreen();
     }
-    window.checkForAppUpdate(false);
   });
 })();
