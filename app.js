@@ -276,6 +276,9 @@
   let stageZoom = 1;
   let teacherRemoteZoom = 1;
   let teacherHardwareZoomed = false;
+  let zoomCropStream = null;
+  let zoomCropRaf = 0;
+  let zoomCropVideo = null;
   let presenterSocketId = null;
   const peerVideoStreams = new Map();
   const peerAvatars = new Map();
@@ -1917,11 +1920,87 @@
     try {
       const params = sender.getParameters();
       if (!params.encodings || !params.encodings.length) params.encodings = [{}];
-      params.encodings[0].maxBitrate = 2500000;
+      params.encodings[0].maxBitrate = 6000000;
       params.encodings[0].maxFramerate = 30;
+      params.encodings[0].scaleResolutionDownBy = 1;
       params.degradationPreference = "maintain-resolution";
       sender.setParameters(params).catch(() => { });
     } catch (e) { }
+  }
+
+  function preferHighQualityCodecs(pc) {
+    try {
+      if (!pc || typeof pc.getTransceivers !== "function" || typeof RTCRtpReceiver === "undefined" || typeof RTCRtpReceiver.getCapabilities !== "function") return;
+      const caps = RTCRtpReceiver.getCapabilities("video");
+      if (!caps || !Array.isArray(caps.codecs)) return;
+      const h264 = caps.codecs.filter((c) => /H264/i.test(c.mimeType));
+      const vp9 = caps.codecs.filter((c) => /VP9/i.test(c.mimeType));
+      const rest = caps.codecs.filter((c) => !/H264|VP9/i.test(c.mimeType));
+      const ordered = h264.concat(vp9, rest);
+      pc.getTransceivers().forEach((tr) => {
+        if (tr.sender && tr.sender.track && tr.sender.track.kind === "video" && typeof tr.setCodecPreferences === "function") {
+          try { tr.setCodecPreferences(ordered); } catch (e) { }
+        }
+      });
+    } catch (e) { }
+  }
+
+  function stopZoomCrop() {
+    if (zoomCropRaf) { cancelAnimationFrame(zoomCropRaf); zoomCropRaf = 0; }
+    if (zoomCropStream) {
+      zoomCropStream.getTracks().forEach((t) => t.stop());
+      zoomCropStream = null;
+    }
+    if (zoomCropVideo) {
+      zoomCropVideo.srcObject = null;
+      zoomCropVideo = null;
+    }
+  }
+
+  function startZoomCrop(zoomFactor) {
+    if (state.user?.role !== "teacher" || !localStream || state.live.sharing) return false;
+    const rawTrack = localStream.getVideoTracks()[0];
+    if (!rawTrack) return false;
+    stopZoomCrop();
+    const v = document.createElement("video");
+    v.muted = true;
+    v.playsInline = true;
+    v.autoplay = true;
+    v.srcObject = new MediaStream([rawTrack]);
+    v.play().catch(() => { });
+    zoomCropVideo = v;
+
+    const cvs = document.createElement("canvas");
+    const settings = rawTrack.getSettings ? rawTrack.getSettings() : {};
+    const srcW = settings.width || 1280;
+    const srcH = settings.height || 720;
+    cvs.width = Math.min(1920, Math.max(1280, srcW));
+    cvs.height = Math.round(cvs.width * (srcH / srcW)) || 720;
+    const ctx = cvs.getContext("2d");
+
+    const draw = () => {
+      if (!zoomCropVideo || !localStream || state.live.sharing || stageZoom <= 1) return;
+      const vw = v.videoWidth || srcW;
+      const vh = v.videoHeight || srcH;
+      if (vw > 0 && vh > 0 && ctx) {
+        const cropW = vw / stageZoom;
+        const cropH = vh / stageZoom;
+        const sx = (vw - cropW) / 2;
+        const sy = (vh - cropH) / 2;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(v, sx, sy, cropW, cropH, 0, 0, cvs.width, cvs.height);
+      }
+      zoomCropRaf = requestAnimationFrame(draw);
+    };
+    zoomCropRaf = requestAnimationFrame(draw);
+    zoomCropStream = cvs.captureStream(30);
+    const cropTrack = zoomCropStream.getVideoTracks()[0];
+    if (cropTrack) {
+      try { if ("contentHint" in cropTrack) cropTrack.contentHint = "detail"; } catch (e) { }
+      replaceOutgoingVideoTrack(cropTrack);
+    }
+    return true;
   }
 
   async function applyHardwareCameraZoom(zoomLevel) {
@@ -1949,7 +2028,7 @@
       if (localStream) localStream.getTracks().forEach((t) => t.stop());
       try {
         localStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: facing, width: { ideal: 1920, min: 640 }, height: { ideal: 1080, min: 480 }, frameRate: { ideal: 30, min: 15 } },
+          video: { facingMode: facing, width: { ideal: 2560, min: 1280 }, height: { ideal: 1440, min: 720 }, frameRate: { ideal: 30, min: 15 } },
           audio: audioOpts
         });
       } catch (hdErr) {
@@ -2130,7 +2209,7 @@
     if (stage) stage.style.transform = state.live.rotated ? "rotate(180deg)" : "none";
     const isTeacher = state.user?.role === "teacher";
     const effectiveScale = isTeacher
-      ? (teacherHardwareZoomed ? 1 : stageZoom)
+      ? ((teacherHardwareZoomed || zoomCropStream) ? 1 : stageZoom)
       : Number(((teacherHardwareZoomed ? 1 : teacherRemoteZoom) * stageZoom).toFixed(2));
     if (vid) {
       vid.style.transformOrigin = "center center";
@@ -2143,11 +2222,22 @@
   async function syncTeacherZoom() {
     if (state.user?.role === "teacher") {
       teacherHardwareZoomed = await applyHardwareCameraZoom(stageZoom);
+      let streamAlreadyZoomed = teacherHardwareZoomed;
+      if (!teacherHardwareZoomed && !state.live.sharing && localStream) {
+        if (stageZoom > 1) {
+          streamAlreadyZoomed = startZoomCrop(stageZoom);
+        } else {
+          stopZoomCrop();
+          const rawTrack = localStream.getVideoTracks()[0];
+          if (rawTrack) replaceOutgoingVideoTrack(rawTrack);
+        }
+        attachVideoStream();
+      }
       if (socket) {
         socket.emit("wb-sync", {
           type: "teacher-zoom",
           zoom: stageZoom,
-          hardwareZoomed: teacherHardwareZoomed
+          hardwareZoomed: streamAlreadyZoomed
         });
       }
     }
@@ -2196,6 +2286,8 @@
       vid.srcObject = presenterEntry.stream;
       vid.muted = true;
       vid.play().catch(() => { });
+    } else if (state.user?.role === "teacher" && zoomCropStream && stageZoom > 1) {
+      vid.srcObject = zoomCropStream;
     } else if (state.user?.role === "teacher" && localStream) {
       vid.srcObject = localStream;
       vid.muted = true;
@@ -2475,17 +2567,23 @@
 
   async function sendOfferToPeer(socketId) {
     if (!socket) return;
-    const activeStream = state.live.sharing && screenStream ? screenStream : localStream;
+    const videoSourceStream = state.live.sharing && screenStream
+      ? screenStream
+      : (state.user?.role === "teacher" && zoomCropStream && stageZoom > 1 ? zoomCropStream : localStream);
     const oldPc = peerConnections.get(socketId);
     if (oldPc) { oldPc.close(); peerConnections.delete(socketId); }
     const pc = createPeerConnection(socketId);
-    if (activeStream) {
-      activeStream.getTracks().forEach((track) => pc.addTrack(track, activeStream));
+    if (videoSourceStream || localStream) {
+      const vTrack = videoSourceStream && videoSourceStream.getVideoTracks()[0];
+      if (vTrack) pc.addTrack(vTrack, videoSourceStream);
+      const aTrack = localStream && localStream.getAudioTracks()[0];
+      if (aTrack) pc.addTrack(aTrack, localStream);
     } else {
       pc.addTransceiver("video", { direction: "recvonly" });
       pc.addTransceiver("audio", { direction: "recvonly" });
     }
     if (state.user?.role === "teacher") {
+      preferHighQualityCodecs(pc);
       pc.getSenders().forEach((sd) => {
         if (sd.track && sd.track.kind === "video") boostVideoSenderQuality(sd);
       });
@@ -2510,6 +2608,11 @@
       const st = pc.iceConnectionState;
       if (st === "connected" || st === "completed") {
         setRtcStatus("Live Connected");
+        if (state.user?.role === "teacher") {
+          pc.getSenders().forEach((sd) => {
+            if (sd.track && sd.track.kind === "video") boostVideoSenderQuality(sd);
+          });
+        }
       } else if (st === "checking") {
         setRtcStatus("Connecting media...");
       } else if (st === "failed" || st === "disconnected") {
@@ -2671,6 +2774,7 @@
     state.live.students = [];
     updateShareButtonUI();
     setTimeout(() => {
+      stopZoomCrop();
       if (screenStream) { screenStream.getTracks().forEach((t) => t.stop()); screenStream = null; }
       if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
       if (window._vdFallbackStream) {
