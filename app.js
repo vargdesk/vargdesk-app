@@ -274,6 +274,8 @@
   let teacherCamOn = true;
   let activeIceServers = ICE_SERVERS;
   let stageZoom = 1;
+  let teacherRemoteZoom = 1;
+  let teacherHardwareZoomed = false;
   let presenterSocketId = null;
   const peerVideoStreams = new Map();
   const peerAvatars = new Map();
@@ -1910,16 +1912,69 @@
     });
   }
 
+  function boostVideoSenderQuality(sender) {
+    if (!sender || typeof sender.getParameters !== "function" || typeof sender.setParameters !== "function") return;
+    try {
+      const params = sender.getParameters();
+      if (!params.encodings || !params.encodings.length) params.encodings = [{}];
+      params.encodings[0].maxBitrate = 2500000;
+      params.encodings[0].maxFramerate = 30;
+      params.degradationPreference = "maintain-resolution";
+      sender.setParameters(params).catch(() => { });
+    } catch (e) { }
+  }
+
+  async function applyHardwareCameraZoom(zoomLevel) {
+    if (state.user?.role !== "teacher" || !localStream) return false;
+    const track = localStream.getVideoTracks()[0];
+    if (!track || typeof track.getCapabilities !== "function" || typeof track.applyConstraints !== "function") return false;
+    try {
+      const caps = track.getCapabilities();
+      if (!caps || !caps.zoom) return false;
+      const minZ = Number(caps.zoom.min) || 1;
+      const maxZ = Number(caps.zoom.max) || 1;
+      if (maxZ <= minZ) return false;
+      const targetZ = Math.min(maxZ, Math.max(minZ, zoomLevel));
+      await track.applyConstraints({ advanced: [{ zoom: targetZ }] });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   async function startLocalMedia() {
+    const facing = { ideal: state.live.camFacingMode || "environment" };
+    const audioOpts = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
     try {
       if (localStream) localStream.getTracks().forEach((t) => t.stop());
-      localStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: state.live.camFacingMode || "environment" } },
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      });
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: facing, width: { ideal: 1920, min: 640 }, height: { ideal: 1080, min: 480 }, frameRate: { ideal: 30, min: 15 } },
+          audio: audioOpts
+        });
+      } catch (hdErr) {
+        try {
+          localStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+            audio: audioOpts
+          });
+        } catch (mdErr) {
+          localStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: facing },
+            audio: audioOpts
+          });
+        }
+      }
       localStream.getAudioTracks().forEach((t) => (t.enabled = state.live.mic !== false));
-      localStream.getVideoTracks().forEach((t) => (t.enabled = state.live.cam !== false));
+      localStream.getVideoTracks().forEach((t) => {
+        t.enabled = state.live.cam !== false;
+        try { if ("contentHint" in t) t.contentHint = "detail"; } catch (e) { }
+      });
       replaceOutgoingVideoTrack(localStream.getVideoTracks()[0]);
+      if (stageZoom > 1) {
+        teacherHardwareZoomed = await applyHardwareCameraZoom(stageZoom);
+        if (socket) socket.emit("wb-sync", { type: "teacher-zoom", zoom: stageZoom, hardwareZoomed: teacherHardwareZoomed });
+      }
       attachVideoStream();
     } catch (err) {
       try {
@@ -1960,7 +2015,7 @@
     peerConnections.forEach((pc) => {
       const sender = pc.getSenders().find((sd) => sd.track && sd.track.kind === "video") ||
         (pc.getTransceivers ? (pc.getTransceivers().find((tr) => tr.receiver && tr.receiver.track && tr.receiver.track.kind === "video") || {}).sender : null);
-      if (sender) sender.replaceTrack(newTrack).catch(() => { });
+      if (sender) sender.replaceTrack(newTrack).then(() => { if (state.user?.role === "teacher") boostVideoSenderQuality(sender); }).catch(() => { });
     });
   }
 
@@ -2073,22 +2128,42 @@
     const stage = document.getElementById("stage-canvas");
     const vid = document.getElementById("live-stage-video");
     if (stage) stage.style.transform = state.live.rotated ? "rotate(180deg)" : "none";
+    const isTeacher = state.user?.role === "teacher";
+    const effectiveScale = isTeacher
+      ? (teacherHardwareZoomed ? 1 : stageZoom)
+      : Number(((teacherHardwareZoomed ? 1 : teacherRemoteZoom) * stageZoom).toFixed(2));
     if (vid) {
       vid.style.transformOrigin = "center center";
-      vid.style.transform = "scale(" + stageZoom + ")";
+      vid.style.transform = "scale(" + effectiveScale + ")";
     }
     const lbl = document.getElementById("stage-zoom-label");
     if (lbl) lbl.textContent = stageZoom.toFixed(2).replace(/\.00$/, ".0") + "x";
   }
 
+  async function syncTeacherZoom() {
+    if (state.user?.role === "teacher") {
+      teacherHardwareZoomed = await applyHardwareCameraZoom(stageZoom);
+      if (socket) {
+        socket.emit("wb-sync", {
+          type: "teacher-zoom",
+          zoom: stageZoom,
+          hardwareZoomed: teacherHardwareZoomed
+        });
+      }
+    }
+    applyStageTransform();
+  }
+
   window.zoomStage = function (delta) {
     stageZoom = Math.min(3, Math.max(1, Number((stageZoom + delta).toFixed(2))));
-    applyStageTransform();
+    syncTeacherZoom();
   };
 
   window.resetStageZoom = function () {
     stageZoom = 1;
-    applyStageTransform();
+    teacherRemoteZoom = 1;
+    teacherHardwareZoomed = false;
+    syncTeacherZoom();
   };
 
   window.toggleStageFullscreen = function () {
@@ -2109,8 +2184,8 @@
     const vid = document.getElementById("live-stage-video");
     if (!vid) return;
     vid.ondblclick = () => {
-      stageZoom = stageZoom > 1 ? 1 : 2;
-      applyStageTransform();
+      stageZoom = stageZoom > 1 ? 1 : 1.5;
+      syncTeacherZoom();
     };
     const presenterEntry = presenterSocketId ? peerVideoStreams.get(presenterSocketId) : null;
     if (state.live.sharing && screenStream) {
@@ -2256,6 +2331,9 @@
         }
         if (state.user?.role === "teacher") {
           await sendOfferToPeer(socketId);
+          if (stageZoom > 1) {
+            socket.emit("wb-sync", { type: "teacher-zoom", zoom: stageZoom, hardwareZoomed: teacherHardwareZoomed });
+          }
         }
       });
 
@@ -2324,6 +2402,14 @@
             renderStageCameraOffOverlay();
           }
           renderLiveRoster();
+          return;
+        }
+        if (payload.type === "teacher-zoom") {
+          if (state.user?.role !== "teacher") {
+            teacherRemoteZoom = Math.min(3, Math.max(1, Number(payload.zoom) || 1));
+            teacherHardwareZoomed = Boolean(payload.hardwareZoomed);
+            applyStageTransform();
+          }
           return;
         }
         if (payload.type === "cam-toggle" && payload.socketId) {
@@ -2398,6 +2484,11 @@
     } else {
       pc.addTransceiver("video", { direction: "recvonly" });
       pc.addTransceiver("audio", { direction: "recvonly" });
+    }
+    if (state.user?.role === "teacher") {
+      pc.getSenders().forEach((sd) => {
+        if (sd.track && sd.track.kind === "video") boostVideoSenderQuality(sd);
+      });
     }
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
