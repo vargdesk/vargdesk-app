@@ -262,6 +262,32 @@
     if (statusEl) statusEl.textContent = msg;
   }
 
+  // Freeze live-class media while offline; restore on reconnect
+  function setLiveMediaPausedForOffline(paused) {
+    try {
+      if (typeof localStream !== "undefined" && localStream) {
+        localStream.getAudioTracks().forEach((t) => (t.enabled = paused ? false : state.live.mic !== false));
+        localStream.getVideoTracks().forEach((t) => (t.enabled = paused ? false : state.live.cam !== false));
+      }
+      if (typeof mediaRecorder !== "undefined" && mediaRecorder) {
+        if (paused && mediaRecorder.state === "recording") mediaRecorder.pause();
+        else if (!paused && mediaRecorder.state === "paused") mediaRecorder.resume();
+      }
+      document.querySelectorAll("#live-window video, #live-window audio, audio[id^='remote-audio-'], #remote-teacher-audio").forEach((m) => {
+        if (paused) {
+          if (!m.paused) { m.dataset.vdWasPlaying = "1"; m.pause(); }
+        } else if (m.dataset.vdWasPlaying) {
+          delete m.dataset.vdWasPlaying;
+          m.play().catch(() => {});
+        }
+      });
+      if ("speechSynthesis" in window) {
+        if (paused) window.speechSynthesis.pause();
+        else if (typeof dictationPaused === "undefined" || !dictationPaused) window.speechSynthesis.resume();
+      }
+    } catch (e) { }
+  }
+
   function setOfflineBlocked(offline, statusMsg) {
     const overlay = ensureNoInternetOverlay();
     isAppOffline = Boolean(offline);
@@ -270,6 +296,7 @@
       overlay.classList.remove("hidden");
       document.body.classList.add("app-offline-locked");
       setBackgroundInert(true);
+      setLiveMediaPausedForOffline(true);
       updateOfflineStatusText(statusMsg || "Waiting for network...");
       if (!offlineProbeTimer) {
         offlineProbeTimer = setInterval(() => {
@@ -282,6 +309,7 @@
       overlay.classList.add("hidden");
       document.body.classList.remove("app-offline-locked");
       setBackgroundInert(false);
+      setLiveMediaPausedForOffline(false);
       if (offlineProbeTimer) {
         clearInterval(offlineProbeTimer);
         offlineProbeTimer = null;
@@ -298,12 +326,11 @@
     }
   }
 
-  async function hasRealInternet() {
-    if (!navigator.onLine) return false;
+  async function probeUrl(url) {
     const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
     try {
-      await fetch("https://clients3.google.com/generate_204?_=" + Date.now(), {
+      await fetch(url + (url.includes("?") ? "&" : "?") + "_=" + Date.now(), {
         method: "GET",
         mode: "no-cors",
         cache: "no-store",
@@ -315,6 +342,12 @@
     } finally {
       if (timer) clearTimeout(timer);
     }
+  }
+
+  async function hasRealInternet() {
+    if (!navigator.onLine) return false;
+    if (await probeUrl("https://clients3.google.com/generate_204")) return true;
+    return probeUrl("https://www.cloudflare.com/cdn-cgi/trace");
   }
 
   async function verifyNetworkAndRecover(manual) {
@@ -389,7 +422,15 @@
     });
     if (!navigator.onLine) {
       setOfflineBlocked(true, "No internet detected. Turn on Wi-Fi or mobile data.");
+    } else {
+      verifyNetworkAndRecover(false);
     }
+    // Heartbeat: detect "connected to Wi-Fi but no internet" while the app is in use
+    setInterval(() => {
+      if (!isAppOffline && document.visibilityState === "visible") {
+        verifyNetworkAndRecover(false);
+      }
+    }, 10000);
   }
 
   async function apiFetch(path, options) {
@@ -405,6 +446,8 @@
     } catch (err) {
       if (!navigator.onLine) {
         setOfflineBlocked(true, "No internet detected. Turn on Wi-Fi or mobile data.");
+      } else {
+        verifyNetworkAndRecover(false);
       }
       throw err;
     }
