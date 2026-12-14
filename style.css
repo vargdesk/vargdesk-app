@@ -2699,3 +2699,64 @@ body.dark .vd-ig-forgot-link {
         padding: 22px 18px 18px;
     }
 }
+
+/* === No Internet Blocking Overlay === */
+body.app-offline-locked {
+    overflow: hidden !important;
+}
+
+.no-internet-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: rgba(15, 23, 42, 0.78);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    pointer-events: all;
+}
+
+.no-internet-overlay.hidden {
+    display: none !important;
+}
+
+.no-internet-card {
+    max-width: 390px;
+    width: 100%;
+    padding: 26px 22px;
+    text-align: center;
+    display: grid;
+    gap: 12px;
+    justify-items: center;
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.28);
+}
+
+.no-internet-icon {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: var(--brick-soft);
+    color: var(--brick);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 2px;
+}
+
+.no-internet-desc {
+    font-size: 13.5px;
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+.no-internet-status {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--brick);
+    background: var(--brick-soft);
+    padding: 6px 12px;
+    border-radius: 999px;
+}

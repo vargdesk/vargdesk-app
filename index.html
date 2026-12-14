@@ -366,6 +366,32 @@
         </div>
     </div>
 
+    <div id="no-internet-overlay" class="no-internet-overlay hidden" role="alertdialog" aria-modal="true"
+        aria-labelledby="no-internet-title" aria-describedby="no-internet-desc">
+        <div class="card no-internet-card">
+            <div class="no-internet-icon" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="2" y1="2" x2="22" y2="22" />
+                    <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+                    <path d="M5 12.859a10 10 0 0 1 5.17-2.69" />
+                    <path d="M10.71 5.058A16 16 0 0 1 22.58 9" />
+                    <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88" />
+                    <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55" />
+                    <line x1="12" y1="20" x2="12.01" y2="20" />
+                </svg>
+            </div>
+            <h3 id="no-internet-title">No Internet Connection</h3>
+            <p id="no-internet-desc" class="no-internet-desc">
+                Your device is currently offline. All VargDesk features are paused until your internet connection is restored.
+            </p>
+            <div id="no-internet-status" class="no-internet-status">Waiting for network...</div>
+            <button type="button" id="no-internet-retry-btn" class="btn-primary" onclick="retryNetworkConnection()">
+                Retry Connection
+            </button>
+        </div>
+    </div>
+
     <div id="toast" class="toast hidden"></div>
 
     <script src="nanotransition.js"></script>

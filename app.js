@@ -200,10 +200,214 @@
     return true;
   }
 
+  let isAppOffline = false;
+  let wasAppOffline = false;
+  let offlineProbeTimer = null;
+  let offlineCheckInFlight = false;
+
+  function ensureNoInternetOverlay() {
+    let overlay = document.getElementById("no-internet-overlay");
+    if (overlay) return overlay;
+    overlay = document.createElement("div");
+    overlay.id = "no-internet-overlay";
+    overlay.className = "no-internet-overlay hidden";
+    overlay.setAttribute("role", "alertdialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-labelledby", "no-internet-title");
+    overlay.setAttribute("aria-describedby", "no-internet-desc");
+    overlay.innerHTML = `
+      <div class="card no-internet-card">
+        <div class="no-internet-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="2" y1="2" x2="22" y2="22" />
+            <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+            <path d="M5 12.859a10 10 0 0 1 5.17-2.69" />
+            <path d="M10.71 5.058A16 16 0 0 1 22.58 9" />
+            <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88" />
+            <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55" />
+            <line x1="12" y1="20" x2="12.01" y2="20" />
+          </svg>
+        </div>
+        <h3 id="no-internet-title">No Internet Connection</h3>
+        <p id="no-internet-desc" class="no-internet-desc">
+          Your device is currently offline. All VargDesk features are paused until your internet connection is restored.
+        </p>
+        <div id="no-internet-status" class="no-internet-status">Waiting for network...</div>
+        <button type="button" id="no-internet-retry-btn" class="btn-primary" onclick="retryNetworkConnection()">
+          Retry Connection
+        </button>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    return overlay;
+  }
+
+  function setBackgroundInert(locked) {
+    const children = Array.from(document.body.children || []);
+    children.forEach((el) => {
+      if (!el || el.id === "no-internet-overlay" || el.id === "toast") return;
+      if ("inert" in el) {
+        el.inert = Boolean(locked);
+      }
+      if (locked) {
+        el.setAttribute("aria-hidden", "true");
+      } else {
+        el.removeAttribute("aria-hidden");
+      }
+    });
+  }
+
+  function updateOfflineStatusText(msg) {
+    const statusEl = document.getElementById("no-internet-status");
+    if (statusEl) statusEl.textContent = msg;
+  }
+
+  function setOfflineBlocked(offline, statusMsg) {
+    const overlay = ensureNoInternetOverlay();
+    isAppOffline = Boolean(offline);
+    if (isAppOffline) {
+      wasAppOffline = true;
+      overlay.classList.remove("hidden");
+      document.body.classList.add("app-offline-locked");
+      setBackgroundInert(true);
+      updateOfflineStatusText(statusMsg || "Waiting for network...");
+      if (!offlineProbeTimer) {
+        offlineProbeTimer = setInterval(() => {
+          if (isAppOffline && navigator.onLine) {
+            verifyNetworkAndRecover(false);
+          }
+        }, 4000);
+      }
+    } else {
+      overlay.classList.add("hidden");
+      document.body.classList.remove("app-offline-locked");
+      setBackgroundInert(false);
+      if (offlineProbeTimer) {
+        clearInterval(offlineProbeTimer);
+        offlineProbeTimer = null;
+      }
+      if (wasAppOffline) {
+        wasAppOffline = false;
+        if (typeof showToast === "function") {
+          showToast("Internet connection restored.");
+        }
+        if (state && state.user && typeof syncFromBackend === "function") {
+          syncFromBackend().catch(() => {});
+        }
+      }
+    }
+  }
+
+  async function hasRealInternet() {
+    if (!navigator.onLine) return false;
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
+    try {
+      await fetch("https://clients3.google.com/generate_204?_=" + Date.now(), {
+        method: "GET",
+        mode: "no-cors",
+        cache: "no-store",
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function verifyNetworkAndRecover(manual) {
+    if (offlineCheckInFlight) return;
+    offlineCheckInFlight = true;
+    const retryBtn = document.getElementById("no-internet-retry-btn");
+    if (manual && retryBtn) {
+      retryBtn.disabled = true;
+      retryBtn.textContent = "Checking...";
+      updateOfflineStatusText("Checking internet connection...");
+    }
+    try {
+      const connected = await hasRealInternet();
+      if (connected) {
+        setOfflineBlocked(false);
+      } else {
+        const msg = navigator.onLine
+          ? "Network connected, but no internet access yet."
+          : "No internet detected. Turn on Wi-Fi or mobile data.";
+        setOfflineBlocked(true, msg);
+      }
+    } finally {
+      offlineCheckInFlight = false;
+      if (retryBtn) {
+        retryBtn.disabled = false;
+        retryBtn.textContent = "Retry Connection";
+      }
+    }
+  }
+
+  window.retryNetworkConnection = function () {
+    verifyNetworkAndRecover(true);
+  };
+
+  function blockEventWhenOffline(e) {
+    if (!isAppOffline) return;
+    const overlay = document.getElementById("no-internet-overlay");
+    if (overlay && overlay.contains(e.target)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (typeof e.stopImmediatePropagation === "function") {
+      e.stopImmediatePropagation();
+    }
+  }
+
+  function initNetworkGuard() {
+    ensureNoInternetOverlay();
+    ["click", "mousedown", "mouseup", "touchstart", "touchend", "keydown", "keyup", "submit"].forEach((evt) => {
+      document.addEventListener(evt, blockEventWhenOffline, true);
+    });
+    window.addEventListener("offline", () => {
+      setOfflineBlocked(true, "No internet detected. Turn on Wi-Fi or mobile data.");
+    });
+    window.addEventListener("online", () => {
+      verifyNetworkAndRecover(false);
+    });
+    window.addEventListener("focus", () => {
+      if (!navigator.onLine) {
+        setOfflineBlocked(true, "No internet detected. Turn on Wi-Fi or mobile data.");
+      } else if (isAppOffline) {
+        verifyNetworkAndRecover(false);
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        if (!navigator.onLine) {
+          setOfflineBlocked(true, "No internet detected. Turn on Wi-Fi or mobile data.");
+        } else if (isAppOffline) {
+          verifyNetworkAndRecover(false);
+        }
+      }
+    });
+    if (!navigator.onLine) {
+      setOfflineBlocked(true, "No internet detected. Turn on Wi-Fi or mobile data.");
+    }
+  }
+
   async function apiFetch(path, options) {
+    if (!navigator.onLine || isAppOffline) {
+      setOfflineBlocked(true, "No internet detected. Turn on Wi-Fi or mobile data.");
+      throw new Error("No internet connection");
+    }
     const opts = Object.assign({ method: "GET" }, options || {});
     opts.headers = Object.assign({ "Content-Type": "application/json", "x-device-id": getDeviceId() }, opts.headers || {});
-    const res = await fetch(`${API_BASE_URL}${path}`, opts);
+    let res;
+    try {
+      res = await fetch(`${API_BASE_URL}${path}`, opts);
+    } catch (err) {
+      if (!navigator.onLine) {
+        setOfflineBlocked(true, "No internet detected. Turn on Wi-Fi or mobile data.");
+      }
+      throw err;
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
     return data;
@@ -3963,6 +4167,7 @@
   };
 
   applyTheme();
+  initNetworkGuard();
   bindSilentFocusObserver();
   showIntroSplash(() => {
     if (state.user) {
