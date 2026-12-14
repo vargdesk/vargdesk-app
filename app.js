@@ -467,6 +467,8 @@
     dark: false,
     accentColor: "#2C4A6E",
     nanoEnabled: true,
+    tourEnabled: true,
+    tourSeenVersion: 0,
     coachingName: "VargDesk Coaching",
     batches: [],
     assignments: [],
@@ -1059,6 +1061,7 @@
                   state.user = adminRes.user;
                   saveState();
                   await syncFromBackend();
+                  tourLoginFlag = true;
                   goHome();
                   return;
                 }
@@ -1079,6 +1082,7 @@
             if (signupRole === "teacher") state.needsCoachingSetup = true;
             saveState();
             await syncFromBackend();
+            tourLoginFlag = true;
             goHome();
             if (signupRole === "teacher") openCoachingSetupModal();
           } else {
@@ -1109,6 +1113,7 @@
             state.user = res.user;
             saveState();
             await syncFromBackend();
+            tourLoginFlag = true;
             goHome();
           }
         } catch (err) {
@@ -1261,6 +1266,7 @@
       showOnlyScreen("screen-home");
       renderHomeContent();
       if (state.user?.role === "teacher" && state.needsCoachingSetup) openCoachingSetupModal();
+      setTimeout(maybeStartTour, 450);
     }, ev, false, false);
   };
 
@@ -1987,7 +1993,12 @@
             </div>
           </div>
           <p style="font-size:13px;color:var(--muted);">Built for focused live classes, inbuilt Jamboard whiteboard, 5-mode assignments, silent focus tracking, and DPDP Act 2023 compliance.</p>
+          <div class="setting-row">
+            <div><strong>App Roadmap Tour</strong><div style="font-size:12px;color:var(--muted);">Show the feature roadmap after every login and after app updates</div></div>
+            <div class="toggle-track ${state.tourEnabled !== false ? "on" : ""}" onclick="toggleAppTour()"><div class="toggle-thumb"></div></div>
+          </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+            <button type="button" class="btn-outline btn-sm" onclick="replayAppTour()">Replay Roadmap</button>
             <button type="button" class="btn-outline btn-sm" onclick="openVideoGuide()">Watch App Overview &amp; Install Guide</button>
             <button type="button" class="btn-outline btn-sm" onclick="checkForAppUpdate(true)">Check for Updates</button>
           </div>
@@ -2142,6 +2153,169 @@
     state.live.open = false;
     saveState();
     renderAuthScreen();
+  };
+
+  // ===== App Tour / Roadmap =====
+  const TOUR_VERSION = 1; // bump this number to show the roadmap again to everyone after a future update
+  let tourLoginFlag = false;
+  let tourActive = false;
+  let tourStepIndex = 0;
+  let tourSteps = [];
+
+  const TOUR_ICONS = {
+    wave: '<path d="M12 2l2.4 6.9H22l-6 4.4 2.3 7L12 16l-6.3 4.3 2.3-7-6-4.4h7.6z"/>',
+    batch: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8"/><path d="m16 7 3 3"/>',
+    assign: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6M9 16h4"/>',
+    live: '<path d="m22 8-6 4 6 4V8z"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+    rec: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/>',
+    att: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="m9 14 2 2 4-4"/>',
+    play: '<circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/>',
+    user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'
+  };
+
+  function buildTourSteps(role, firstName) {
+    const hi = firstName ? "Welcome to VargDesk, " + firstName + "!" : "Welcome to VargDesk!";
+    if (role === "teacher") {
+      return [
+        { icon: "wave", title: hi, desc: "Here is a quick roadmap of everything you can do as a teacher. It takes less than a minute.", points: ["Create batches and share Batch IDs", "Publish assignments and run live classes", "Record classes and track attendance"], where: "" },
+        { icon: "batch", title: "1. Create your batch", desc: "A batch is a group of students. Each batch gets its own Batch ID that students use to join.", points: ["Tap + New Batch and give it a name and schedule", "Share the Batch ID (like VD-1201) with your students"], where: "Batches tab" },
+        { icon: "assign", title: "2. Publish assignments", desc: "Open a batch and create work for your students in several formats.", points: ["Book questions, MCQ, fill in the blank, match the column", "Descriptive answers, typed or as a notebook photo"], where: "Batch → Assignments" },
+        { icon: "live", title: "3. Start a live class", desc: "Teach in real time from your phone or tablet.", points: ["Use the camera, whiteboard or screen share", "Chat with students and see who raised a hand", "Set a room limit and lock the room when needed"], where: "Batches tab → Start Live Class" },
+        { icon: "rec", title: "4. Record your class", desc: "Tap REC during a live class and the lesson is saved for later.", points: ["Students can rewatch the session any time", "Find every saved class in one place"], where: "Recordings tab" },
+        { icon: "att", title: "5. Track attendance", desc: "Attendance is tracked automatically while students are in your live class.", points: ["See who joined and how focused they stayed"], where: "Batch → Attendance & Focus" },
+        { icon: "user", title: "6. Make it yours", desc: "Add a profile photo, switch to dark mode, and manage your coaching name.", points: ["You can replay this roadmap or turn it off in Settings"], where: "You → Appearance" }
+      ];
+    }
+    if (role === "admin") {
+      return [
+        { icon: "wave", title: hi, desc: "A short roadmap of the Admin Control Center.", points: [], where: "" },
+        { icon: "shield", title: "1. Monitor everything", desc: "See totals for students and all batches from one place.", points: ["All batches are visible to you as admin"], where: "Batches tab" },
+        { icon: "play", title: "2. Recordings", desc: "Browse class recordings across the platform.", points: [], where: "Recordings tab" },
+        { icon: "shield", title: "3. Rate limits", desc: "If a device gets rate limited, you can reset it from the Admin Control Center.", points: ["Use Reset Rate Limit on the home screen"], where: "Batches tab" },
+        { icon: "user", title: "4. Settings", desc: "Change appearance, check for updates, or replay this roadmap.", points: [], where: "You → Appearance" }
+      ];
+    }
+    return [
+      { icon: "wave", title: hi, desc: "Here is a quick roadmap of how to use VargDesk as a student. It takes less than a minute.", points: ["Join your teacher's batch", "Attend live classes and finish assignments", "Rewatch recordings any time"], where: "" },
+      { icon: "key", title: "1. Join your batch", desc: "Ask your teacher for the Batch ID and enter it to join.", points: ["Type the ID (like VD-1201) in Join Batch by ID", "Tap Join Batch and your class appears"], where: "Batches tab" },
+      { icon: "assign", title: "2. Complete assignments", desc: "Open your batch to see the work your teacher has published.", points: ["Answer MCQ, fill in the blank and match questions", "Submit descriptive answers by typing or with a notebook photo"], where: "Batch → Assignments" },
+      { icon: "live", title: "3. Join live classes", desc: "When your teacher goes live, tap Join Live Class.", points: ["Raise your hand to ask a question", "Use chat when your teacher has it enabled"], where: "Batches tab → Join Live Class" },
+      { icon: "att", title: "4. Attendance is automatic", desc: "Your attendance is recorded while you are inside a live class.", points: ["Keep the app open and in focus during class"], where: "" },
+      { icon: "play", title: "5. Watch recordings", desc: "Missed a class? Rewatch recorded lessons whenever you like.", points: [], where: "Recordings tab" },
+      { icon: "user", title: "6. Make it yours", desc: "Add a profile photo and switch to dark mode if you prefer.", points: ["You can replay this roadmap or turn it off in Settings"], where: "You → Appearance" }
+    ];
+  }
+
+  function renderTour() {
+    const overlay = document.getElementById("app-tour-overlay");
+    if (!overlay) return;
+    const step = tourSteps[tourStepIndex];
+    const total = tourSteps.length;
+    const last = tourStepIndex === total - 1;
+    const pct = Math.round(((tourStepIndex + 1) / total) * 100);
+
+    let dots = "";
+    for (let i = 0; i < total; i++) {
+      const cls = i < tourStepIndex ? "done" : i === tourStepIndex ? "current" : "";
+      dots += `<button type="button" class="tour-dot ${cls}" onclick="tourGo(${i})" aria-label="Go to step ${i + 1}">${i < tourStepIndex ? "&#10003;" : i + 1}</button>`;
+      if (i < total - 1) dots += `<span class="tour-line ${i < tourStepIndex ? "done" : ""}"></span>`;
+    }
+
+    overlay.innerHTML = `
+      <div class="card tour-card">
+        <div class="tour-top">
+          <span class="tour-step-count">Step ${tourStepIndex + 1} of ${total}</span>
+          <button type="button" class="tour-skip" onclick="skipAppTour()">${last ? "Close" : "Skip"}</button>
+        </div>
+        <div class="tour-progress"><div class="tour-progress-fill" style="width:${pct}%;"></div></div>
+        <div class="tour-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TOUR_ICONS[step.icon] || TOUR_ICONS.wave}</svg>
+        </div>
+        <h3 id="tour-title" class="tour-title">${escapeHtml(step.title)}</h3>
+        <p class="tour-desc">${escapeHtml(step.desc)}</p>
+        ${step.points && step.points.length ? `<ul class="tour-points">${step.points.map((p) => `<li>${escapeHtml(p)}</li>`).join("")}</ul>` : ""}
+        ${step.where ? `<div class="tour-where">Where: ${escapeHtml(step.where)}</div>` : ""}
+        <div class="tour-dots">${dots}</div>
+        <div class="tour-actions">
+          ${tourStepIndex > 0 ? `<button type="button" class="btn-outline" onclick="tourBack()">Back</button>` : ""}
+          <button type="button" id="tour-next-btn" class="btn-primary" onclick="tourNext()">${last ? "Get Started" : "Next"}</button>
+        </div>
+        <div class="tour-foot">Turn this roadmap off anytime in You &rarr; Appearance</div>
+      </div>
+    `;
+    const nextBtn = document.getElementById("tour-next-btn");
+    if (nextBtn) nextBtn.focus({ preventScroll: true });
+  }
+
+  function onTourKey(e) {
+    if (!tourActive) return;
+    if (e.key === "Escape") { skipAppTour(); }
+    else if (e.key === "ArrowRight") { tourNext(); }
+    else if (e.key === "ArrowLeft") { tourBack(); }
+  }
+
+  function startTour() {
+    if (tourActive || !state.user) return;
+    const firstName = String(state.user.name || "").trim().split(/\s+/)[0] || "";
+    tourSteps = buildTourSteps(state.user.role, firstName);
+    tourStepIndex = 0;
+    tourActive = true;
+    let overlay = document.getElementById("app-tour-overlay");
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.id = "app-tour-overlay";
+      overlay.className = "tour-overlay";
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
+      overlay.setAttribute("aria-labelledby", "tour-title");
+      document.body.appendChild(overlay);
+    }
+    document.addEventListener("keydown", onTourKey);
+    renderTour();
+    if (isAppOffline) setBackgroundInert(true);
+  }
+
+  function closeTour() {
+    tourActive = false;
+    document.removeEventListener("keydown", onTourKey);
+    document.getElementById("app-tour-overlay")?.remove();
+    state.tourSeenVersion = TOUR_VERSION;
+    saveState();
+  }
+
+  function maybeStartTour() {
+    const login = tourLoginFlag;
+    tourLoginFlag = false;
+    if (tourActive || !state.user || state.tourEnabled === false) return;
+    if (isAppOffline) { tourLoginFlag = login; return; }
+    if (login || (state.tourSeenVersion || 0) < TOUR_VERSION) startTour();
+  }
+
+  window.tourNext = function () {
+    if (!tourActive) return;
+    if (tourStepIndex >= tourSteps.length - 1) { closeTour(); return; }
+    tourStepIndex++;
+    renderTour();
+  };
+  window.tourBack = function () {
+    if (!tourActive || tourStepIndex === 0) return;
+    tourStepIndex--;
+    renderTour();
+  };
+  window.tourGo = function (i) {
+    if (!tourActive || i < 0 || i >= tourSteps.length) return;
+    tourStepIndex = i;
+    renderTour();
+  };
+  window.skipAppTour = function () { if (tourActive) closeTour(); };
+  window.replayAppTour = function () { startTour(); };
+  window.toggleAppTour = function () {
+    state.tourEnabled = state.tourEnabled === false;
+    saveState();
+    renderSettingsContent();
+    showToast(state.tourEnabled ? "Roadmap tour turned on." : "Roadmap tour turned off.");
   };
 
   function loadSocketIoScript() {
