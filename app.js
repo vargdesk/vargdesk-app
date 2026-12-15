@@ -1363,26 +1363,39 @@
     }
   };
 
-  window.joinBatchByCode = async function () {
+  window.joinBatchByCode = async function (btnEl) {
     if (!checkRateLimit("joining batch")) return;
     const input = document.getElementById("join-batch-code-input");
     const code = (input?.value || "").trim().toUpperCase();
     if (!code) { showToast("Enter a Batch ID first."); return; }
+    const btn = btnEl || document.getElementById("join-batch-btn");
+    const origLabel = btn ? btn.textContent : "Join Batch";
+    if (btn) { btn.disabled = true; btn.textContent = "Joining..."; }
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 20000) : null;
     let res;
     try {
       res = await apiFetch("/api/batches/join", {
         method: "POST",
+        signal: ctrl ? ctrl.signal : undefined,
         body: JSON.stringify({ code, userId: state.user?.id, userName: state.user?.name })
       });
     } catch (e) {
-      showToast(e.message || `No batch found with ID "${code}".`);
+      const msg = e && e.name === "AbortError"
+        ? "Server is waking up. Please tap Join Batch again in a few seconds."
+        : (e?.message || `No batch found with ID "${code}".`);
+      showToast(msg);
       return;
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (btn) { btn.disabled = false; btn.textContent = origLabel; }
     }
     const found = res && res.batch;
     if (!found) {
       showToast(`No batch found with ID "${code}".`);
       return;
     }
+    if (!Array.isArray(state.batches)) state.batches = [];
     const existingIdx = state.batches.findIndex((b) => b.id === found.id);
     if (existingIdx >= 0) state.batches[existingIdx] = Object.assign(state.batches[existingIdx], found);
     else state.batches.push(found);
@@ -1393,6 +1406,7 @@
       found.members.push({ id: state.user.id || Date.now(), name: state.user.name, role: state.user.role || "student" });
     }
     saveState();
+    startLiveStatusWatcher();
     showToast(`Joined ${found.name}`);
     window.openBatch(found.id, "assignments");
   };
@@ -1511,7 +1525,7 @@
         <div class="card" style="padding:14px 18px;margin-bottom:20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
           <strong style="font-size:13.5px;">Join Batch by ID:</strong>
           <input id="join-batch-code-input" type="text" placeholder="Enter Batch ID (e.g. VD-1201)" style="max-width:240px;text-transform:uppercase;" />
-          <button type="button" class="btn-primary btn-sm" onclick="joinBatchByCode()">Join Batch</button>
+          <button type="button" id="join-batch-btn" class="btn-primary btn-sm" onclick="joinBatchByCode(this)">Join Batch</button>
         </div>
       ` : ""}
 
@@ -4981,8 +4995,16 @@
         window.goHome();
         syncFromBackend().then(() => {
           if (state.user && !document.getElementById("screen-home")?.classList.contains("hidden")) {
+            const joinInp = document.getElementById("join-batch-code-input");
+            const typedCode = joinInp ? joinInp.value : "";
+            const hadFocus = joinInp && document.activeElement === joinInp;
             updateHeader();
             renderHomeContent();
+            const newInp = document.getElementById("join-batch-code-input");
+            if (newInp && typedCode) {
+              newInp.value = typedCode;
+              if (hadFocus) newInp.focus();
+            }
           }
         }).catch(() => { });
       } else {
