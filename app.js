@@ -782,6 +782,87 @@
     });
   }
 
+  let liveBatchesSet = new Set();
+  let liveStatusPollTimer = null;
+  let watchSocket = null;
+
+  function isBatchLive(batchId) {
+    const bid = batchId || state.selectedBatchId || (state.batches[0] && state.batches[0].id) || "";
+    if (!bid) return false;
+    return liveBatchesSet.has(String(bid));
+  }
+
+  function getJoinBtnClass(batchId, isTeacher, extraCls) {
+    if (isTeacher) return "btn-primary" + (extraCls ? " " + extraCls : "");
+    const statusCls = isBatchLive(batchId) ? "btn-join-live" : "btn-join-waiting";
+    return "btn-primary " + statusCls + (extraCls ? " " + extraCls : "");
+  }
+
+  function updateJoinLiveButtons() {
+    if (!state.user || state.user.role === "teacher") return;
+    const homeBtn = document.getElementById("home-join-live-btn");
+    if (homeBtn) {
+      const targetId = homeBtn.getAttribute("data-batch-id") || state.selectedBatchId || (state.batches[0] && state.batches[0].id) || "";
+      const live = isBatchLive(targetId);
+      homeBtn.classList.toggle("btn-join-live", live);
+      homeBtn.classList.toggle("btn-join-waiting", !live);
+    }
+    const batchBtn = document.getElementById("batch-join-live-btn");
+    if (batchBtn) {
+      const targetId = batchBtn.getAttribute("data-batch-id") || state.selectedBatchId || "";
+      const live = isBatchLive(targetId);
+      batchBtn.classList.toggle("btn-join-live", live);
+      batchBtn.classList.toggle("btn-join-waiting", !live);
+    }
+  }
+
+  async function refreshLiveStatus() {
+    if (!state.user || state.user.role === "teacher" || isAppOffline || !navigator.onLine) return;
+    try {
+      const res = await apiFetch("/api/live-status");
+      if (res && Array.isArray(res.liveBatches)) {
+        liveBatchesSet = new Set(res.liveBatches.map(String));
+        updateJoinLiveButtons();
+      }
+    } catch (e) { }
+  }
+
+  function startLiveStatusWatcher() {
+    if (!state.user || state.user.role === "teacher") return;
+    refreshLiveStatus();
+    if (!liveStatusPollTimer) {
+      liveStatusPollTimer = setInterval(() => {
+        if (state.user && state.user.role !== "teacher" && !state.live.open && document.visibilityState === "visible") {
+          refreshLiveStatus();
+        }
+      }, 6000);
+    }
+    if (!watchSocket && typeof loadSocketIoScript === "function") {
+      loadSocketIoScript().then((ioClient) => {
+        if (watchSocket || !state.user || state.user.role === "teacher") return;
+        watchSocket = ioClient(API_BASE_URL, { transports: ["polling", "websocket"], reconnectionAttempts: 5 });
+        const emitWatch = () => {
+          const ids = (state.batches || []).map((b) => b.id).filter(Boolean);
+          if (state.selectedBatchId && !ids.includes(state.selectedBatchId)) ids.push(state.selectedBatchId);
+          if (ids.length) watchSocket.emit("watch-batches", ids);
+        };
+        watchSocket.on("connect", emitWatch);
+        watchSocket.on("class-started", ({ batchId }) => {
+          if (batchId) liveBatchesSet.add(String(batchId));
+          updateJoinLiveButtons();
+        });
+        watchSocket.on("class-ended", ({ batchId }) => {
+          if (batchId) liveBatchesSet.delete(String(batchId));
+          updateJoinLiveButtons();
+        });
+      }).catch(() => { });
+    } else if (watchSocket && watchSocket.connected) {
+      const ids = (state.batches || []).map((b) => b.id).filter(Boolean);
+      if (state.selectedBatchId && !ids.includes(state.selectedBatchId)) ids.push(state.selectedBatchId);
+      if (ids.length) watchSocket.emit("watch-batches", ids);
+    }
+  }
+
   async function syncFromBackend() {
     try {
       const [bRes, aRes, attRes, fbRes] = await Promise.all([
@@ -803,6 +884,7 @@
       state.attendanceLogs = attRes.logs || [];
       state.feedbackList = fbRes.feedback || [];
       saveState();
+      startLiveStatusWatcher();
     } catch (e) { }
     await syncRecordings();
   }
@@ -1420,7 +1502,7 @@
     el.innerHTML = `
       <div class="card banner">
         <div><h2>Live Classroom</h2></div>
-        <button type="button" class="btn-primary" onclick="openLiveWindow(state.selectedBatchId, event)">
+        <button type="button" id="home-join-live-btn" data-batch-id="${escapeHtml(state.selectedBatchId || (state.batches[0] && state.batches[0].id) || "")}" class="${getJoinBtnClass(state.selectedBatchId, isTeacher)}" onclick="openLiveWindow(state.selectedBatchId, event)">
           ${isTeacher ? "Start Live Class" : "Join Live Class"}
         </button>
       </div>
@@ -1521,7 +1603,7 @@
           <p style="font-size:13px;color:var(--muted);margin-top:4px;">${escapeHtml(batch.schedule)}</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn-primary btn-sm" onclick="openLiveWindow('${batch.id}', event)">${isTeacher ? "Start Live Class" : "Join Live Class"}</button>
+          <button type="button" id="batch-join-live-btn" data-batch-id="${escapeHtml(batch.id)}" class="${getJoinBtnClass(batch.id, isTeacher, "btn-sm")}" onclick="openLiveWindow('${batch.id}', event)">${isTeacher ? "Start Live Class" : "Join Live Class"}</button>
           ${isTeacher ? `<button type="button" class="btn-outline btn-sm" onclick="openAssignmentModal()">+ Add Assignment</button>` : ""}
           ${isTeacher ? `<button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="deleteBatch('${escapeHtml(batch.id)}', event)">Delete Batch</button>` : ""}
         </div>
@@ -3596,6 +3678,14 @@
 
   window.openLiveWindow = async function (batchId, ev) {
     if (!checkRateLimit("opening live classroom")) return;
+    const targetBatchId = batchId || state.selectedBatchId || (state.batches[0] && state.batches[0].id) || "";
+    if (state.user?.role !== "teacher") {
+      if (!isBatchLive(targetBatchId)) await refreshLiveStatus();
+      if (!isBatchLive(targetBatchId)) {
+        showToast("Class has not started yet. Button will turn green when your teacher starts.");
+        return;
+      }
+    }
     if (batchId) state.selectedBatchId = batchId;
     state.live.open = true;
     state.live.students = [];

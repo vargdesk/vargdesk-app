@@ -3075,3 +3075,25 @@ body.app-offline-locked {
     border: 1px solid rgba(255, 255, 255, 0.18);
     border-radius: 6px;
 }
+
+/* === Student Join Live Class Status Colors === */
+.btn-join-waiting {
+    background: #DC2626 !important;
+    border-color: #DC2626 !important;
+    color: #FFFFFF !important;
+}
+
+.btn-join-waiting:not(:disabled):hover {
+    background: #B91C1C !important;
+}
+
+.btn-join-live {
+    background: #16A34A !important;
+    border-color: #16A34A !important;
+    color: #FFFFFF !important;
+    box-shadow: 0 4px 14px rgba(22, 163, 74, 0.32);
+}
+
+.btn-join-live:not(:disabled):hover {
+    background: #15803D !important;
+}
