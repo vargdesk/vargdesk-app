@@ -3192,3 +3192,130 @@ body.dark .host-badge-fail {
     gap: 8px;
     flex-wrap: wrap;
 }
+
+.admin-shell {
+    display: grid;
+    grid-template-columns: 240px 1fr;
+    gap: 20px;
+    align-items: start;
+}
+
+.admin-sidebar {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    display: grid;
+    gap: 4px;
+    position: sticky;
+    top: 72px;
+}
+
+.admin-nav-btn {
+    text-align: left;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.admin-nav-btn:hover {
+    background: var(--bg-subtle);
+    color: var(--text);
+}
+
+.admin-nav-btn.active {
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-weight: 600;
+}
+
+.admin-nav-btn.danger {
+    color: var(--brick);
+    margin-top: 6px;
+    border-top: 1px solid var(--border);
+    border-radius: 0 0 8px 8px;
+    padding-top: 12px;
+}
+
+.admin-main {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+}
+
+.admin-mobile-bar {
+    display: none;
+}
+
+.admin-table-wrap {
+    overflow-x: auto;
+}
+
+.admin-row-card {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.admin-row-card:last-child {
+    border-bottom: none;
+}
+
+.admin-filter-bar {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.admin-filter-bar input,
+.admin-filter-bar select {
+    max-width: 260px;
+}
+
+.platform-banner-bar {
+    background: var(--ochre-soft);
+    border: 1px solid var(--ochre);
+    color: var(--text);
+    padding: 10px 16px;
+    border-radius: 10px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+@media (max-width: 900px) {
+    .admin-shell {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-mobile-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+    }
+
+    .admin-sidebar {
+        position: static;
+        display: none;
+    }
+
+    .admin-sidebar.open {
+        display: grid;
+    }
+}

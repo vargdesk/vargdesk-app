@@ -493,7 +493,8 @@
       throw new Error("No internet connection");
     }
     const opts = Object.assign({ method: "GET" }, options || {});
-    opts.headers = Object.assign({ "Content-Type": "application/json", "x-device-id": getDeviceId() }, opts.headers || {});
+    const adminTokenHeaders = state && state.adminToken ? { Authorization: "Bearer " + state.adminToken } : {};
+    opts.headers = Object.assign({ "Content-Type": "application/json", "x-device-id": getDeviceId() }, adminTokenHeaders, opts.headers || {});
     let res;
     try {
       res = await fetch(`${API_BASE_URL}${path}`, opts);
@@ -567,6 +568,49 @@
   };
 
   let adminStats = null;
+
+  let platformPublicConfig = null;
+  let adminDataCache = {
+    teachers: [],
+    students: [],
+    liveClasses: { active: [], scheduled: [], history: [], recordings: [] },
+    notifications: [],
+    complaints: [],
+    analytics: null,
+    content: null,
+    security: null,
+    settings: null
+  };
+  let adminSearchQuery = "";
+  let adminMobileNavOpen = false;
+  let adminInactivityTimer = null;
+
+  function resetAdminInactivityTimer() {
+    clearTimeout(adminInactivityTimer);
+    if (!state.user || state.user.role !== "admin") return;
+    const mins = (adminDataCache.settings && adminDataCache.settings.inactivityTimeoutMinutes) || 15;
+    adminInactivityTimer = setTimeout(() => {
+      if (state.user && state.user.role === "admin") {
+        window.signOutUser();
+      }
+    }, mins * 60 * 1000);
+  }
+
+  ["click", "keydown", "touchstart"].forEach((evName) => {
+    document.addEventListener(evName, () => {
+      if (state.user && state.user.role === "admin") resetAdminInactivityTimer();
+    }, { passive: true });
+  });
+
+  async function loadPublicPlatformConfig() {
+    try {
+      const res = await apiFetch("/api/platform/public-config");
+      if (res && res.ok) {
+        platformPublicConfig = res;
+      }
+    } catch (e) { }
+  }
+
   let adminConfig = null;
   let adminBugs = [];
   let hostTestResults = [];
@@ -960,6 +1004,7 @@
       state.assignments = aRes.assignments || [];
       state.attendanceLogs = attRes.logs || [];
       state.feedbackList = fbRes.feedback || [];
+      await loadPublicPlatformConfig();
       if (state.user && state.user.role === "admin") {
         await loadAdminDashboardData();
       }
@@ -1183,25 +1228,9 @@
       }
     };
 
-    const setAuthError = (msg) => {
-      const box = document.getElementById("auth-inline-error");
-      if (!box) return;
-      if (msg) {
-        box.textContent = msg;
-        box.classList.remove("hidden");
-      } else {
-        box.textContent = "";
-        box.classList.add("hidden");
-      }
-    };
-
     document.getElementById("vargdesk-auth-form").onsubmit = async (e) => {
       e.preventDefault();
-      setAuthError("");
-      if (!checkRateLimit("authenticating")) {
-        setAuthError("Too many requests. Please wait a few minutes.");
-        return;
-      }
+      if (!checkRateLimit("authenticating")) return;
 
       const identifier = (document.getElementById("auth-identifier")?.value || "").trim();
       const password = document.getElementById("auth-password")?.value || "";
@@ -1217,7 +1246,6 @@
           state.authMode = "login";
           renderAuthScreen();
         } catch (err) {
-          setAuthError(err.message);
           showToast(err.message);
         }
         return;
@@ -1225,55 +1253,43 @@
 
       const cap = (document.getElementById("auth-captcha-input")?.value || "").trim().toUpperCase();
       if (cap !== captchaCode) {
-        setAuthError("Incorrect CAPTCHA code. Please try again.");
         showToast("Incorrect CAPTCHA code.");
         drawCaptcha();
         return;
       }
 
       const proceedAuth = async () => {
-        const submitBtn = document.getElementById("auth-submit-btn");
-        const origText = submitBtn ? submitBtn.textContent : "Log in";
-        if (submitBtn) {
-          submitBtn.disabled = true;
-          submitBtn.textContent = "Please wait...";
-        }
         try {
           if (state.authMode === "login") {
-            if (identifier.includes("@")) {
+            if (contactChannel === "email") {
               try {
                 const adminRes = await apiFetch("/api/admin/login", {
                   method: "POST",
                   body: JSON.stringify({ email: identifier.toLowerCase(), password })
                 });
-                if (adminRes && adminRes.ok && adminRes.user) {
+                if (adminRes && adminRes.ok) {
                   state.user = adminRes.user;
+                  state.adminToken = adminRes.token || "";
+                  state.adminTab = state.adminTab || "dashboard";
                   saveState();
+                  resetAdminInactivityTimer();
+                  await syncFromBackend();
                   tourLoginFlag = true;
                   goHome();
-                  syncFromBackend().then(() => {
-                    if (state.user?.role === "admin" && !document.getElementById("screen-home")?.classList.contains("hidden")) {
-                      renderHomeContent();
-                    }
-                  }).catch(() => { });
                   return;
                 }
               } catch (adminErr) {
                 const msg = adminErr.message || "";
                 if (!/Not an admin account/i.test(msg)) {
-                  setAuthError(msg);
+                  const box = document.getElementById("auth-inline-error");
+                  if (box) { box.textContent = msg; box.classList.remove("hidden"); }
                   showToast(msg);
                   return;
                 }
               }
             }
 
-            if (!otp) {
-              const msg = "Enter your 6-digit OTP, or check your Admin email and password.";
-              setAuthError(msg);
-              showToast(msg);
-              return;
-            }
+            if (!otp) { const box = document.getElementById("auth-inline-error"); if (box) { box.textContent = "Enter your 6-digit OTP, or check your Admin email and password."; box.classList.remove("hidden"); } showToast("Please enter your 6-digit OTP (or check Admin email/password)."); return; }
             const res = await apiFetch("/api/auth/login", {
               method: "POST",
               body: JSON.stringify({ identifier, password, otp })
@@ -1317,13 +1333,7 @@
             goHome();
           }
         } catch (err) {
-          setAuthError(err.message);
           showToast(err.message);
-        } finally {
-          if (submitBtn) {
-            submitBtn.disabled = false;
-            submitBtn.textContent = origText;
-          }
         }
       };
 
@@ -1609,6 +1619,263 @@
     return localIssues;
   }
 
+
+  window.switchAdminTab = async function (tab) {
+    state.adminTab = tab;
+    adminMobileNavOpen = false;
+    adminSearchQuery = "";
+    saveState();
+    renderHomeContent();
+    await loadAdminTabData(tab);
+    renderHomeContent();
+  };
+
+  window.toggleAdminMobileNav = function () {
+    adminMobileNavOpen = !adminMobileNavOpen;
+    renderHomeContent();
+  };
+
+  async function loadAdminTabData(tab) {
+    if (!state.user || state.user.role !== "admin") return;
+    try {
+      if (tab === "dashboard") {
+        await loadAdminDashboardData();
+      } else if (tab === "teachers") {
+        const r = await apiFetch("/api/admin/teachers");
+        adminDataCache.teachers = r.teachers || [];
+      } else if (tab === "students") {
+        const r = await apiFetch("/api/admin/students");
+        adminDataCache.students = r.students || [];
+      } else if (tab === "live") {
+        const r = await apiFetch("/api/admin/live-classes");
+        adminDataCache.liveClasses = r;
+      } else if (tab === "notifications") {
+        const r = await apiFetch("/api/admin/notifications");
+        adminDataCache.notifications = r.notifications || [];
+      } else if (tab === "complaints") {
+        const r = await apiFetch("/api/admin/complaints");
+        adminDataCache.complaints = r.complaints || [];
+      } else if (tab === "analytics") {
+        const r = await apiFetch("/api/admin/analytics");
+        adminDataCache.analytics = r.analytics || null;
+      } else if (tab === "content") {
+        const r = await apiFetch("/api/admin/content");
+        adminDataCache.content = r.content || null;
+      } else if (tab === "security") {
+        const r = await apiFetch("/api/admin/security");
+        adminDataCache.security = r;
+      } else if (tab === "settings") {
+        const r = await apiFetch("/api/admin/settings");
+        adminDataCache.settings = r.settings || null;
+      }
+    } catch (e) {
+      if (/unauthorized|expired/i.test(e.message || "")) {
+        window.signOutUser();
+      }
+    }
+  }
+
+  window.adminUpdateTeacher = async function (id, payload, confirmMsg) {
+    if (confirmMsg && !confirm(confirmMsg)) return;
+    try {
+      await apiFetch(`/api/admin/teachers/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(payload) });
+      await loadAdminTabData("teachers");
+      renderHomeContent();
+    } catch (e) { alert(e.message); }
+  };
+
+  window.adminEditTeacherPrompt = async function (id) {
+    const t = adminDataCache.teachers.find((x) => String(x.id) === String(id));
+    if (!t) return;
+    const name = prompt("Teacher Name:", t.name || "");
+    if (name === null) return;
+    const subject = prompt("Subject:", t.subject || "");
+    if (subject === null) return;
+    const location = prompt("Location:", t.location || "");
+    if (location === null) return;
+    await window.adminUpdateTeacher(id, { name, subject, location });
+  };
+
+  window.adminDeleteTeacher = async function (id, name) {
+    const typed = prompt(`Type DELETE to permanently remove teacher "${name}" and their data:`);
+    if (typed !== "DELETE") return;
+    try {
+      await apiFetch(`/api/admin/teachers/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await loadAdminTabData("teachers");
+      renderHomeContent();
+    } catch (e) { alert(e.message); }
+  };
+
+  window.adminUpdateStudent = async function (id, payload, confirmMsg) {
+    if (confirmMsg && !confirm(confirmMsg)) return;
+    try {
+      await apiFetch(`/api/admin/students/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(payload) });
+      await loadAdminTabData("students");
+      renderHomeContent();
+    } catch (e) { alert(e.message); }
+  };
+
+  window.adminDeleteStudent = async function (id, name) {
+    const typed = prompt(`Type DELETE to permanently remove student "${name}":`);
+    if (typed !== "DELETE") return;
+    try {
+      await apiFetch(`/api/admin/students/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await loadAdminTabData("students");
+      renderHomeContent();
+    } catch (e) { alert(e.message); }
+  };
+
+  window.adminForceEndLive = async function (batchId) {
+    const reason = prompt("Enter reason for ending this live session:");
+    if (!reason || !reason.trim()) return;
+    if (!confirm(`End live session ${batchId}? All participants will be disconnected.`)) return;
+    try {
+      await apiFetch(`/api/admin/live-classes/${encodeURIComponent(batchId)}/end`, {
+        method: "POST",
+        body: JSON.stringify({ reason: reason.trim() })
+      });
+      await loadAdminTabData("live");
+      renderHomeContent();
+    } catch (e) { alert(e.message); }
+  };
+
+  window.adminSendNotification = async function () {
+    const target = document.getElementById("adm-notif-target")?.value || "all";
+    const title = (document.getElementById("adm-notif-title")?.value || "").trim();
+    const message = (document.getElementById("adm-notif-msg")?.value || "").trim();
+    const scheduledFor = document.getElementById("adm-notif-schedule")?.value || "";
+    if (!title || !message) { alert("Enter notification title and message."); return; }
+    try {
+      await apiFetch("/api/admin/notifications", {
+        method: "POST",
+        body: JSON.stringify({ target, title, message, scheduledFor: scheduledFor || null })
+      });
+      await loadAdminTabData("notifications");
+      renderHomeContent();
+    } catch (e) { alert(e.message); }
+  };
+
+  window.adminUpdateComplaint = async function (id, status) {
+    const inp = document.getElementById("adm-comp-resp-" + id);
+    const response = inp ? inp.value.trim() : "";
+    try {
+      await apiFetch(`/api/admin/complaints/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status, response })
+      });
+      await loadAdminTabData("complaints");
+      renderHomeContent();
+    } catch (e) { alert(e.message); }
+  };
+
+  window.adminExportAnalyticsCsv = function () {
+    const a = adminDataCache.analytics;
+    if (!a) return;
+    const rows = [
+      ["Metric", "Value"],
+      ["Total Registered Users", a.totalUsers],
+      ["Teachers", a.teachers],
+      ["Students", a.students],
+      ["Daily Registrations (24h)", a.dailyRegs],
+      ["Weekly Registrations (7d)", a.weeklyRegs],
+      ["Monthly Registrations (30d)", a.monthlyRegs],
+      ["Total Batches", a.totalBatches],
+      ["Live Classes Conducted", a.liveClassesConducted],
+      ["Total Attendance Logs", a.totalAttendanceLogs],
+      ["Present Logs", a.presentCount],
+      ["Distracted Logs", a.distractedCount]
+    ];
+    const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "vargdesk-analytics-report.csv";
+    link.click();
+  };
+
+  window.adminExportAnalyticsPdf = function () {
+    window.print();
+  };
+
+  window.adminSaveContent = async function () {
+    const bannerText = (document.getElementById("adm-cnt-banner")?.value || "").trim();
+    const subjectsText = (document.getElementById("adm-cnt-subjects")?.value || "").trim();
+    const importantInfo = (document.getElementById("adm-cnt-info")?.value || "").trim();
+    const promoContent = (document.getElementById("adm-cnt-promo")?.value || "").trim();
+    const faqQ = (document.getElementById("adm-cnt-faq-q")?.value || "").trim();
+    const faqA = (document.getElementById("adm-cnt-faq-a")?.value || "").trim();
+
+    const cur = adminDataCache.content || { banners: [], faqs: [], subjects: [] };
+    const banners = bannerText ? [{ id: "ban_" + Date.now(), text: bannerText }] : [];
+    const subjects = subjectsText ? subjectsText.split(",").map((s) => s.trim()).filter(Boolean) : cur.subjects;
+    const faqs = Array.isArray(cur.faqs) ? cur.faqs.slice() : [];
+    if (faqQ && faqA) faqs.push({ id: "faq_" + Date.now(), q: faqQ, a: faqA });
+
+    try {
+      const r = await apiFetch("/api/admin/content", {
+        method: "PUT",
+        body: JSON.stringify({ banners, subjects, importantInfo, promoContent, faqs })
+      });
+      adminDataCache.content = r.content;
+      renderHomeContent();
+    } catch (e) { alert(e.message); }
+  };
+
+  window.adminAddSubAdmin = async function () {
+    const name = (document.getElementById("adm-sec-name")?.value || "").trim();
+    const email = (document.getElementById("adm-sec-email")?.value || "").trim();
+    const password = document.getElementById("adm-sec-pass")?.value || "";
+    const adminRole = document.getElementById("adm-sec-role")?.value || "moderator";
+    try {
+      await apiFetch("/api/admin/security/admins", {
+        method: "POST",
+        body: JSON.stringify({ name, email, password, adminRole })
+      });
+      await loadAdminTabData("security");
+      renderHomeContent();
+    } catch (e) { alert(e.message); }
+  };
+
+  window.adminRemoveSubAdmin = async function (id) {
+    if (!confirm("Remove this admin account?")) return;
+    try {
+      await apiFetch(`/api/admin/security/admins/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await loadAdminTabData("security");
+      renderHomeContent();
+    } catch (e) { alert(e.message); }
+  };
+
+  window.adminChangePrimaryPassword = async function () {
+    const currentPassword = document.getElementById("adm-cur-pass")?.value || "";
+    const newPassword = document.getElementById("adm-new-pass")?.value || "";
+    try {
+      await apiFetch("/api/admin/security/change-password", {
+        method: "POST",
+        body: JSON.stringify({ currentPassword, newPassword })
+      });
+      alert("Admin password updated.");
+    } catch (e) { alert(e.message); }
+  };
+
+  window.adminSaveSettings = async function () {
+    const payload = {
+      maintenanceMode: Boolean(document.getElementById("adm-set-maint")?.checked),
+      maintenanceMessage: (document.getElementById("adm-set-maint-msg")?.value || "").trim(),
+      teacherVerificationRequired: Boolean(document.getElementById("adm-set-tver")?.checked),
+      notificationsEnabled: Boolean(document.getElementById("adm-set-notif")?.checked),
+      inactivityTimeoutMinutes: Number(document.getElementById("adm-set-timeout")?.value) || 15,
+      privacyPolicyText: (document.getElementById("adm-set-privacy")?.value || "").trim(),
+      termsText: (document.getElementById("adm-set-terms")?.value || "").trim()
+    };
+    try {
+      const r = await apiFetch("/api/admin/settings", { method: "PUT", body: JSON.stringify(payload) });
+      adminDataCache.settings = r.settings;
+      await loadPublicPlatformConfig();
+      renderHomeContent();
+      alert("Settings saved.");
+    } catch (e) { alert(e.message); }
+  };
+
   window.refreshHostDashboard = async function () {
     await Promise.all([syncFromBackend(), loadAdminDashboardData()]);
     if (state.user?.role === "admin") renderHomeContent();
@@ -1784,156 +2051,437 @@
     if (!el || !state.user) return;
 
     if (state.user.role === "admin") {
-      const rl = getRateLimitState();
-      const minsLeft = Math.max(1, Math.ceil((RATE_LIMIT_WINDOW_MS - (Date.now() - rl.windowStart)) / 60000));
-      const totalUsers = adminStats ? adminStats.totalUsers : "...";
-      const userSub = adminStats ? `${adminStats.teacherCount} Teachers · ${adminStats.studentCount} Students` : "Loading profiles...";
-      const liveRoomsCount = adminStats ? adminStats.activeLiveRooms : 0;
-      const livePeersCount = adminStats ? adminStats.activeLivePeers : 0;
+      const tab = state.adminTab || "dashboard";
+      const navItems = [
+        { id: "dashboard", label: "Dashboard" },
+        { id: "teachers", label: "Teacher Management" },
+        { id: "students", label: "Student Management" },
+        { id: "live", label: "Live Class Management" },
+        { id: "notifications", label: "Notifications" },
+        { id: "complaints", label: "Complaints & Feedback" },
+        { id: "analytics", label: "Analytics & Reports" },
+        { id: "content", label: "Content Management" },
+        { id: "security", label: "Security & Admin Access" },
+        { id: "settings", label: "General Settings" }
+      ];
 
-      const localBugs = runFrontendBugChecks();
-      const combinedBugs = adminBugs.concat(localBugs.filter((lb) => !adminBugs.some((b) => b.title === lb.title)));
-      const critCount = combinedBugs.filter((b) => b.severity === "critical").length;
-      const bugBadgeClass = critCount > 0 ? "host-badge-fail" : combinedBugs.length > 0 ? "host-badge-warn" : "host-badge-pass";
-      const bugBadgeText = combinedBugs.length === 0 ? "0 Bugs Detected" : `${combinedBugs.length} Bug${combinedBugs.length === 1 ? "" : "s"} Found`;
+      let mainHtml = "";
+      if (tab === "dashboard") {
+        const rl = getRateLimitState();
+        const minsLeft = Math.max(1, Math.ceil((RATE_LIMIT_WINDOW_MS - (Date.now() - rl.windowStart)) / 60000));
+        const totalUsers = adminStats ? adminStats.totalUsers : "...";
+        const userSub = adminStats ? `${adminStats.teacherCount} Teachers · ${adminStats.studentCount} Students` : "Loading profiles...";
+        const liveRoomsCount = adminStats ? adminStats.activeLiveRooms : 0;
+        const livePeersCount = adminStats ? adminStats.activeLivePeers : 0;
 
-      const passCount = hostTestResults.filter((t) => t.status === "PASS").length;
-      const failCount = hostTestResults.filter((t) => t.status === "FAIL").length;
-      const testBadgeClass = hostTestRunning ? "host-badge-warn" : failCount > 0 ? "host-badge-fail" : hostTestResults.length > 0 ? "host-badge-pass" : "host-badge-warn";
-      const testBadgeText = hostTestRunning
-        ? `Running (${hostTestResults.length}/12)...`
-        : hostTestResults.length > 0
-          ? `${passCount}/${hostTestResults.length} Passed`
-          : "Not Run Yet";
+        const localBugs = runFrontendBugChecks();
+        const combinedBugs = adminBugs.concat(localBugs.filter((lb) => !adminBugs.some((b) => b.title === lb.title)));
+        const critCount = combinedBugs.filter((b) => b.severity === "critical").length;
+        const bugBadgeClass = critCount > 0 ? "host-badge-fail" : combinedBugs.length > 0 ? "host-badge-warn" : "host-badge-pass";
+        const bugBadgeText = combinedBugs.length === 0 ? "0 Bugs Detected" : `${combinedBugs.length} Bug${combinedBugs.length === 1 ? "" : "s"} Found`;
 
-      el.innerHTML = `
-        <div class="card banner">
-          <div>
-            <h2>Host Control Center</h2>
-            <p style="color:var(--muted);font-size:13px;">Device ID: <span class="mono-id">${escapeHtml(getDeviceId())}</span></p>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn-outline" onclick="refreshHostDashboard()">Refresh All</button>
-            <button type="button" class="btn-primary" id="btn-reset-rl-admin">Reset Rate Limit</button>
-          </div>
-        </div>
+        const passCount = hostTestResults.filter((t) => t.status === "PASS").length;
+        const failCount = hostTestResults.filter((t) => t.status === "FAIL").length;
+        const testBadgeClass = hostTestRunning ? "host-badge-warn" : failCount > 0 ? "host-badge-fail" : hostTestResults.length > 0 ? "host-badge-pass" : "host-badge-warn";
+        const testBadgeText = hostTestRunning
+          ? `Running (${hostTestResults.length}/12)...`
+          : hostTestResults.length > 0
+            ? `${passCount}/${hostTestResults.length} Passed`
+            : "Not Run Yet";
 
-        <div class="host-stats-grid">
-          <div class="card stat-box">
-            <div class="stat-label">Registered Users</div>
-            <div class="stat-val">${totalUsers}</div>
-            <div style="font-size:11px;color:var(--muted);">${escapeHtml(userSub)}</div>
-          </div>
-          <div class="card stat-box">
-            <div class="stat-label">Active Batches</div>
-            <div class="stat-val">${state.batches.length}</div>
-          </div>
-          <div class="card stat-box">
-            <div class="stat-label">Live Rooms</div>
-            <div class="stat-val">${liveRoomsCount}</div>
-            <div style="font-size:11px;color:var(--muted);">${livePeersCount} active participant${livePeersCount === 1 ? "" : "s"}</div>
-          </div>
-          <div class="card stat-box">
-            <div class="stat-label">User Reviews</div>
-            <div class="stat-val">${state.feedbackList.length}</div>
-          </div>
-          <div class="card stat-box">
-            <div class="stat-label">Rate Limit (15 min)</div>
-            <div class="stat-val">${rl.count} / ${RATE_LIMIT_MAX}</div>
-            <div style="font-size:11px;color:var(--muted);">Resets in ${minsLeft} min</div>
-          </div>
-        </div>
-
-        <div class="card host-card">
-          <div class="host-card-head">
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <h3>Automatic Bug Detector</h3>
-              <span class="host-badge ${bugBadgeClass}">${bugBadgeText}</span>
+        mainHtml = `
+          <div class="card banner" style="margin-bottom:0;">
+            <div>
+              <h2>Admin Dashboard</h2>
+              <p style="color:var(--muted);font-size:13px;">Signed in as ${escapeHtml(state.user.email || "Admin")} · Device: <span class="mono-id">${escapeHtml(getDeviceId())}</span></p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn-primary btn-sm" onclick="scanHostBugs()">Scan for Bugs</button>
-              ${adminBugs.length ? `<button type="button" class="btn-outline btn-sm" onclick="clearHostBugs()">Clear All</button>` : ""}
+              <button type="button" class="btn-outline" onclick="refreshHostDashboard()">Refresh All</button>
+              <button type="button" class="btn-primary" id="btn-reset-rl-admin">Reset Rate Limit</button>
             </div>
           </div>
-          <div class="host-bug-list">
-            ${combinedBugs.length === 0 ? `
-              <div style="font-size:13px;color:var(--muted);padding:6px 0;">No runtime, API, or configuration bugs detected.</div>
-            ` : combinedBugs.map((b) => `
-              <div class="host-bug-item ${b.severity === "critical" ? "critical" : ""}">
-                <div class="host-bug-head">
-                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                    <span class="host-badge ${b.severity === "critical" ? "host-badge-fail" : "host-badge-warn"}">${escapeHtml(b.severity)}</span>
-                    <span class="id-badge">${escapeHtml(b.source)}</span>
-                    <strong>${escapeHtml(b.title)}</strong>
-                    ${b.count > 1 ? `<span class="id-badge mono-id">x${b.count}</span>` : ""}
-                  </div>
-                  <div style="display:flex;align-items:center;gap:8px;">
-                    <span style="font-size:11.5px;color:var(--muted);">${escapeHtml(formatReviewTime(b.lastSeen))}</span>
-                    ${!b.localOnly ? `<button type="button" class="btn-outline btn-sm" style="padding:3px 9px;font-size:11px;" onclick="resolveHostBug('${escapeHtml(b.id)}')">Resolve</button>` : ""}
-                  </div>
-                </div>
-                <div style="font-size:12.5px;color:var(--text);">${escapeHtml(b.message)}</div>
-                ${b.route ? `<div class="mono-id" style="font-size:11px;color:var(--muted);">${escapeHtml(b.route)}</div>` : ""}
-              </div>
-            `).join("")}
-          </div>
-        </div>
 
-        <div class="card host-card">
-          <div class="host-card-head">
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <h3>Complete App Working Test</h3>
-              <span class="host-badge ${testBadgeClass}">${testBadgeText}</span>
+          <div class="host-stats-grid" style="margin-bottom:0;">
+            <div class="card stat-box">
+              <div class="stat-label">Registered Users</div>
+              <div class="stat-val">${totalUsers}</div>
+              <div style="font-size:11px;color:var(--muted);">${escapeHtml(userSub)}</div>
             </div>
-            <button type="button" class="btn-primary btn-sm" onclick="runCompleteAppTest()" ${hostTestRunning ? "disabled" : ""}>
-              ${hostTestRunning ? "Testing..." : "Run Complete App Test"}
-            </button>
+            <div class="card stat-box">
+              <div class="stat-label">Total Classes / Batches</div>
+              <div class="stat-val">${state.batches.length}</div>
+            </div>
+            <div class="card stat-box">
+              <div class="stat-label">Live Classes Running</div>
+              <div class="stat-val">${liveRoomsCount}</div>
+              <div style="font-size:11px;color:var(--muted);">${livePeersCount} active participant${livePeersCount === 1 ? "" : "s"}</div>
+            </div>
+            <div class="card stat-box">
+              <div class="stat-label">Complaints / Reviews</div>
+              <div class="stat-val">${state.feedbackList.length}</div>
+            </div>
+            <div class="card stat-box">
+              <div class="stat-label">Rate Limit (15 min)</div>
+              <div class="stat-val">${rl.count} / ${RATE_LIMIT_MAX}</div>
+              <div style="font-size:11px;color:var(--muted);">Resets in ${minsLeft} min</div>
+            </div>
           </div>
-          <div class="host-test-list">
-            ${hostTestResults.length === 0 ? `
-              <div style="font-size:13px;color:var(--muted);padding:6px 0;">Click <strong>Run Complete App Test</strong> to verify backend APIs, database tables, TURN/ICE, Socket.IO signaling, and client media/storage on this page.</div>
-            ` : hostTestResults.map((t) => `
-              <div class="host-test-row">
-                <div>
-                  <strong style="font-size:13px;">${escapeHtml(t.name)}</strong>
-                  <div style="font-size:12px;color:var(--muted);">${escapeHtml(t.detail)}</div>
-                </div>
-                <div class="host-test-meta">
-                  <span class="mono-id">${t.ms} ms</span>
-                  <span class="host-badge ${t.status === "PASS" ? "host-badge-pass" : t.status === "WARN" ? "host-badge-warn" : "host-badge-fail"}">${escapeHtml(t.status)}</span>
-                </div>
-              </div>
-            `).join("")}
-          </div>
-        </div>
 
-        <div class="section-head">
-          <h3>User Reviews &amp; Feedback (${state.feedbackList.length})</h3>
-          <button type="button" class="btn-outline btn-sm" onclick="refreshAdminFeedback()">Refresh</button>
-        </div>
-        <div class="card">
-          ${state.feedbackList.length === 0 ? `<div class="suggestion-card" style="color:var(--muted);">No reviews or feedback submitted yet.</div>` : state.feedbackList.map((f) => `
-            <div class="suggestion-card">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
-                <div>
-                  <strong>${escapeHtml(f.sender_name || "User")}</strong>
-                  <span style="font-size:11.5px;color:var(--muted);margin-left:8px;">${escapeHtml(formatReviewTime(f.created_at))}</span>
-                </div>
-                <div style="display:flex;align-items:center;gap:8px;">
-                  <span class="suggestion-type ${f.type === "bug" ? "type-bug" : "type-feature"}">${escapeHtml(f.type || "review")}</span>
-                  <button type="button" class="btn-outline btn-sm" style="padding:3px 9px;font-size:11px;color:var(--brick);" onclick="deleteFeedback('${escapeHtml(f.id)}')">Delete</button>
-                </div>
+          <div class="card host-card" style="margin-bottom:0;">
+            <div class="host-card-head">
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <h3>Automatic Bug Detector</h3>
+                <span class="host-badge ${bugBadgeClass}">${bugBadgeText}</span>
               </div>
-              <p style="font-size:13px;color:var(--text);line-height:1.45;">${escapeHtml(f.message)}</p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn-primary btn-sm" onclick="scanHostBugs()">Scan for Bugs</button>
+                ${adminBugs.length ? `<button type="button" class="btn-outline btn-sm" onclick="clearHostBugs()">Clear All</button>` : ""}
+              </div>
             </div>
-          `).join("")}
+            <div class="host-bug-list">
+              ${combinedBugs.length === 0 ? `
+                <div style="font-size:13px;color:var(--muted);padding:6px 0;">No runtime, API, or configuration bugs detected.</div>
+              ` : combinedBugs.map((b) => `
+                <div class="host-bug-item ${b.severity === "critical" ? "critical" : ""}">
+                  <div class="host-bug-head">
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <span class="host-badge ${b.severity === "critical" ? "host-badge-fail" : "host-badge-warn"}">${escapeHtml(b.severity)}</span>
+                      <span class="id-badge">${escapeHtml(b.source)}</span>
+                      <strong>${escapeHtml(b.title)}</strong>
+                      ${b.count > 1 ? `<span class="id-badge mono-id">x${b.count}</span>` : ""}
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      <span style="font-size:11.5px;color:var(--muted);">${escapeHtml(formatReviewTime(b.lastSeen))}</span>
+                      ${!b.localOnly ? `<button type="button" class="btn-outline btn-sm" style="padding:3px 9px;font-size:11px;" onclick="resolveHostBug('${escapeHtml(b.id)}')">Resolve</button>` : ""}
+                    </div>
+                  </div>
+                  <div style="font-size:12.5px;color:var(--text);">${escapeHtml(b.message)}</div>
+                  ${b.route ? `<div class="mono-id" style="font-size:11px;color:var(--muted);">${escapeHtml(b.route)}</div>` : ""}
+                </div>
+              `).join("")}
+            </div>
+          </div>
+
+          <div class="card host-card" style="margin-bottom:0;">
+            <div class="host-card-head">
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <h3>Complete App Working Test</h3>
+                <span class="host-badge ${testBadgeClass}">${testBadgeText}</span>
+              </div>
+              <button type="button" class="btn-primary btn-sm" onclick="runCompleteAppTest()" ${hostTestRunning ? "disabled" : ""}>
+                ${hostTestRunning ? "Testing..." : "Run Complete App Test"}
+              </button>
+            </div>
+            <div class="host-test-list">
+              ${hostTestResults.length === 0 ? `
+                <div style="font-size:13px;color:var(--muted);padding:6px 0;">Click <strong>Run Complete App Test</strong> to verify backend APIs, database tables, TURN/ICE, Socket.IO signaling, and client media/storage on this page.</div>
+              ` : hostTestResults.map((t) => `
+                <div class="host-test-row">
+                  <div>
+                    <strong style="font-size:13px;">${escapeHtml(t.name)}</strong>
+                    <div style="font-size:12px;color:var(--muted);">${escapeHtml(t.detail)}</div>
+                  </div>
+                  <div class="host-test-meta">
+                    <span class="mono-id">${t.ms} ms</span>
+                    <span class="host-badge ${t.status === "PASS" ? "host-badge-pass" : t.status === "WARN" ? "host-badge-warn" : "host-badge-fail"}">${escapeHtml(t.status)}</span>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      } else if (tab === "teachers") {
+        const q = adminSearchQuery.toLowerCase();
+        const filtered = (adminDataCache.teachers || []).filter((t) =>
+          !q || [t.name, t.subject, t.location, t.email].some((v) => String(v || "").toLowerCase().includes(q))
+        );
+        mainHtml = `
+          <div class="card" style="padding:18px;display:grid;gap:12px;">
+            <div class="host-card-head">
+              <h3>Teacher Management (${filtered.length})</h3>
+              <div class="admin-filter-bar">
+                <input type="text" placeholder="Search name, subject, location..." value="${escapeHtml(adminSearchQuery)}" oninput="adminSearchQuery=this.value;renderHomeContent();" />
+                <button type="button" class="btn-outline btn-sm" onclick="switchAdminTab('teachers')">Refresh</button>
+              </div>
+            </div>
+            <div class="card">
+              ${filtered.length === 0 ? `<div class="admin-row-card" style="color:var(--muted);">No teachers found.</div>` : filtered.map((t) => `
+                <div class="admin-row-card">
+                  <div>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <strong>${escapeHtml(t.name)}</strong>
+                      <span class="host-badge ${t.status === "active" ? "host-badge-pass" : "host-badge-fail"}">${escapeHtml(t.status)}</span>
+                      <span class="id-badge">${escapeHtml(t.approval || "approved")}</span>
+                    </div>
+                    <div style="font-size:12px;color:var(--muted);margin-top:4px;">
+                      ${escapeHtml(t.email || t.phone || "")} · Subject: ${escapeHtml(t.subject || "Not set")} · Location: ${escapeHtml(t.location || "Not set")} · Batches: ${t.batchCount} (${t.totalStudents} students)
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn-outline btn-sm" onclick="adminEditTeacherPrompt('${escapeHtml(t.id)}')">Edit</button>
+                    ${t.approval !== "approved" ? `<button type="button" class="btn-primary btn-sm" onclick="adminUpdateTeacher('${escapeHtml(t.id)}',{approval:'approved'})">Approve</button>` : ""}
+                    ${t.approval !== "rejected" ? `<button type="button" class="btn-outline btn-sm" onclick="adminUpdateTeacher('${escapeHtml(t.id)}',{approval:'rejected'},'Reject this teacher registration?')">Reject</button>` : ""}
+                    ${t.status === "active" ? `<button type="button" class="btn-outline btn-sm" onclick="adminUpdateTeacher('${escapeHtml(t.id)}',{status:'suspended',suspendedDays:7},'Suspend teacher for 7 days?')">Suspend 7d</button>` : ""}
+                    ${t.status !== "blocked" ? `<button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="adminUpdateTeacher('${escapeHtml(t.id)}',{status:'blocked'},'Block this teacher account?')">Block</button>` : `<button type="button" class="btn-primary btn-sm" onclick="adminUpdateTeacher('${escapeHtml(t.id)}',{status:'active'})">Unblock</button>`}
+                    <button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="adminDeleteTeacher('${escapeHtml(t.id)}','${escapeHtml(t.name)}')">Delete</button>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      } else if (tab === "students") {
+        const q = adminSearchQuery.toLowerCase();
+        const filtered = (adminDataCache.students || []).filter((s) =>
+          !q || [s.name, s.id, s.email, s.phone].some((v) => String(v || "").toLowerCase().includes(q))
+        );
+        mainHtml = `
+          <div class="card" style="padding:18px;display:grid;gap:12px;">
+            <div class="host-card-head">
+              <h3>Student Management (${filtered.length})</h3>
+              <div class="admin-filter-bar">
+                <input type="text" placeholder="Search name or student ID..." value="${escapeHtml(adminSearchQuery)}" oninput="adminSearchQuery=this.value;renderHomeContent();" />
+                <button type="button" class="btn-outline btn-sm" onclick="switchAdminTab('students')">Refresh</button>
+              </div>
+            </div>
+            <div class="card">
+              ${filtered.length === 0 ? `<div class="admin-row-card" style="color:var(--muted);">No students found.</div>` : filtered.map((s) => `
+                <div class="admin-row-card">
+                  <div>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <strong>${escapeHtml(s.name)}</strong>
+                      <span class="id-badge mono-id">${escapeHtml(String(s.id).slice(0, 8))}</span>
+                      <span class="host-badge ${s.status === "active" ? "host-badge-pass" : "host-badge-fail"}">${escapeHtml(s.status)}</span>
+                    </div>
+                    <div style="font-size:12px;color:var(--muted);margin-top:4px;">
+                      ${escapeHtml(s.email || s.phone || "")} · Classes: ${escapeHtml((s.enrolledBatches || []).map((b) => b.name).join(", ") || "None")} · Attendance logs: ${s.attendanceCount || 0}
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    ${s.status === "active" ? `<button type="button" class="btn-outline btn-sm" onclick="adminUpdateStudent('${escapeHtml(s.id)}',{status:'suspended',suspendedDays:7},'Suspend student for 7 days?')">Suspend 7d</button>` : ""}
+                    ${s.status !== "blocked" ? `<button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="adminUpdateStudent('${escapeHtml(s.id)}',{status:'blocked'},'Block this student account?')">Block</button>` : `<button type="button" class="btn-primary btn-sm" onclick="adminUpdateStudent('${escapeHtml(s.id)}',{status:'active'})">Unblock</button>`}
+                    <button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="adminDeleteStudent('${escapeHtml(s.id)}','${escapeHtml(s.name)}')">Remove</button>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      } else if (tab === "live") {
+        const lc = adminDataCache.liveClasses || { active: [], scheduled: [], history: [], recordings: [] };
+        mainHtml = `
+          <div class="card" style="padding:18px;display:grid;gap:14px;">
+            <div class="host-card-head">
+              <h3>Live Class Management</h3>
+              <button type="button" class="btn-outline btn-sm" onclick="switchAdminTab('live')">Refresh</button>
+            </div>
+            <h4>Currently Running (${(lc.active || []).length})</h4>
+            <div class="card">
+              ${(lc.active || []).length === 0 ? `<div class="admin-row-card" style="color:var(--muted);">No live classes running right now.</div>` : lc.active.map((r) => `
+                <div class="admin-row-card">
+                  <div>
+                    <strong>${escapeHtml(r.batchName)} (${escapeHtml(r.joinCode || r.batchId)})</strong>
+                    <div style="font-size:12px;color:var(--muted);">Teachers: ${(r.teachers || []).length} · Students: ${(r.students || []).length} / ${r.capacity}</div>
+                  </div>
+                  <button type="button" class="btn-primary btn-sm" style="background:var(--brick);" onclick="adminForceEndLive('${escapeHtml(r.batchId)}')">Force End Session</button>
+                </div>
+              `).join("")}
+            </div>
+            <h4>Scheduled Batches (${(lc.scheduled || []).length})</h4>
+            <div class="card">
+              ${(lc.scheduled || []).map((b) => `<div class="admin-row-card"><strong>${escapeHtml(b.name)}</strong><span style="font-size:12px;color:var(--muted);">${escapeHtml(b.schedule)}</span></div>`).join("")}
+            </div>
+            <h4>Ended Session History (${(lc.history || []).length})</h4>
+            <div class="card">
+              ${(lc.history || []).length === 0 ? `<div class="admin-row-card" style="color:var(--muted);">No admin-ended sessions recorded.</div>` : lc.history.map((h) => `
+                <div class="admin-row-card">
+                  <div><strong>${escapeHtml(h.batchId)}</strong> — ${escapeHtml(h.reason)}</div>
+                  <span style="font-size:11.5px;color:var(--muted);">${escapeHtml(formatReviewTime(h.endedAt))}</span>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      } else if (tab === "notifications") {
+        const list = adminDataCache.notifications || [];
+        mainHtml = `
+          <div class="card" style="padding:18px;display:grid;gap:12px;">
+            <h3>Notifications &amp; Announcements</h3>
+            <div class="form-group">
+              <label>Audience</label>
+              <select id="adm-notif-target" style="padding:9px;border:1px solid var(--border);border-radius:8px;background:var(--bg-page);color:var(--text);">
+                <option value="all">All Users</option>
+                <option value="teacher">Teachers Only</option>
+                <option value="student">Students Only</option>
+                <option value="announcement">Platform Announcement</option>
+              </select>
+            </div>
+            <div class="form-group"><label>Title</label><input id="adm-notif-title" type="text" placeholder="Announcement title" /></div>
+            <div class="form-group"><label>Message</label><textarea id="adm-notif-msg" rows="3" placeholder="Notification message..." style="padding:9px;border:1px solid var(--border);border-radius:8px;background:var(--bg-page);color:var(--text);"></textarea></div>
+            <div class="form-group"><label>Schedule (optional)</label><input id="adm-notif-schedule" type="datetime-local" /></div>
+            <div><button type="button" class="btn-primary btn-sm" onclick="adminSendNotification()">Send Notification</button></div>
+            <h4 style="margin-top:8px;">History (${list.length})</h4>
+            <div class="card">
+              ${list.length === 0 ? `<div class="admin-row-card" style="color:var(--muted);">No notifications sent yet.</div>` : list.map((n) => `
+                <div class="admin-row-card">
+                  <div>
+                    <div style="display:flex;gap:8px;align-items:center;"><strong>${escapeHtml(n.title)}</strong><span class="id-badge">${escapeHtml(n.target)}</span><span class="host-badge host-badge-pass">${escapeHtml(n.status)}</span></div>
+                    <div style="font-size:12.5px;color:var(--muted);margin-top:4px;">${escapeHtml(n.message)}</div>
+                  </div>
+                  <span style="font-size:11.5px;color:var(--muted);">${escapeHtml(formatReviewTime(n.createdAt))}</span>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      } else if (tab === "complaints") {
+        const list = adminDataCache.complaints || [];
+        mainHtml = `
+          <div class="card" style="padding:18px;display:grid;gap:12px;">
+            <div class="host-card-head">
+              <h3>Complaints &amp; Feedback (${list.length})</h3>
+              <button type="button" class="btn-outline btn-sm" onclick="switchAdminTab('complaints')">Refresh</button>
+            </div>
+            <div class="card">
+              ${list.length === 0 ? `<div class="admin-row-card" style="color:var(--muted);">No complaints or feedback yet.</div>` : list.map((c) => `
+                <div class="suggestion-card" style="display:grid;gap:8px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <div><strong>${escapeHtml(c.sender_name || "User")}</strong> <span class="id-badge">${escapeHtml(c.type || "review")}</span></div>
+                    <span class="host-badge ${c.status === "resolved" ? "host-badge-pass" : c.status === "rejected" ? "host-badge-fail" : "host-badge-warn"}">${escapeHtml(c.status || "pending")}</span>
+                  </div>
+                  <p style="font-size:13px;">${escapeHtml(c.message)}</p>
+                  ${(c.responses || []).map((r) => `<div style="font-size:12px;padding:6px 10px;background:var(--bg-page);border-radius:6px;"><strong>Admin:</strong> ${escapeHtml(r.text)}</div>`).join("")}
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <input id="adm-comp-resp-${escapeHtml(c.id)}" type="text" placeholder="Write response..." style="max-width:260px;" />
+                    <button type="button" class="btn-outline btn-sm" onclick="adminUpdateComplaint('${escapeHtml(c.id)}','in_progress')">In Progress</button>
+                    <button type="button" class="btn-primary btn-sm" onclick="adminUpdateComplaint('${escapeHtml(c.id)}','resolved')">Resolve</button>
+                    <button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="adminUpdateComplaint('${escapeHtml(c.id)}','rejected')">Reject</button>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      } else if (tab === "analytics") {
+        const a = adminDataCache.analytics;
+        mainHtml = `
+          <div class="card" style="padding:18px;display:grid;gap:14px;">
+            <div class="host-card-head">
+              <h3>Analytics &amp; Reports</h3>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn-outline btn-sm" onclick="adminExportAnalyticsCsv()">Export Excel (CSV)</button>
+                <button type="button" class="btn-primary btn-sm" onclick="adminExportAnalyticsPdf()">Export PDF</button>
+              </div>
+            </div>
+            ${!a ? `<div style="color:var(--muted);">Loading analytics...</div>` : `
+              <div class="host-stats-grid" style="margin-bottom:0;">
+                <div class="card stat-box"><div class="stat-label">Daily Regs (24h)</div><div class="stat-val">${a.dailyRegs}</div></div>
+                <div class="card stat-box"><div class="stat-label">Weekly Regs (7d)</div><div class="stat-val">${a.weeklyRegs}</div></div>
+                <div class="card stat-box"><div class="stat-label">Monthly Regs (30d)</div><div class="stat-val">${a.monthlyRegs}</div></div>
+                <div class="card stat-box"><div class="stat-label">Live Conducted</div><div class="stat-val">${a.liveClassesConducted}</div></div>
+                <div class="card stat-box"><div class="stat-label">Attendance Present</div><div class="stat-val">${a.presentCount} / ${a.totalAttendanceLogs}</div></div>
+              </div>
+              <h4>Popular Batches</h4>
+              <div class="card">
+                ${(a.popularBatches || []).map((b) => `<div class="admin-row-card"><strong>${escapeHtml(b.name)}</strong><span>${b.student_count || 0} students</span></div>`).join("")}
+              </div>
+            `}
+          </div>
+        `;
+      } else if (tab === "content") {
+        const cnt = adminDataCache.content || { banners: [], faqs: [], subjects: [], importantInfo: "", promoContent: "" };
+        mainHtml = `
+          <div class="card" style="padding:18px;display:grid;gap:12px;">
+            <h3>Content Management</h3>
+            <div class="form-group"><label>Active App Banner / Announcement</label><input id="adm-cnt-banner" type="text" value="${escapeHtml((cnt.banners && cnt.banners[0] && cnt.banners[0].text) || "")}" placeholder="Banner message shown to all users" /></div>
+            <div class="form-group"><label>Subjects / Categories (comma separated)</label><input id="adm-cnt-subjects" type="text" value="${escapeHtml((cnt.subjects || []).join(", "))}" /></div>
+            <div class="form-group"><label>Important App Information</label><input id="adm-cnt-info" type="text" value="${escapeHtml(cnt.importantInfo || "")}" /></div>
+            <div class="form-group"><label>Promotional Content</label><input id="adm-cnt-promo" type="text" value="${escapeHtml(cnt.promoContent || "")}" /></div>
+            <div class="form-group"><label>Add New FAQ Question</label><input id="adm-cnt-faq-q" type="text" placeholder="Question" /></div>
+            <div class="form-group"><label>Add New FAQ Answer</label><input id="adm-cnt-faq-a" type="text" placeholder="Answer" /></div>
+            <div><button type="button" class="btn-primary btn-sm" onclick="adminSaveContent()">Save Content</button></div>
+            <h4>Current FAQs (${(cnt.faqs || []).length})</h4>
+            <div class="card">
+              ${(cnt.faqs || []).map((f) => `<div class="admin-row-card"><div><strong>${escapeHtml(f.q)}</strong><div style="font-size:12px;color:var(--muted);">${escapeHtml(f.a)}</div></div></div>`).join("")}
+            </div>
+          </div>
+        `;
+      } else if (tab === "security") {
+        const sec = adminDataCache.security || { subAdmins: [], auditLogs: [] };
+        mainHtml = `
+          <div class="card" style="padding:18px;display:grid;gap:14px;">
+            <h3>Security &amp; Admin Access</h3>
+            <div class="card" style="padding:14px;display:grid;gap:10px;">
+              <h4>Change Primary Admin Password</h4>
+              <input id="adm-cur-pass" type="password" placeholder="Current Admin Password" />
+              <input id="adm-new-pass" type="password" placeholder="New Admin Password (min 6 chars)" />
+              <div><button type="button" class="btn-primary btn-sm" onclick="adminChangePrimaryPassword()">Update Password</button></div>
+            </div>
+            <div class="card" style="padding:14px;display:grid;gap:10px;">
+              <h4>Add Sub-Admin (Role-Based Access)</h4>
+              <input id="adm-sec-name" type="text" placeholder="Admin Name" />
+              <input id="adm-sec-email" type="email" placeholder="Admin Email" />
+              <input id="adm-sec-pass" type="password" placeholder="Password" />
+              <select id="adm-sec-role" style="padding:9px;border:1px solid var(--border);border-radius:8px;background:var(--bg-page);color:var(--text);">
+                <option value="moderator">Moderator</option>
+                <option value="support">Support</option>
+                <option value="super_admin">Super Admin</option>
+              </select>
+              <div><button type="button" class="btn-primary btn-sm" onclick="adminAddSubAdmin()">Add Admin</button></div>
+              ${(sec.subAdmins || []).map((a) => `
+                <div class="admin-row-card">
+                  <div><strong>${escapeHtml(a.name)}</strong> (${escapeHtml(a.email)}) · <span class="id-badge">${escapeHtml(a.adminRole)}</span></div>
+                  <button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="adminRemoveSubAdmin('${escapeHtml(a.id)}')">Remove</button>
+                </div>
+              `).join("")}
+            </div>
+            <h4>Admin Audit Logs (${(sec.auditLogs || []).length})</h4>
+            <div class="card">
+              ${(sec.auditLogs || []).slice(0, 25).map((l) => `
+                <div class="admin-row-card">
+                  <div><strong>${escapeHtml(l.action)}</strong> · ${escapeHtml(l.target)} <span style="font-size:12px;color:var(--muted);">(${escapeHtml(l.details)})</span></div>
+                  <span style="font-size:11px;color:var(--muted);">${escapeHtml(formatReviewTime(l.timestamp))}</span>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      } else if (tab === "settings") {
+        const st = adminDataCache.settings || { maintenanceMode: false, maintenanceMessage: "", teacherVerificationRequired: false, notificationsEnabled: true, inactivityTimeoutMinutes: 15, privacyPolicyText: "", termsText: "" };
+        mainHtml = `
+          <div class="card" style="padding:18px;display:grid;gap:12px;">
+            <h3>General Platform Settings</h3>
+            <label class="auth-check-row"><input id="adm-set-maint" type="checkbox" ${st.maintenanceMode ? "checked" : ""} /> <span>Enable App Maintenance Mode (blocks student &amp; teacher access)</span></label>
+            <div class="form-group"><label>Maintenance Message</label><input id="adm-set-maint-msg" type="text" value="${escapeHtml(st.maintenanceMessage || "")}" /></div>
+            <label class="auth-check-row"><input id="adm-set-tver" type="checkbox" ${st.teacherVerificationRequired ? "checked" : ""} /> <span>Require Admin Approval for New Teacher Registrations</span></label>
+            <label class="auth-check-row"><input id="adm-set-notif" type="checkbox" ${st.notificationsEnabled !== false ? "checked" : ""} /> <span>Enable Platform Notifications</span></label>
+            <div class="form-group"><label>Auto-Logout Inactivity Timeout (minutes)</label><input id="adm-set-timeout" type="number" min="1" max="120" value="${Number(st.inactivityTimeoutMinutes) || 15}" /></div>
+            <div class="form-group"><label>Custom Privacy Policy Text</label><textarea id="adm-set-privacy" rows="3" style="padding:9px;border:1px solid var(--border);border-radius:8px;background:var(--bg-page);color:var(--text);">${escapeHtml(st.privacyPolicyText || "")}</textarea></div>
+            <div class="form-group"><label>Custom Terms Text</label><textarea id="adm-set-terms" rows="3" style="padding:9px;border:1px solid var(--border);border-radius:8px;background:var(--bg-page);color:var(--text);">${escapeHtml(st.termsText || "")}</textarea></div>
+            <div><button type="button" class="btn-primary btn-sm" onclick="adminSaveSettings()">Save Platform Settings</button></div>
+          </div>
+        `;
+      }
+
+      el.innerHTML = `
+        <div class="admin-mobile-bar">
+          <strong>Admin Panel</strong>
+          <button type="button" class="btn-outline btn-sm" onclick="toggleAdminMobileNav()">${adminMobileNavOpen ? "Close Menu" : "Menu"}</button>
+        </div>
+        <div class="admin-shell">
+          <aside class="admin-sidebar ${adminMobileNavOpen ? "open" : ""}">
+            ${navItems.map((item) => `
+              <button type="button" class="admin-nav-btn ${tab === item.id ? "active" : ""}" onclick="switchAdminTab('${item.id}')">${item.label}</button>
+            `).join("")}
+            <button type="button" class="admin-nav-btn danger" onclick="signOutUser()">Logout</button>
+          </aside>
+          <div class="admin-main">${mainHtml}</div>
         </div>
       `;
       const rstBtn = document.getElementById("btn-reset-rl-admin");
       if (rstBtn) {
         rstBtn.onclick = () => {
           localStorage.setItem("vargdesk_rl_window", JSON.stringify({ windowStart: Date.now(), count: 0, blockedCount: 0 }));
-          showToast("Rate limit counter reset.");
           renderHomeContent();
         };
       }
@@ -1941,7 +2489,14 @@
     }
 
     const isTeacher = state.user.role === "teacher";
-    el.innerHTML = `
+    if (platformPublicConfig && platformPublicConfig.maintenanceMode) {
+      el.innerHTML = `<div class="card" style="padding:28px;text-align:center;"><h3>Maintenance Mode</h3><p style="color:var(--muted);margin-top:8px;">${escapeHtml(platformPublicConfig.maintenanceMessage || "App is under maintenance.")}</p></div>`;
+      return;
+    }
+    const activeBanner = platformPublicConfig && Array.isArray(platformPublicConfig.banners) && platformPublicConfig.banners[0]
+      ? `<div class="platform-banner-bar"><span>${escapeHtml(platformPublicConfig.banners[0].text)}</span></div>`
+      : "";
+    el.innerHTML = activeBanner + `
       <div class="card banner">
         <div><h2>Live Classroom</h2></div>
         <button type="button" id="home-join-live-btn" data-batch-id="${escapeHtml(getHomeLiveBatchId())}" class="${getJoinBtnClass(getHomeLiveBatchId(), isTeacher)}" onclick="openLiveWindow(this.getAttribute('data-batch-id') || state.selectedBatchId, event)">
