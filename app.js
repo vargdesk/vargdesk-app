@@ -1109,7 +1109,8 @@
                 </label>
               ` : ""}
 
-              <button type="submit" class="vd-ig-btn">
+              <div id="auth-inline-error" class="hidden" style="font-size:12.5px;color:var(--brick);background:var(--brick-soft);padding:8px 10px;border-radius:6px;text-align:center;"></div>
+              <button type="submit" id="auth-submit-btn" class="vd-ig-btn">
                 ${isForgot ? "Reset Password" : isSignup ? "Sign up" : "Log in"}
               </button>
 
@@ -1182,9 +1183,25 @@
       }
     };
 
+    const setAuthError = (msg) => {
+      const box = document.getElementById("auth-inline-error");
+      if (!box) return;
+      if (msg) {
+        box.textContent = msg;
+        box.classList.remove("hidden");
+      } else {
+        box.textContent = "";
+        box.classList.add("hidden");
+      }
+    };
+
     document.getElementById("vargdesk-auth-form").onsubmit = async (e) => {
       e.preventDefault();
-      if (!checkRateLimit("authenticating")) return;
+      setAuthError("");
+      if (!checkRateLimit("authenticating")) {
+        setAuthError("Too many requests. Please wait a few minutes.");
+        return;
+      }
 
       const identifier = (document.getElementById("auth-identifier")?.value || "").trim();
       const password = document.getElementById("auth-password")?.value || "";
@@ -1200,6 +1217,7 @@
           state.authMode = "login";
           renderAuthScreen();
         } catch (err) {
+          setAuthError(err.message);
           showToast(err.message);
         }
         return;
@@ -1207,37 +1225,55 @@
 
       const cap = (document.getElementById("auth-captcha-input")?.value || "").trim().toUpperCase();
       if (cap !== captchaCode) {
+        setAuthError("Incorrect CAPTCHA code. Please try again.");
         showToast("Incorrect CAPTCHA code.");
         drawCaptcha();
         return;
       }
 
       const proceedAuth = async () => {
+        const submitBtn = document.getElementById("auth-submit-btn");
+        const origText = submitBtn ? submitBtn.textContent : "Log in";
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Please wait...";
+        }
         try {
           if (state.authMode === "login") {
-            if (contactChannel === "email") {
+            if (identifier.includes("@")) {
               try {
                 const adminRes = await apiFetch("/api/admin/login", {
                   method: "POST",
                   body: JSON.stringify({ email: identifier.toLowerCase(), password })
                 });
-                if (adminRes && adminRes.ok) {
+                if (adminRes && adminRes.ok && adminRes.user) {
                   state.user = adminRes.user;
                   saveState();
-                  await syncFromBackend();
                   tourLoginFlag = true;
                   goHome();
+                  syncFromBackend().then(() => {
+                    if (state.user?.role === "admin" && !document.getElementById("screen-home")?.classList.contains("hidden")) {
+                      renderHomeContent();
+                    }
+                  }).catch(() => { });
                   return;
                 }
               } catch (adminErr) {
-                if (/failed to fetch|network|configured|rate limit/i.test(adminErr.message || "")) {
-                  showToast(adminErr.message);
+                const msg = adminErr.message || "";
+                if (/failed to fetch|network|configured|rate limit|502|503|504/i.test(msg)) {
+                  setAuthError(msg);
+                  showToast(msg);
                   return;
                 }
               }
             }
 
-            if (!otp) { showToast("Please enter your 6-digit OTP (or check Admin email/password)."); return; }
+            if (!otp) {
+              const msg = "Enter your 6-digit OTP, or check your Admin email and password.";
+              setAuthError(msg);
+              showToast(msg);
+              return;
+            }
             const res = await apiFetch("/api/auth/login", {
               method: "POST",
               body: JSON.stringify({ identifier, password, otp })
@@ -1281,7 +1317,13 @@
             goHome();
           }
         } catch (err) {
+          setAuthError(err.message);
           showToast(err.message);
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = origText;
+          }
         }
       };
 
