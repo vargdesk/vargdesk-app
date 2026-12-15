@@ -728,13 +728,9 @@
     }, 1150);
   }
 
-  function showToast(msg) {
+  function showToast() {
     const el = document.getElementById("toast");
-    if (!el) return;
-    el.textContent = msg;
-    el.classList.remove("hidden");
-    clearTimeout(el._t);
-    el._t = setTimeout(() => el.classList.add("hidden"), 4000);
+    if (el) el.classList.add("hidden");
   }
 
   function applyTheme() {
@@ -786,8 +782,15 @@
   let liveStatusPollTimer = null;
   let watchSocket = null;
 
+  function getHomeLiveBatchId() {
+    const preferred = state.selectedBatchId || (state.batches && state.batches[0] && state.batches[0].id) || "";
+    if (preferred && liveBatchesSet.has(String(preferred))) return String(preferred);
+    const anyLive = (state.batches || []).map((b) => String(b.id || "")).find((id) => id && liveBatchesSet.has(id));
+    return anyLive || preferred || "b1";
+  }
+
   function isBatchLive(batchId) {
-    const bid = batchId || state.selectedBatchId || (state.batches && state.batches[0] && state.batches[0].id) || "";
+    const bid = batchId || getHomeLiveBatchId();
     if (!bid) return false;
     return liveBatchesSet.has(String(bid));
   }
@@ -802,8 +805,9 @@
     if (!state.user || state.user.role === "teacher") return;
     const homeBtn = document.getElementById("home-join-live-btn");
     if (homeBtn) {
-      const targetId = homeBtn.getAttribute("data-batch-id") || state.selectedBatchId || (state.batches && state.batches[0] && state.batches[0].id) || "";
+      const targetId = getHomeLiveBatchId();
       const live = isBatchLive(targetId);
+      homeBtn.setAttribute("data-batch-id", targetId);
       homeBtn.classList.toggle("btn-join-live", live);
       homeBtn.classList.toggle("btn-join-waiting", !live);
     }
@@ -1349,6 +1353,7 @@
       setActiveDock("nav-btn-home");
       showOnlyScreen("screen-home");
       renderHomeContent();
+      startLiveStatusWatcher();
       if (state.user?.role === "teacher" && state.needsCoachingSetup) openCoachingSetupModal();
       setTimeout(maybeStartTour, 450);
     }, ev, false, false);
@@ -1516,7 +1521,7 @@
     el.innerHTML = `
       <div class="card banner">
         <div><h2>Live Classroom</h2></div>
-        <button type="button" id="home-join-live-btn" data-batch-id="${escapeHtml(state.selectedBatchId || (state.batches && state.batches[0] && state.batches[0].id) || "")}" class="${getJoinBtnClass(state.selectedBatchId, isTeacher)}" onclick="openLiveWindow(state.selectedBatchId, event)">
+        <button type="button" id="home-join-live-btn" data-batch-id="${escapeHtml(getHomeLiveBatchId())}" class="${getJoinBtnClass(getHomeLiveBatchId(), isTeacher)}" onclick="openLiveWindow(this.getAttribute('data-batch-id') || state.selectedBatchId, event)">
           ${isTeacher ? "Start Live Class" : "Join Live Class"}
         </button>
       </div>
@@ -3692,15 +3697,15 @@
 
   window.openLiveWindow = async function (batchId, ev) {
     if (!checkRateLimit("opening live classroom")) return;
-    const targetBatchId = batchId || state.selectedBatchId || (state.batches && state.batches[0] && state.batches[0].id) || "";
+    const targetBatchId = String(batchId || state.selectedBatchId || (state.batches && state.batches[0] && state.batches[0].id) || "b1");
     if (state.user?.role !== "teacher") {
       if (!isBatchLive(targetBatchId)) await refreshLiveStatus();
-      if (!isBatchLive(targetBatchId)) {
-        showToast("Class has not started yet. Button will turn green when your teacher starts.");
-        return;
-      }
+      const liveId = isBatchLive(targetBatchId) ? targetBatchId : (isBatchLive(getHomeLiveBatchId()) ? getHomeLiveBatchId() : "");
+      if (!liveId) return;
+      state.selectedBatchId = liveId;
+    } else {
+      state.selectedBatchId = targetBatchId;
     }
-    if (batchId) state.selectedBatchId = batchId;
     state.live.open = true;
     state.live.students = [];
     state.live.chatMessages = [];

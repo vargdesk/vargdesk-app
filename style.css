@@ -1591,15 +1591,7 @@ input:focus {
 }
 
 .toast {
-    position: fixed;
-    bottom: 80px;
-    right: 20px;
-    z-index: 60;
-    background: var(--primary);
-    color: #fff;
-    padding: 10px 16px;
-    border-radius: 8px;
-    font-size: 13px;
+    display: none !important;
 }
 
 @media (max-width: 768px) {
