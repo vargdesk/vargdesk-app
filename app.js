@@ -1260,7 +1260,7 @@
                 }
               } catch (adminErr) {
                 const msg = adminErr.message || "";
-                if (/failed to fetch|network|configured|rate limit|502|503|504/i.test(msg)) {
+                if (!/Not an admin account/i.test(msg)) {
                   setAuthError(msg);
                   showToast(msg);
                   return;
