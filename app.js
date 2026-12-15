@@ -200,10 +200,257 @@
     return true;
   }
 
+  let isAppOffline = false;
+  let wasAppOffline = false;
+  let offlineProbeTimer = null;
+  let offlineCheckInFlight = false;
+
+  function ensureNoInternetOverlay() {
+    let overlay = document.getElementById("no-internet-overlay");
+    if (overlay) return overlay;
+    overlay = document.createElement("div");
+    overlay.id = "no-internet-overlay";
+    overlay.className = "no-internet-overlay hidden";
+    overlay.setAttribute("role", "alertdialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-labelledby", "no-internet-title");
+    overlay.setAttribute("aria-describedby", "no-internet-desc");
+    overlay.innerHTML = `
+      <div class="card no-internet-card">
+        <div class="no-internet-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="2" y1="2" x2="22" y2="22" />
+            <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+            <path d="M5 12.859a10 10 0 0 1 5.17-2.69" />
+            <path d="M10.71 5.058A16 16 0 0 1 22.58 9" />
+            <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88" />
+            <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55" />
+            <line x1="12" y1="20" x2="12.01" y2="20" />
+          </svg>
+        </div>
+        <h3 id="no-internet-title">No Internet Connection</h3>
+        <p id="no-internet-desc" class="no-internet-desc">
+          Your device is currently offline. All VargDesk features are paused until your internet connection is restored.
+        </p>
+        <div id="no-internet-status" class="no-internet-status">Waiting for network...</div>
+        <button type="button" id="no-internet-retry-btn" class="btn-primary" onclick="retryNetworkConnection()">
+          Retry Connection
+        </button>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    return overlay;
+  }
+
+  function setBackgroundInert(locked) {
+    const children = Array.from(document.body.children || []);
+    children.forEach((el) => {
+      if (!el || el.id === "no-internet-overlay" || el.id === "toast") return;
+      if ("inert" in el) {
+        el.inert = Boolean(locked);
+      }
+      if (locked) {
+        el.setAttribute("aria-hidden", "true");
+      } else {
+        el.removeAttribute("aria-hidden");
+      }
+    });
+  }
+
+  function updateOfflineStatusText(msg) {
+    const statusEl = document.getElementById("no-internet-status");
+    if (statusEl) statusEl.textContent = msg;
+  }
+
+  // Freeze live-class media while offline; restore on reconnect
+  function setLiveMediaPausedForOffline(paused) {
+    try {
+      if (typeof localStream !== "undefined" && localStream) {
+        localStream.getAudioTracks().forEach((t) => (t.enabled = paused ? false : state.live.mic !== false));
+        localStream.getVideoTracks().forEach((t) => (t.enabled = paused ? false : state.live.cam !== false));
+      }
+      if (typeof mediaRecorder !== "undefined" && mediaRecorder) {
+        if (paused && mediaRecorder.state === "recording") mediaRecorder.pause();
+        else if (!paused && mediaRecorder.state === "paused") mediaRecorder.resume();
+      }
+      document.querySelectorAll("#live-window video, #live-window audio, audio[id^='remote-audio-'], #remote-teacher-audio").forEach((m) => {
+        if (paused) {
+          if (!m.paused) { m.dataset.vdWasPlaying = "1"; m.pause(); }
+        } else if (m.dataset.vdWasPlaying) {
+          delete m.dataset.vdWasPlaying;
+          m.play().catch(() => { });
+        }
+      });
+      if ("speechSynthesis" in window) {
+        if (paused) window.speechSynthesis.pause();
+        else if (typeof dictationPaused === "undefined" || !dictationPaused) window.speechSynthesis.resume();
+      }
+    } catch (e) { }
+  }
+
+  function setOfflineBlocked(offline, statusMsg) {
+    const overlay = ensureNoInternetOverlay();
+    isAppOffline = Boolean(offline);
+    if (isAppOffline) {
+      wasAppOffline = true;
+      overlay.classList.remove("hidden");
+      document.body.classList.add("app-offline-locked");
+      setBackgroundInert(true);
+      setLiveMediaPausedForOffline(true);
+      updateOfflineStatusText(statusMsg || "Waiting for network...");
+      if (!offlineProbeTimer) {
+        offlineProbeTimer = setInterval(() => {
+          if (isAppOffline && navigator.onLine) {
+            verifyNetworkAndRecover(false);
+          }
+        }, 4000);
+      }
+    } else {
+      overlay.classList.add("hidden");
+      document.body.classList.remove("app-offline-locked");
+      setBackgroundInert(false);
+      setLiveMediaPausedForOffline(false);
+      if (offlineProbeTimer) {
+        clearInterval(offlineProbeTimer);
+        offlineProbeTimer = null;
+      }
+      if (wasAppOffline) {
+        wasAppOffline = false;
+        if (typeof showToast === "function") {
+          showToast("Internet connection restored.");
+        }
+        if (state && state.user && typeof syncFromBackend === "function") {
+          syncFromBackend().catch(() => { });
+        }
+      }
+    }
+  }
+
+  async function probeUrl(url) {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
+    try {
+      await fetch(url + (url.includes("?") ? "&" : "?") + "_=" + Date.now(), {
+        method: "GET",
+        mode: "no-cors",
+        cache: "no-store",
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function hasRealInternet() {
+    if (!navigator.onLine) return false;
+    if (await probeUrl("https://clients3.google.com/generate_204")) return true;
+    return probeUrl("https://www.cloudflare.com/cdn-cgi/trace");
+  }
+
+  async function verifyNetworkAndRecover(manual) {
+    if (offlineCheckInFlight) return;
+    offlineCheckInFlight = true;
+    const retryBtn = document.getElementById("no-internet-retry-btn");
+    if (manual && retryBtn) {
+      retryBtn.disabled = true;
+      retryBtn.textContent = "Checking...";
+      updateOfflineStatusText("Checking internet connection...");
+    }
+    try {
+      const connected = await hasRealInternet();
+      if (connected) {
+        setOfflineBlocked(false);
+      } else {
+        const msg = navigator.onLine
+          ? "Network connected, but no internet access yet."
+          : "No internet detected. Turn on Wi-Fi or mobile data.";
+        setOfflineBlocked(true, msg);
+      }
+    } finally {
+      offlineCheckInFlight = false;
+      if (retryBtn) {
+        retryBtn.disabled = false;
+        retryBtn.textContent = "Retry Connection";
+      }
+    }
+  }
+
+  window.retryNetworkConnection = function () {
+    verifyNetworkAndRecover(true);
+  };
+
+  function blockEventWhenOffline(e) {
+    if (!isAppOffline) return;
+    const overlay = document.getElementById("no-internet-overlay");
+    if (overlay && overlay.contains(e.target)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (typeof e.stopImmediatePropagation === "function") {
+      e.stopImmediatePropagation();
+    }
+  }
+
+  function initNetworkGuard() {
+    ensureNoInternetOverlay();
+    ["click", "mousedown", "mouseup", "touchstart", "touchend", "keydown", "keyup", "submit"].forEach((evt) => {
+      document.addEventListener(evt, blockEventWhenOffline, true);
+    });
+    window.addEventListener("offline", () => {
+      setOfflineBlocked(true, "No internet detected. Turn on Wi-Fi or mobile data.");
+    });
+    window.addEventListener("online", () => {
+      verifyNetworkAndRecover(false);
+    });
+    window.addEventListener("focus", () => {
+      if (!navigator.onLine) {
+        setOfflineBlocked(true, "No internet detected. Turn on Wi-Fi or mobile data.");
+      } else if (isAppOffline) {
+        verifyNetworkAndRecover(false);
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        if (!navigator.onLine) {
+          setOfflineBlocked(true, "No internet detected. Turn on Wi-Fi or mobile data.");
+        } else if (isAppOffline) {
+          verifyNetworkAndRecover(false);
+        }
+      }
+    });
+    if (!navigator.onLine) {
+      setOfflineBlocked(true, "No internet detected. Turn on Wi-Fi or mobile data.");
+    } else {
+      verifyNetworkAndRecover(false);
+    }
+    // Heartbeat: detect "connected to Wi-Fi but no internet" while the app is in use
+    setInterval(() => {
+      if (!isAppOffline && document.visibilityState === "visible") {
+        verifyNetworkAndRecover(false);
+      }
+    }, 10000);
+  }
+
   async function apiFetch(path, options) {
+    if (!navigator.onLine || isAppOffline) {
+      setOfflineBlocked(true, "No internet detected. Turn on Wi-Fi or mobile data.");
+      throw new Error("No internet connection");
+    }
     const opts = Object.assign({ method: "GET" }, options || {});
     opts.headers = Object.assign({ "Content-Type": "application/json", "x-device-id": getDeviceId() }, opts.headers || {});
-    const res = await fetch(`${API_BASE_URL}${path}`, opts);
+    let res;
+    try {
+      res = await fetch(`${API_BASE_URL}${path}`, opts);
+    } catch (err) {
+      if (!navigator.onLine) {
+        setOfflineBlocked(true, "No internet detected. Turn on Wi-Fi or mobile data.");
+      } else {
+        verifyNetworkAndRecover(false);
+      }
+      throw err;
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
     return data;
@@ -220,6 +467,8 @@
     dark: false,
     accentColor: "#2C4A6E",
     nanoEnabled: true,
+    tourEnabled: true,
+    tourSeenVersion: 0,
     coachingName: "VargDesk Coaching",
     batches: [],
     assignments: [],
@@ -236,7 +485,9 @@
       sharing: false,
       recording: false,
       locked: false,
-      capacity: 50,
+      capacity: 30,
+      videoQuality: "1080",
+      viewQuality: "auto",
       camFacingMode: "environment",
       camFacing: "Back Camera · Notebook",
       rotated: false,
@@ -812,6 +1063,7 @@
                   state.user = adminRes.user;
                   saveState();
                   await syncFromBackend();
+                  tourLoginFlag = true;
                   goHome();
                   return;
                 }
@@ -832,6 +1084,7 @@
             if (signupRole === "teacher") state.needsCoachingSetup = true;
             saveState();
             await syncFromBackend();
+            tourLoginFlag = true;
             goHome();
             if (signupRole === "teacher") openCoachingSetupModal();
           } else {
@@ -862,6 +1115,7 @@
             state.user = res.user;
             saveState();
             await syncFromBackend();
+            tourLoginFlag = true;
             goHome();
           }
         } catch (err) {
@@ -1014,6 +1268,7 @@
       showOnlyScreen("screen-home");
       renderHomeContent();
       if (state.user?.role === "teacher" && state.needsCoachingSetup) openCoachingSetupModal();
+      setTimeout(maybeStartTour, 450);
     }, ev, false, false);
   };
 
@@ -1740,7 +1995,12 @@
             </div>
           </div>
           <p style="font-size:13px;color:var(--muted);">Built for focused live classes, inbuilt Jamboard whiteboard, 5-mode assignments, silent focus tracking, and DPDP Act 2023 compliance.</p>
+          <div class="setting-row">
+            <div><strong>App Roadmap Tour</strong><div style="font-size:12px;color:var(--muted);">Show the feature roadmap after every login and after app updates</div></div>
+            <div class="toggle-track ${state.tourEnabled !== false ? "on" : ""}" onclick="toggleAppTour()"><div class="toggle-thumb"></div></div>
+          </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+            <button type="button" class="btn-outline btn-sm" onclick="replayAppTour()">Replay Roadmap</button>
             <button type="button" class="btn-outline btn-sm" onclick="openVideoGuide()">Watch App Overview &amp; Install Guide</button>
             <button type="button" class="btn-outline btn-sm" onclick="checkForAppUpdate(true)">Check for Updates</button>
           </div>
@@ -1897,6 +2157,259 @@
     renderAuthScreen();
   };
 
+  // ===== App Tour / Roadmap (spotlight) =====
+  const TOUR_VERSION = 2; // bump this number to show the roadmap again to everyone after a future update
+  let tourLoginFlag = false;
+  let tourActive = false;
+  let tourStepIndex = 0;
+  let tourSteps = [];
+  let tourRetryTimer = null;
+
+  const TOUR_ICONS = {
+    wave: '<path d="M12 2l2.4 6.9H22l-6 4.4 2.3 7L12 16l-6.3 4.3 2.3-7-6-4.4h7.6z"/>',
+    batch: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8"/><path d="m16 7 3 3"/>',
+    assign: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6M9 16h4"/>',
+    live: '<path d="m22 8-6 4 6 4V8z"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+    att: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="m9 14 2 2 4-4"/>',
+    play: '<circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/>',
+    user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+    shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'
+  };
+
+  // Each step can point at a real button; if that button is not on screen the card is simply centered.
+  const TOUR_TARGETS = {
+    newBatch: () => document.querySelector('#screen-home button[onclick*="modal-batch"]'),
+    liveBtn: () => document.querySelector('#screen-home button[onclick^="openLiveWindow"]'),
+    joinCard: () => document.getElementById("join-batch-code-input")?.closest(".card"),
+    firstBatch: () => document.querySelector("#screen-home .batch-grid .batch-card"),
+    navRecordings: () => document.getElementById("nav-btn-recordings"),
+    navAttendance: () => document.getElementById("nav-btn-attendance"),
+    navSettings: () => document.getElementById("nav-btn-settings"),
+    adminStats: () => document.querySelector("#screen-home .stats-row"),
+    adminReset: () => document.getElementById("btn-reset-rl-admin")
+  };
+
+  function buildTourSteps(role, firstName) {
+    const hi = firstName ? "Welcome to VargDesk, " + firstName + "!" : "Welcome to VargDesk!";
+    if (role === "teacher") {
+      return [
+        { icon: "wave", title: hi, desc: "Let us walk you through the app. We will point at each button so you know exactly where everything is.", points: ["Create batches and share Batch IDs", "Run and record live classes", "Track attendance"] },
+        { icon: "batch", target: "newBatch", title: "Create your batch", desc: "Tap this button to make a batch (a group of students). Each batch gets a Batch ID like VD-1201 that you share with students so they can join." },
+        { icon: "assign", target: "firstBatch", title: "Open a batch for assignments", desc: "Tap any batch to open it. Inside you will find Students, Assignments and Attendance & Focus.", points: ["Publish MCQ, fill in the blank, match the column and more", "Students can answer by typing or with a notebook photo"] },
+        { icon: "live", target: "liveBtn", title: "Start a live class", desc: "Tap here to begin teaching. You get a camera, whiteboard, screen share and chat, and you can see who raised a hand.", points: ["Use REC during class to record the lesson", "Set a room limit or lock the room when needed"] },
+        { icon: "play", target: "navRecordings", title: "Recordings", desc: "Every class you record is saved here, so students can rewatch lessons any time." },
+        { icon: "att", target: "navAttendance", title: "Attendance & Focus", desc: "Attendance is tracked automatically during live classes. Open this to see who joined and how focused they stayed." },
+        { icon: "settings", target: "navSettings", title: "Your profile & settings", desc: "Add a profile photo, switch to dark mode, change your coaching name, or replay this roadmap. You can also turn this roadmap off from here (Appearance tab)." }
+      ];
+    }
+    if (role === "admin") {
+      return [
+        { icon: "wave", title: hi, desc: "A quick tour of the Admin Control Center.", points: [] },
+        { icon: "shield", target: "adminStats", title: "Platform overview", desc: "See total students and batches across the whole platform at a glance." },
+        { icon: "shield", target: "adminReset", title: "Reset rate limit", desc: "If this device gets rate limited, tap here to reset it." },
+        { icon: "settings", target: "navSettings", title: "Settings", desc: "Change appearance, check for updates, replay this roadmap, or turn it off (Appearance tab)." }
+      ];
+    }
+    return [
+      { icon: "wave", title: hi, desc: "Let us walk you through the app. We will point at each button so you know exactly where everything is.", points: ["Join your teacher's batch", "Attend live classes and finish assignments", "Rewatch recordings any time"] },
+      { icon: "key", target: "joinCard", title: "Join your batch", desc: "Ask your teacher for the Batch ID (like VD-1201), type it here and tap Join Batch. Your class will appear below." },
+      { icon: "assign", target: "firstBatch", title: "Assignments", desc: "Tap your batch to open it. Under Assignments you will see the work your teacher has published.", points: ["Answer MCQ, fill in the blank and match questions", "Submit descriptive answers by typing or with a notebook photo"] },
+      { icon: "live", target: "liveBtn", title: "Join live classes", desc: "When your teacher goes live, tap this button to join.", points: ["Raise your hand to ask a question", "Attendance is recorded automatically, so keep the app open and in focus"] },
+      { icon: "play", target: "navRecordings", title: "Recordings", desc: "Missed a class? Watch recorded lessons here whenever you like." },
+      { icon: "settings", target: "navSettings", title: "Your profile & settings", desc: "Add a profile photo, switch to dark mode, or replay this roadmap. You can also turn this roadmap off from here (Appearance tab)." }
+    ];
+  }
+
+  function resolveTourTarget(step) {
+    if (!step || !step.target) return null;
+    let el = null;
+    try { el = TOUR_TARGETS[step.target] ? TOUR_TARGETS[step.target]() : null; } catch (e) { el = null; }
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) return null;
+    return el;
+  }
+
+  function layoutTour() {
+    const overlay = document.getElementById("app-tour-overlay");
+    const spot = document.getElementById("tour-spot");
+    const card = document.getElementById("tour-card");
+    const arrow = document.getElementById("tour-arrow");
+    if (!overlay || !spot || !card || !tourActive) return;
+    const el = resolveTourTarget(tourSteps[tourStepIndex]);
+    if (!el) {
+      overlay.classList.remove("has-spot");
+      spot.style.display = "none";
+      card.classList.remove("anchored");
+      card.style.left = "";
+      card.style.top = "";
+      if (arrow) arrow.style.display = "none";
+      return;
+    }
+    if (!el.closest("#app-header")) { try { el.scrollIntoView({ block: "center" }); } catch (e) { } }
+    const r = el.getBoundingClientRect();
+    const pad = 6;
+    overlay.classList.add("has-spot");
+    spot.style.display = "block";
+    spot.style.left = (r.left - pad) + "px";
+    spot.style.top = (r.top - pad) + "px";
+    spot.style.width = (r.width + pad * 2) + "px";
+    spot.style.height = (r.height + pad * 2) + "px";
+
+    card.classList.add("anchored");
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const cw = card.offsetWidth;
+    const ch = card.offsetHeight;
+    const gap = 16;
+    const margin = 12;
+    const spaceBelow = vh - (r.bottom + pad) - margin;
+    const spaceAbove = r.top - pad - margin;
+    let top;
+    let placement = "none";
+    if (spaceBelow >= ch + gap) { top = r.bottom + pad + gap; placement = "below"; }
+    else if (spaceAbove >= ch + gap) { top = r.top - pad - gap - ch; placement = "above"; }
+    else { top = Math.max(margin, vh - ch - margin); }
+    const left = Math.min(Math.max(r.left + r.width / 2 - cw / 2, margin), Math.max(margin, vw - cw - margin));
+    card.style.left = left + "px";
+    card.style.top = top + "px";
+    if (arrow) {
+      if (placement === "none") {
+        arrow.style.display = "none";
+      } else {
+        arrow.style.display = "block";
+        arrow.className = "tour-arrow " + (placement === "below" ? "up" : "down");
+        const ax = Math.min(Math.max(r.left + r.width / 2 - left - 8, 18), cw - 34);
+        arrow.style.left = ax + "px";
+      }
+    }
+  }
+
+  function renderTour() {
+    const card = document.getElementById("tour-card");
+    if (!card) return;
+    const step = tourSteps[tourStepIndex];
+    const total = tourSteps.length;
+    const last = tourStepIndex === total - 1;
+    const pct = Math.round(((tourStepIndex + 1) / total) * 100);
+
+    let dots = "";
+    for (let i = 0; i < total; i++) {
+      const cls = i < tourStepIndex ? "done" : i === tourStepIndex ? "current" : "";
+      dots += `<button type="button" class="tour-dot ${cls}" onclick="tourGo(${i})" aria-label="Go to step ${i + 1}">${i < tourStepIndex ? "&#10003;" : i + 1}</button>`;
+      if (i < total - 1) dots += `<span class="tour-line ${i < tourStepIndex ? "done" : ""}"></span>`;
+    }
+
+    card.innerHTML = `
+      <span id="tour-arrow" class="tour-arrow" style="display:none;"></span>
+      <div class="tour-body">
+        <div class="tour-top">
+          <span class="tour-step-count">Step ${tourStepIndex + 1} of ${total}</span>
+          <button type="button" class="tour-skip" onclick="skipAppTour()">${last ? "Close" : "Skip"}</button>
+        </div>
+        <div class="tour-progress"><div class="tour-progress-fill" style="width:${pct}%;"></div></div>
+        <div class="tour-head">
+          <div class="tour-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TOUR_ICONS[step.icon] || TOUR_ICONS.wave}</svg>
+          </div>
+          <h3 id="tour-title" class="tour-title">${escapeHtml(step.title)}</h3>
+        </div>
+        <p class="tour-desc">${escapeHtml(step.desc)}</p>
+        ${step.points && step.points.length ? `<ul class="tour-points">${step.points.map((pt) => `<li>${escapeHtml(pt)}</li>`).join("")}</ul>` : ""}
+        <div class="tour-dots">${dots}</div>
+        <div class="tour-actions">
+          ${tourStepIndex > 0 ? `<button type="button" class="btn-outline" onclick="tourBack()">Back</button>` : ""}
+          <button type="button" id="tour-next-btn" class="btn-primary" onclick="tourNext()">${last ? "Get Started" : "Next"}</button>
+        </div>
+      </div>
+    `;
+    layoutTour();
+    clearTimeout(tourRetryTimer);
+    // re-measure once the page has settled (animations, late-rendered buttons)
+    tourRetryTimer = setTimeout(layoutTour, 350);
+    const nextBtn = document.getElementById("tour-next-btn");
+    if (nextBtn) nextBtn.focus({ preventScroll: true });
+  }
+
+  function onTourKey(e) {
+    if (!tourActive) return;
+    if (e.key === "Escape") { skipAppTour(); }
+    else if (e.key === "ArrowRight") { tourNext(); }
+    else if (e.key === "ArrowLeft") { tourBack(); }
+  }
+
+  function startTour() {
+    if (tourActive || !state.user) return;
+    const firstName = String(state.user.name || "").trim().split(/\s+/)[0] || "";
+    tourSteps = buildTourSteps(state.user.role, firstName);
+    tourStepIndex = 0;
+    tourActive = true;
+    let overlay = document.getElementById("app-tour-overlay");
+    if (overlay) overlay.remove();
+    overlay = document.createElement("div");
+    overlay.id = "app-tour-overlay";
+    overlay.className = "tour-overlay";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-labelledby", "tour-title");
+    overlay.innerHTML = '<div id="tour-spot" class="tour-spot" style="display:none;"></div><div id="tour-card" class="card tour-card"></div>';
+    document.body.appendChild(overlay);
+    document.addEventListener("keydown", onTourKey);
+    window.addEventListener("resize", layoutTour);
+    renderTour();
+    if (isAppOffline) setBackgroundInert(true);
+  }
+
+  function closeTour() {
+    tourActive = false;
+    clearTimeout(tourRetryTimer);
+    document.removeEventListener("keydown", onTourKey);
+    window.removeEventListener("resize", layoutTour);
+    document.getElementById("app-tour-overlay")?.remove();
+    state.tourSeenVersion = TOUR_VERSION;
+    saveState();
+  }
+
+  function maybeStartTour() {
+    const login = tourLoginFlag;
+    tourLoginFlag = false;
+    if (tourActive || !state.user || state.tourEnabled === false) return;
+    if (isAppOffline) { tourLoginFlag = login; return; }
+    if (login || (state.tourSeenVersion || 0) < TOUR_VERSION) startTour();
+  }
+
+  window.tourNext = function () {
+    if (!tourActive) return;
+    if (tourStepIndex >= tourSteps.length - 1) { closeTour(); return; }
+    tourStepIndex++;
+    renderTour();
+  };
+  window.tourBack = function () {
+    if (!tourActive || tourStepIndex === 0) return;
+    tourStepIndex--;
+    renderTour();
+  };
+  window.tourGo = function (i) {
+    if (!tourActive || i < 0 || i >= tourSteps.length) return;
+    tourStepIndex = i;
+    renderTour();
+  };
+  window.skipAppTour = function () { if (tourActive) closeTour(); };
+  window.replayAppTour = function () {
+    if (tourActive) return;
+    // the roadmap points at buttons on the home screen, so go there first
+    window.goHome();
+    setTimeout(startTour, 700);
+  };
+  window.toggleAppTour = function () {
+    state.tourEnabled = state.tourEnabled === false;
+    saveState();
+    renderSettingsContent();
+    showToast(state.tourEnabled ? "Roadmap tour turned on." : "Roadmap tour turned off.");
+  };
+
   function loadSocketIoScript() {
     return new Promise((resolve, reject) => {
       if (window.io) return resolve(window.io);
@@ -1915,17 +2428,116 @@
     });
   }
 
+  // ---- Adaptive live video quality ----
+  // The teacher uploads one separate copy of the video to every student, so the per-student
+  // quality is scaled down as more students join to keep the phone and its uplink healthy.
+  // Teacher-selectable camera quality. 1080p is the minimum: resolution is never scaled below the
+  // selected level. When the network or phone is under pressure only frame rate / bitrate are reduced.
+  const LIVE_QUALITY_LEVELS = {
+    "1080": { w: 1920, h: 1080, label: "1080p (Full HD)", budget: 12000000, min: 1200000, max: 3000000 },
+    "1440": { w: 2560, h: 1440, label: "1440p (2K)", budget: 18000000, min: 2000000, max: 5000000 },
+    "2160": { w: 3840, h: 2160, label: "2160p (4K)", budget: 28000000, min: 3500000, max: 8000000 }
+  };
+  let liveCpuFpsFactor = 1;
+  let liveGovernorTimer = null;
+
+  function getLiveQualityKey() {
+    const k = String(state.live.videoQuality || "1080");
+    return LIVE_QUALITY_LEVELS[k] ? k : "1080";
+  }
+
+  function getLiveVideoProfile(peerCount, track) {
+    const q = LIVE_QUALITY_LEVELS[getLiveQualityKey()];
+    const n = Math.max(1, peerCount);
+    const baseFps = n <= 3 ? 30 : n <= 6 ? 24 : 15;
+    let scale = 1;
+    try {
+      const st = track && typeof track.getSettings === "function" ? track.getSettings() : null;
+      const shortSide = st && st.width && st.height ? Math.min(st.width, st.height) : 0;
+      if (shortSide) scale = Math.max(1, shortSide / q.h); // only ever trims an oversized capture down to the chosen level
+    } catch (e) { }
+    return {
+      bitrate: Math.max(q.min, Math.min(q.max, Math.floor(q.budget / n))),
+      fps: Math.max(10, Math.round(baseFps * liveCpuFpsFactor)),
+      scale
+    };
+  }
+
   function boostVideoSenderQuality(sender) {
     if (!sender || typeof sender.getParameters !== "function" || typeof sender.setParameters !== "function") return;
     try {
+      const prof = getLiveVideoProfile(peerConnections.size, sender.track);
       const params = sender.getParameters();
       if (!params.encodings || !params.encodings.length) params.encodings = [{}];
-      params.encodings[0].maxBitrate = 6000000;
-      params.encodings[0].maxFramerate = 30;
-      params.encodings[0].scaleResolutionDownBy = 1;
+      params.encodings[0].maxBitrate = Math.round(prof.bitrate * (sender._vdFactor || 1));
+      params.encodings[0].maxFramerate = prof.fps;
+      params.encodings[0].scaleResolutionDownBy = prof.scale;
       params.degradationPreference = "maintain-resolution";
       sender.setParameters(params).catch(() => { });
     } catch (e) { }
+  }
+
+  function retuneTeacherSenders() {
+    if (state.user?.role !== "teacher") return;
+    peerConnections.forEach((pc) => {
+      pc.getSenders().forEach((sd) => {
+        if (sd.track && sd.track.kind === "video") boostVideoSenderQuality(sd);
+      });
+    });
+  }
+
+  async function liveQualityGovernorTick() {
+    if (state.user?.role !== "teacher" || !peerConnections.size) return;
+    let cpuLimited = false;
+    for (const pc of Array.from(peerConnections.values())) {
+      const sender = pc.getSenders().find((sd) => sd.track && sd.track.kind === "video");
+      if (!sender || typeof sender.getStats !== "function") continue;
+      let lost = 0;
+      let limited = "none";
+      try {
+        const stats = await sender.getStats();
+        stats.forEach((r) => {
+          if (r.type === "outbound-rtp" && r.kind === "video") limited = r.qualityLimitationReason || "none";
+          if (r.type === "remote-inbound-rtp" && r.kind === "video" && typeof r.fractionLost === "number") lost = r.fractionLost;
+        });
+      } catch (e) { continue; }
+      if (limited === "cpu") cpuLimited = true;
+      const f = sender._vdFactor || 1;
+      if (lost > 0.08 || limited === "bandwidth") sender._vdFactor = Math.max(0.35, f * 0.7);
+      else if (lost < 0.02 && limited === "none" && f < 1) sender._vdFactor = Math.min(1, f * 1.15);
+    }
+    if (cpuLimited) liveCpuFpsFactor = Math.max(0.5, liveCpuFpsFactor - 0.15);
+    else if (liveCpuFpsFactor < 1) liveCpuFpsFactor = Math.min(1, liveCpuFpsFactor + 0.05);
+    retuneTeacherSenders();
+  }
+
+  function ensureLiveGovernor() {
+    if (liveGovernorTimer || state.user?.role !== "teacher") return;
+    liveGovernorTimer = setInterval(() => { liveQualityGovernorTick().catch(() => { }); }, 5000);
+  }
+
+  function stopLiveGovernor() {
+    if (liveGovernorTimer) { clearInterval(liveGovernorTimer); liveGovernorTimer = null; }
+    liveCpuFpsFactor = 1;
+  }
+
+  // Students only need to send a tiny camera feed and voice to the teacher
+  function capStudentSenders(pc) {
+    if (!pc || state.user?.role === "teacher") return;
+    pc.getSenders().forEach((sd) => {
+      if (!sd.track || typeof sd.getParameters !== "function") return;
+      try {
+        const params = sd.getParameters();
+        if (!params.encodings || !params.encodings.length) params.encodings = [{}];
+        if (sd.track.kind === "video") {
+          params.encodings[0].maxBitrate = 150000;
+          params.encodings[0].maxFramerate = 15;
+        } else {
+          params.encodings[0].maxBitrate = 32000;
+        }
+        sd.setParameters(params).catch(() => { });
+      } catch (e) { }
+    });
   }
 
   function preferHighQualityCodecs(pc) {
@@ -2021,29 +2633,38 @@
     }
   }
 
-  async function startLocalMedia() {
+  async function startLocalMediaInner() {
     const facing = { ideal: state.live.camFacingMode || "environment" };
     const audioOpts = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    const q = LIVE_QUALITY_LEVELS[getLiveQualityKey()];
+    const qualitySelect = document.getElementById("video-quality-select");
+    if (qualitySelect) qualitySelect.value = getLiveQualityKey();
     try {
       if (localStream) localStream.getTracks().forEach((t) => t.stop());
-      try {
-        localStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: facing, width: { ideal: 2560, min: 1280 }, height: { ideal: 1440, min: 720 }, frameRate: { ideal: 30, min: 15 } },
-          audio: audioOpts
-        });
-      } catch (hdErr) {
+      // Start with the teacher's chosen quality (never below 1080p). Lower fallbacks exist only so a
+      // camera that cannot do 1080p still works instead of failing outright.
+      const attempts = [
+        { width: { ideal: q.w, min: 1920 }, height: { ideal: q.h, min: 1080 }, frameRate: { ideal: 30, min: 15 } },
+        { width: { ideal: q.w }, height: { ideal: q.h }, frameRate: { ideal: 30 } },
+        { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+        {}
+      ];
+      let lastErr = null;
+      localStream = null;
+      for (const v of attempts) {
         try {
-          localStream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
-            audio: audioOpts
-          });
-        } catch (mdErr) {
-          localStream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: facing },
-            audio: audioOpts
-          });
-        }
+          localStream = await navigator.mediaDevices.getUserMedia({ video: Object.assign({ facingMode: facing }, v), audio: audioOpts });
+          break;
+        } catch (e) { lastErr = e; }
       }
+      if (!localStream) throw lastErr || new Error("Camera unavailable");
+      try {
+        const vt = localStream.getVideoTracks()[0];
+        const st = vt && vt.getSettings ? vt.getSettings() : null;
+        if (st && st.width && st.height && Math.min(st.width, st.height) < 1000) {
+          showToast("This camera only supports " + st.width + "x" + st.height + ". 1080p is not available on it.");
+        }
+      } catch (e) { }
       localStream.getAudioTracks().forEach((t) => (t.enabled = state.live.mic !== false));
       localStream.getVideoTracks().forEach((t) => {
         t.enabled = state.live.cam !== false;
@@ -2065,7 +2686,7 @@
     }
   }
 
-  async function startStudentAudio() {
+  async function startStudentAudioInner() {
     try {
       if (localStream) localStream.getTracks().forEach((t) => t.stop());
       localStream = await navigator.mediaDevices.getUserMedia({
@@ -2085,12 +2706,23 @@
     }
   }
 
+  async function startLocalMedia() {
+    await startLocalMediaInner();
+    if (sfuRoom) syncSfuPublishing();
+  }
+
+  async function startStudentAudio() {
+    await startStudentAudioInner();
+    if (sfuRoom) syncSfuPublishing();
+  }
+
   function renderStudentCamStrip() {
     renderLiveRoster();
   }
 
   function replaceOutgoingVideoTrack(newTrack) {
     if (!newTrack) return;
+    if (sfuRoom) syncSfuPublishing(newTrack);
     peerConnections.forEach((pc) => {
       const sender = pc.getSenders().find((sd) => sd.track && sd.track.kind === "video") ||
         (pc.getTransceivers ? (pc.getTransceivers().find((tr) => tr.receiver && tr.receiver.track && tr.receiver.track.kind === "video") || {}).sender : null);
@@ -2323,6 +2955,249 @@
     badge.textContent = text;
   }
 
+  // ===== Media server (LiveKit SFU) =====
+  // Teacher publishes one video; the server forwards it to students. Students publish a small
+  // camera + mic feed and only receive the teacher (plus a student who is presenting).
+  let sfuRoom = null;
+  let sfuIdentity = null;
+  let sfuStarting = null;
+  let sfuSyncChain = Promise.resolve();
+  let sfuForceRepublish = false;
+  let sfuAutoQuality = "high";
+  const sfuPub = { audio: null, video: null, videoPub: null };
+
+  function loadLiveKitClient() {
+    return new Promise((resolve, reject) => {
+      if (window.LivekitClient) return resolve(window.LivekitClient);
+      const loadUrl = (url, onFail) => {
+        const sc = document.createElement("script");
+        sc.src = url;
+        sc.onload = () => (window.LivekitClient ? resolve(window.LivekitClient) : onFail());
+        sc.onerror = onFail;
+        document.head.appendChild(sc);
+      };
+      loadUrl("https://cdnjs.cloudflare.com/ajax/libs/livekit-client/2.15.5/livekit-client.umd.min.js", () => {
+        loadUrl("https://cdn.jsdelivr.net/npm/livekit-client@2.15.5/dist/livekit-client.umd.min.js", () => {
+          reject(new Error("Could not load live media library."));
+        });
+      });
+    });
+  }
+
+  function sfuParticipantRole(participant) {
+    try { return JSON.parse((participant && participant.metadata) || "{}").role || ""; } catch (e) { return ""; }
+  }
+
+  function sfuShouldSubscribe(participant, publication) {
+    if (state.user?.role === "teacher") return true;
+    if (sfuParticipantRole(participant) === "teacher") return true;
+    if (publication.kind === "audio") return true; // students hear each other
+    return publication.kind === "video" && participant.identity === presenterSocketId; // video only from a presenting student
+  }
+
+  function refreshSfuSubscriptions() {
+    if (!sfuRoom) return;
+    sfuRoom.remoteParticipants.forEach((participant) => {
+      participant.trackPublications.forEach((pub) => {
+        try { pub.setSubscribed(sfuShouldSubscribe(participant, pub)); } catch (e) { }
+      });
+    });
+    applyStudentViewQuality();
+  }
+
+  // Students choose how much video they want to receive (Auto adapts to their connection)
+  function applyStudentViewQuality() {
+    if (!sfuRoom || state.user?.role === "teacher" || !window.LivekitClient) return;
+    const LK = window.LivekitClient;
+    const pref = state.live.viewQuality || "auto";
+    const level = pref === "auto" ? sfuAutoQuality : pref;
+    const q = level === "low" ? LK.VideoQuality.LOW : level === "medium" ? LK.VideoQuality.MEDIUM : LK.VideoQuality.HIGH;
+    sfuRoom.remoteParticipants.forEach((participant) => {
+      if (sfuParticipantRole(participant) !== "teacher") return;
+      participant.trackPublications.forEach((pub) => {
+        if (pub.kind === "video" && typeof pub.setVideoQuality === "function") {
+          try { pub.setVideoQuality(q); } catch (e) { }
+        }
+      });
+    });
+  }
+
+  function pickSfuVideoTrack() {
+    const isTeacher = state.user?.role === "teacher";
+    const src = state.live.sharing && screenStream
+      ? screenStream
+      : (isTeacher && zoomCropStream && stageZoom > 1 ? zoomCropStream : localStream);
+    return src ? (src.getVideoTracks()[0] || null) : null;
+  }
+
+  function sfuVideoPublishOptions() {
+    const LK = window.LivekitClient;
+    if (state.user?.role === "teacher") {
+      const key = getLiveQualityKey();
+      const q = LIVE_QUALITY_LEVELS[key];
+      const layers = key === "1080" ? [LK.VideoPresets.h540, LK.VideoPresets.h216]
+        : key === "1440" ? [LK.VideoPresets.h720, LK.VideoPresets.h360]
+          : [LK.VideoPresets.h1080, LK.VideoPresets.h360];
+      return {
+        name: "teacher-video",
+        source: LK.Track.Source.Camera,
+        simulcast: true,
+        videoEncoding: { maxBitrate: q.max, maxFramerate: 30 },
+        videoSimulcastLayers: layers,
+        degradationPreference: "maintain-resolution"
+      };
+    }
+    return {
+      name: "student-video",
+      source: LK.Track.Source.Camera,
+      simulcast: false,
+      videoEncoding: { maxBitrate: 150000, maxFramerate: 15 }
+    };
+  }
+
+  async function doSyncSfuPublishing(overrideVideo) {
+    if (!sfuRoom || !window.LivekitClient) return;
+    const LK = window.LivekitClient;
+    const lp = sfuRoom.localParticipant;
+
+    let wantA = localStream ? (localStream.getAudioTracks()[0] || null) : null;
+    if (wantA && wantA.readyState === "ended") wantA = null;
+    if (sfuPub.audio !== wantA) {
+      if (sfuPub.audio) { try { await lp.unpublishTrack(sfuPub.audio, false); } catch (e) { } }
+      sfuPub.audio = null;
+      if (wantA) {
+        try {
+          await lp.publishTrack(wantA, { name: "mic", source: LK.Track.Source.Microphone, dtx: true, audioPreset: LK.AudioPresets.speech });
+          sfuPub.audio = wantA;
+        } catch (e) { }
+      }
+    }
+
+    let wantV = overrideVideo || pickSfuVideoTrack();
+    if (wantV && wantV.readyState === "ended") wantV = null;
+    if (sfuPub.video !== wantV || sfuForceRepublish) {
+      let replaced = false;
+      const pub = sfuPub.videoPub;
+      if (pub && pub.track && wantV && !sfuForceRepublish && typeof pub.track.replaceTrack === "function") {
+        try { await pub.track.replaceTrack(wantV); sfuPub.video = wantV; replaced = true; } catch (e) { replaced = false; }
+      }
+      if (!replaced) {
+        if (sfuPub.video) { try { await lp.unpublishTrack(sfuPub.video, false); } catch (e) { } }
+        sfuPub.video = null;
+        sfuPub.videoPub = null;
+        if (wantV) {
+          try {
+            sfuPub.videoPub = await lp.publishTrack(wantV, sfuVideoPublishOptions());
+            sfuPub.video = wantV;
+          } catch (e) { }
+        }
+      }
+      sfuForceRepublish = false;
+    }
+  }
+
+  function syncSfuPublishing(overrideVideo) {
+    if (!sfuRoom) return Promise.resolve();
+    sfuSyncChain = sfuSyncChain.then(() => doSyncSfuPublishing(overrideVideo)).catch(() => { });
+    return sfuSyncChain;
+  }
+
+  async function stopSfu() {
+    const room = sfuRoom;
+    sfuRoom = null;
+    sfuIdentity = null;
+    sfuPub.audio = null;
+    sfuPub.video = null;
+    sfuPub.videoPub = null;
+    sfuForceRepublish = false;
+    if (room) { try { await room.disconnect(false); } catch (e) { } }
+  }
+
+  function startSfu() {
+    if (!socket) return Promise.resolve(false);
+    if (sfuRoom && sfuIdentity === socket.id) return Promise.resolve(true);
+    if (sfuStarting) return sfuStarting;
+    sfuStarting = (async () => {
+      let room = null;
+      try {
+        if (sfuRoom) await stopSfu();
+        const tokRes = await new Promise((resolve) => {
+          let done = false;
+          const timer = setTimeout(() => { if (!done) { done = true; resolve(null); } }, 6000);
+          socket.emit("live-token", {}, (r) => { if (!done) { done = true; clearTimeout(timer); resolve(r); } });
+        });
+        if (!tokRes || !tokRes.ok || !tokRes.token || !tokRes.url) return false;
+        const LK = await loadLiveKitClient();
+        room = new LK.Room({ adaptiveStream: false, dynacast: true, stopLocalTrackOnUnpublish: false });
+
+        room.on(LK.RoomEvent.TrackPublished, (publication, participant) => {
+          try { publication.setSubscribed(sfuShouldSubscribe(participant, publication)); } catch (e) { }
+          applyStudentViewQuality();
+        });
+        room.on(LK.RoomEvent.TrackSubscribed, (track, publication, participant) => {
+          const id = participant.identity;
+          const isTeacherPeer = sfuParticipantRole(participant) === "teacher";
+          if (isTeacherPeer && state.user?.role !== "teacher" && !teacherSocketId) teacherSocketId = id;
+          handleRemoteTrack(id, track.mediaStreamTrack, isTeacherPeer);
+          if (track.kind === "video") applyStudentViewQuality();
+        });
+        room.on(LK.RoomEvent.TrackUnsubscribed, (track, publication, participant) => {
+          const id = participant.identity;
+          if (track.kind === "audio") {
+            document.getElementById("remote-audio-" + id)?.remove();
+          } else if (track.kind === "video") {
+            const entry = peerVideoStreams.get(id);
+            if (entry) { entry.stream = null; renderLiveRoster(); }
+            if (presenterSocketId === id) attachVideoStream();
+          }
+        });
+        room.on(LK.RoomEvent.ConnectionQualityChanged, (quality, participant) => {
+          if (!participant || !participant.isLocal) return;
+          const qn = String(quality);
+          sfuAutoQuality = qn === "lost" ? "low" : qn === "poor" ? "medium" : "high";
+          if ((state.live.viewQuality || "auto") === "auto") applyStudentViewQuality();
+        });
+        room.on(LK.RoomEvent.Reconnecting, () => setRtcStatus("Reconnecting media..."));
+        room.on(LK.RoomEvent.Reconnected, () => { setRtcStatus("Live Connected"); refreshSfuSubscriptions(); syncSfuPublishing(); });
+        room.on(LK.RoomEvent.Disconnected, () => {
+          if (room !== sfuRoom) return;
+          sfuRoom = null;
+          sfuIdentity = null;
+          sfuPub.audio = null; sfuPub.video = null; sfuPub.videoPub = null;
+          setRtcStatus("Media disconnected. Retrying...");
+          setTimeout(() => {
+            if (state.live.open && socket && socket.connected && !sfuRoom) {
+              startSfu().then((ok) => { if (!ok) setRtcStatus("Media disconnected"); });
+            }
+          }, 3000);
+        });
+
+        await room.connect(tokRes.url, tokRes.token, { autoSubscribe: false });
+        sfuRoom = room;
+        sfuIdentity = socket.id;
+        setRtcStatus("Live Connected");
+        refreshSfuSubscriptions();
+        await syncSfuPublishing();
+        return true;
+      } catch (e) {
+        if (room) { try { await room.disconnect(false); } catch (e2) { } }
+        if (sfuRoom === room) { sfuRoom = null; sfuIdentity = null; }
+        return false;
+      } finally {
+        sfuStarting = null;
+      }
+    })();
+    return sfuStarting;
+  }
+
+  window.updateViewQuality = function (v) {
+    state.live.viewQuality = ["auto", "high", "medium", "low"].includes(v) ? v : "auto";
+    saveState();
+    applyStudentViewQuality();
+    const names = { auto: "Auto", high: "HD", medium: "SD (saves data)", low: "Low (smoothest)" };
+    showToast("Video quality: " + names[state.live.viewQuality] + (sfuRoom ? "" : ". Applies when connected through the media server."));
+  };
+
   async function connectLiveSocket() {
     try {
       setRtcStatus("Connecting server...");
@@ -2394,9 +3269,18 @@
               }
               state.live.students = res.peers.filter((p) => p.role !== "teacher").map((p) => ({ id: p.socketId, name: p.userName, raised: false }));
               renderLiveRoster();
-              for (const p of res.peers) {
-                if (p.socketId !== socket.id && p.role !== "teacher") {
-                  await sendOfferToPeer(p.socketId);
+              const sfuOk = await startSfu();
+              if (sfuOk) {
+                applyStudentViewQuality();
+              } else {
+                if (state.user?.role !== "teacher" && socket) {
+                  // tell the teacher to reach this device directly
+                  socket.emit("wb-sync", { type: "sfu-fallback", socketId: socket.id });
+                }
+                for (const p of res.peers) {
+                  if (p.socketId !== socket.id && p.role !== "teacher") {
+                    await sendOfferToPeer(p.socketId);
+                  }
                 }
               }
             }
@@ -2422,7 +3306,7 @@
           renderLiveRoster();
         }
         if (state.user?.role === "teacher") {
-          await sendOfferToPeer(socketId);
+          if (!sfuRoom) await sendOfferToPeer(socketId);
           if (stageZoom > 1) {
             socket.emit("wb-sync", { type: "teacher-zoom", zoom: stageZoom, hardwareZoomed: teacherHardwareZoomed });
           }
@@ -2456,6 +3340,7 @@
             for (const c of pc._iceQueue) { try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) { } }
             pc._iceQueue = [];
           }
+          capStudentSenders(pc);
           const ans = await pc.createAnswer();
           await pc.setLocalDescription(ans);
           socket.emit("webrtc-signal", { to: from, signal: { type: "answer", sdp: ans } });
@@ -2516,8 +3401,13 @@
           }
           return;
         }
+        if (payload.type === "sfu-fallback") {
+          if (state.user?.role === "teacher" && sfuRoom && payload.socketId) sendOfferToPeer(payload.socketId);
+          return;
+        }
         if (payload.type === "presenter") {
           presenterSocketId = payload.active ? payload.socketId : null;
+          if (sfuRoom) refreshSfuSubscriptions();
           attachVideoStream();
           if (payload.active && payload.userName) showToast(payload.userName + " is sharing screen.");
           return;
@@ -2555,6 +3445,7 @@
         peerConnections.delete(socketId);
         document.getElementById("remote-audio-" + socketId)?.remove();
         peerVideoStreams.delete(socketId);
+        retuneTeacherSenders();
         peerAvatars.delete(socketId);
         state.live.students = state.live.students.filter((s) => s.id !== socketId);
         renderLiveRoster();
@@ -2591,6 +3482,48 @@
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     socket.emit("webrtc-signal", { to: socketId, signal: { type: "offer", sdp: offer } });
+    if (state.user?.role === "teacher") { retuneTeacherSenders(); ensureLiveGovernor(); }
+  }
+
+  function handleRemoteTrack(targetSocketId, track, forceTeacher) {
+    if (!track) return;
+    const isFromTeacher = state.user?.role !== "teacher" && (Boolean(forceTeacher) || Boolean(teacherSocketId && targetSocketId === teacherSocketId));
+    if (isFromTeacher) {
+      if (track && track.kind === "audio") {
+        playTeacherAudio(new MediaStream([track]));
+      }
+      if (track && track.kind === "video") {
+        remoteStream = new MediaStream([track]);
+        attachVideoStream();
+      }
+      return;
+    }
+    if (track && track.kind === "audio") {
+      let aud = document.getElementById("remote-audio-" + targetSocketId);
+      if (!aud) {
+        aud = document.createElement("audio");
+        aud.id = "remote-audio-" + targetSocketId;
+        aud.autoplay = true;
+        aud.playsInline = true;
+        document.body.appendChild(aud);
+      }
+      aud.srcObject = new MediaStream([track]);
+      aud.muted = false;
+      aud.volume = 1;
+      aud.play().catch(() => { showUnmuteButton(aud); });
+    }
+    if (track && track.kind === "video") {
+      const stInfo = state.live.students.find((st) => st.id === targetSocketId);
+      const existing = peerVideoStreams.get(targetSocketId);
+      peerVideoStreams.set(targetSocketId, {
+        name: stInfo ? stInfo.name : "Student",
+        stream: new MediaStream([track]),
+        enabled: existing ? existing.enabled !== false : true
+      });
+      renderLiveRoster();
+      if (presenterSocketId === targetSocketId) attachVideoStream();
+    }
+
   }
 
   function createPeerConnection(targetSocketId) {
@@ -2621,44 +3554,7 @@
       }
     };
 
-    pc.ontrack = (e) => {
-      const isFromTeacher = state.user?.role !== "teacher" && Boolean(teacherSocketId && targetSocketId === teacherSocketId);
-      if (isFromTeacher) {
-        if (e.track && e.track.kind === "audio") {
-          playTeacherAudio(new MediaStream([e.track]));
-        }
-        if (e.track && e.track.kind === "video") {
-          remoteStream = new MediaStream([e.track]);
-          attachVideoStream();
-        }
-        return;
-      }
-      if (e.track && e.track.kind === "audio") {
-        let aud = document.getElementById("remote-audio-" + targetSocketId);
-        if (!aud) {
-          aud = document.createElement("audio");
-          aud.id = "remote-audio-" + targetSocketId;
-          aud.autoplay = true;
-          aud.playsInline = true;
-          document.body.appendChild(aud);
-        }
-        aud.srcObject = new MediaStream([e.track]);
-        aud.muted = false;
-        aud.volume = 1;
-        aud.play().catch(() => { showUnmuteButton(aud); });
-      }
-      if (e.track && e.track.kind === "video") {
-        const stInfo = state.live.students.find((st) => st.id === targetSocketId);
-        const existing = peerVideoStreams.get(targetSocketId);
-        peerVideoStreams.set(targetSocketId, {
-          name: stInfo ? stInfo.name : "Student",
-          stream: new MediaStream([e.track]),
-          enabled: existing ? existing.enabled !== false : true
-        });
-        renderLiveRoster();
-        if (presenterSocketId === targetSocketId) attachVideoStream();
-      }
-    };
+    pc.ontrack = (e) => handleRemoteTrack(targetSocketId, e.track);
     return pc;
   }
 
@@ -2735,6 +3631,9 @@
       document.getElementById("dock-end")?.classList.toggle("hidden", !isTeacher);
       document.getElementById("dock-leave")?.classList.toggle("hidden", isTeacher);
       document.getElementById("dock-raise")?.classList.toggle("hidden", isTeacher);
+      document.getElementById("student-dock-group")?.classList.toggle("hidden", isTeacher);
+      const vqSel = document.getElementById("view-quality-select");
+      if (vqSel) vqSel.value = state.live.viewQuality || "auto";
       updateShareButtonUI();
       window.switchLiveSidebar("students");
       renderLiveChat();
@@ -2791,6 +3690,8 @@
       document.getElementById("remote-audio-" + sid)?.remove();
     });
     peerConnections.clear();
+    stopLiveGovernor();
+    stopSfu();
     remoteStream = null;
     teacherSocketId = null;
     teacherPhoto = "";
@@ -3316,8 +4217,27 @@
     const t = document.getElementById("room-lock-text");
     if (t) t.textContent = state.live.locked ? "Room: Locked" : "Room: Open";
   };
+  window.updateVideoQuality = async function (v) {
+    const key = LIVE_QUALITY_LEVELS[String(v)] ? String(v) : "1080";
+    state.live.videoQuality = key;
+    saveState();
+    const q = LIVE_QUALITY_LEVELS[key];
+    if (state.user?.role !== "teacher") return;
+    sfuForceRepublish = true;
+    if (!state.live.open || state.live.sharing) {
+      showToast("Camera quality set to " + q.label + ".");
+      return;
+    }
+    showToast("Switching camera to " + q.label + "...");
+    await startLocalMedia();
+    retuneTeacherSenders();
+    try {
+      const st = localStream && localStream.getVideoTracks()[0] ? localStream.getVideoTracks()[0].getSettings() : null;
+      if (st && st.width && st.height) showToast("Camera: " + st.width + "x" + st.height + (key !== "1080" ? ". Needs a fast upload connection." : ""));
+    } catch (e) { }
+  };
   window.updateRoomLimit = function (v) {
-    state.live.capacity = Number(v) || 50;
+    state.live.capacity = Math.min(100, Math.max(1, Number(v) || 70));
     if (socket) socket.emit("teacher-control", { action: "cap", capacity: state.live.capacity });
   };
 
@@ -3963,6 +4883,7 @@
   };
 
   applyTheme();
+  initNetworkGuard();
   bindSilentFocusObserver();
   showIntroSplash(() => {
     if (state.user) {
