@@ -421,6 +421,7 @@
   function initAutoBugDetector() {
     window.addEventListener("error", (ev) => {
       if (!ev) return;
+      if (ev.target && ev.target.tagName === "IMG" && !ev.target.getAttribute("src")) return;
       const msg = ev.message || (ev.target && ev.target.src ? `Failed to load resource: ${ev.target.src}` : "Script error");
       reportAutoBug({
         source: "frontend",
