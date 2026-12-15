@@ -787,7 +787,7 @@
   let watchSocket = null;
 
   function isBatchLive(batchId) {
-    const bid = batchId || state.selectedBatchId || (state.batches[0] && state.batches[0].id) || "";
+    const bid = batchId || state.selectedBatchId || (state.batches && state.batches[0] && state.batches[0].id) || "";
     if (!bid) return false;
     return liveBatchesSet.has(String(bid));
   }
@@ -802,7 +802,7 @@
     if (!state.user || state.user.role === "teacher") return;
     const homeBtn = document.getElementById("home-join-live-btn");
     if (homeBtn) {
-      const targetId = homeBtn.getAttribute("data-batch-id") || state.selectedBatchId || (state.batches[0] && state.batches[0].id) || "";
+      const targetId = homeBtn.getAttribute("data-batch-id") || state.selectedBatchId || (state.batches && state.batches[0] && state.batches[0].id) || "";
       const live = isBatchLive(targetId);
       homeBtn.classList.toggle("btn-join-live", live);
       homeBtn.classList.toggle("btn-join-waiting", !live);
@@ -1502,7 +1502,7 @@
     el.innerHTML = `
       <div class="card banner">
         <div><h2>Live Classroom</h2></div>
-        <button type="button" id="home-join-live-btn" data-batch-id="${escapeHtml(state.selectedBatchId || (state.batches[0] && state.batches[0].id) || "")}" class="${getJoinBtnClass(state.selectedBatchId, isTeacher)}" onclick="openLiveWindow(state.selectedBatchId, event)">
+        <button type="button" id="home-join-live-btn" data-batch-id="${escapeHtml(state.selectedBatchId || (state.batches && state.batches[0] && state.batches[0].id) || "")}" class="${getJoinBtnClass(state.selectedBatchId, isTeacher)}" onclick="openLiveWindow(state.selectedBatchId, event)">
           ${isTeacher ? "Start Live Class" : "Join Live Class"}
         </button>
       </div>
@@ -3678,7 +3678,7 @@
 
   window.openLiveWindow = async function (batchId, ev) {
     if (!checkRateLimit("opening live classroom")) return;
-    const targetBatchId = batchId || state.selectedBatchId || (state.batches[0] && state.batches[0].id) || "";
+    const targetBatchId = batchId || state.selectedBatchId || (state.batches && state.batches[0] && state.batches[0].id) || "";
     if (state.user?.role !== "teacher") {
       if (!isBatchLive(targetBatchId)) await refreshLiveStatus();
       if (!isBatchLive(targetBatchId)) {
@@ -4976,9 +4976,19 @@
   initNetworkGuard();
   bindSilentFocusObserver();
   showIntroSplash(() => {
-    if (state.user) {
-      syncFromBackend().then(() => window.goHome());
-    } else {
+    try {
+      if (state.user) {
+        window.goHome();
+        syncFromBackend().then(() => {
+          if (state.user && !document.getElementById("screen-home")?.classList.contains("hidden")) {
+            updateHeader();
+            renderHomeContent();
+          }
+        }).catch(() => { });
+      } else {
+        renderAuthScreen();
+      }
+    } catch (e) {
       renderAuthScreen();
     }
     window.checkForAppUpdate(false);
