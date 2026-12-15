@@ -414,8 +414,8 @@
           userRole: state && state.user ? state.user.role : "guest",
           deviceId: getDeviceId()
         })
-      }).catch(() => { });
-    } catch (e) { }
+      }).catch(() => {});
+    } catch (e) {}
   }
 
   function initAutoBugDetector() {
@@ -609,7 +609,7 @@
       if (res && res.ok) {
         platformPublicConfig = res;
       }
-    } catch (e) { }
+    } catch (e) {}
   }
 
   let adminConfig = null;
@@ -643,6 +643,13 @@
   let teacherCamOn = true;
   let activeIceServers = ICE_SERVERS;
   let stageZoom = 1;
+  let stageLayoutMode = "spotlight";
+  let pinnedPeerId = null;
+  let speakerMuted = false;
+  let captionsEnabled = false;
+  let captionsRec = null;
+  let captionsClearTimer = null;
+
   let teacherRemoteZoom = 1;
   let teacherHardwareZoomed = false;
   let zoomCropStream = null;
@@ -1559,7 +1566,7 @@
       if (bugsRes && bugsRes.ok && Array.isArray(bugsRes.bugs)) {
         adminBugs = bugsRes.bugs;
       }
-    } catch (e) { }
+    } catch (e) {}
   }
 
   function runFrontendBugChecks() {
@@ -1893,7 +1900,7 @@
             body: JSON.stringify(issue)
           });
           if (r && r.bug) adminBugs.unshift(r.bug);
-        } catch (e) { }
+        } catch (e) {}
       }
     }
     if (state.user?.role === "admin") renderHomeContent();
@@ -1904,7 +1911,7 @@
       await apiFetch(`/api/admin/bugs/${encodeURIComponent(id)}`, { method: "DELETE" });
       adminBugs = adminBugs.filter((b) => b.id !== id);
       if (state.user?.role === "admin") renderHomeContent();
-    } catch (e) { }
+    } catch (e) {}
   };
 
   window.clearHostBugs = async function () {
@@ -1912,7 +1919,7 @@
       await apiFetch("/api/admin/bugs/clear", { method: "POST" });
       adminBugs = [];
       if (state.user?.role === "admin") renderHomeContent();
-    } catch (e) { }
+    } catch (e) {}
   };
 
   window.runCompleteAppTest = async function () {
@@ -3863,7 +3870,8 @@
     if (!stage || state.live.whiteboard) return;
     let ov = document.getElementById("vd-stage-cam-off");
     const isTeacher = state.user?.role === "teacher";
-    const presenterEntry = presenterSocketId ? peerVideoStreams.get(presenterSocketId) : null;
+    const pinnedEntry = pinnedPeerId && pinnedPeerId !== "teacher" ? peerVideoStreams.get(pinnedPeerId) : null;
+    const presenterEntry = pinnedEntry || (presenterSocketId ? peerVideoStreams.get(presenterSocketId) : null);
     const isSharing = Boolean((state.live.sharing && screenStream) || (presenterEntry && presenterEntry.stream));
     const camOff = !isSharing && (isTeacher ? (state.live.cam === false || !localStream || !localStream.getVideoTracks().length) : (!teacherCamOn || !remoteStream));
 
@@ -3891,6 +3899,122 @@
     `;
   }
 
+
+  function showFloatingReaction(emoji, sender) {
+    const layer = document.getElementById("live-reactions-layer");
+    if (!layer || !emoji) return;
+    const item = document.createElement("div");
+    item.className = "live-reaction-float";
+    item.style.left = (15 + Math.random() * 70) + "%";
+    item.innerHTML = `<span class="live-reaction-emoji">${escapeHtml(emoji)}</span><span class="live-reaction-sender">${escapeHtml(sender || "")}</span>`;
+    layer.appendChild(item);
+    setTimeout(() => item.remove(), 2700);
+  }
+
+  window.toggleReactionPicker = function (ev) {
+    if (ev) ev.stopPropagation();
+    document.getElementById("dock-react-picker")?.classList.toggle("hidden");
+  };
+
+  window.sendLiveReaction = function (emoji) {
+    document.getElementById("dock-react-picker")?.classList.add("hidden");
+    const sender = state.user?.name || "User";
+    showFloatingReaction(emoji, sender);
+    if (socket) socket.emit("wb-sync", { type: "reaction", emoji, sender });
+  };
+
+  function showCaptionOverlay(sender, text) {
+    const bar = document.getElementById("live-captions-bar");
+    if (!bar) return;
+    if (!text) {
+      bar.classList.add("hidden");
+      return;
+    }
+    bar.innerHTML = `<strong>${escapeHtml(sender || "Speaker")}:</strong> ${escapeHtml(text)}`;
+    bar.classList.remove("hidden");
+    clearTimeout(captionsClearTimer);
+    captionsClearTimer = setTimeout(() => {
+      bar.classList.add("hidden");
+    }, 5000);
+  }
+
+  window.toggleLiveCaptions = function () {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      alert("Live captions are supported in Chrome / Edge / Android WebView.");
+      return;
+    }
+    captionsEnabled = !captionsEnabled;
+    document.getElementById("dock-cc")?.classList.toggle("is-active", captionsEnabled);
+    if (!captionsEnabled) {
+      if (captionsRec) {
+        try { captionsRec.stop(); } catch (e) {}
+        captionsRec = null;
+      }
+      document.getElementById("live-captions-bar")?.classList.add("hidden");
+      return;
+    }
+    try {
+      const rec = new SR();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = "en-IN";
+      rec.onresult = (event) => {
+        const res = event.results[event.results.length - 1];
+        if (!res || !res[0]) return;
+        const text = String(res[0].transcript || "").trim();
+        if (!text) return;
+        const sender = state.user?.name || "Speaker";
+        showCaptionOverlay(sender, text);
+        if (res.isFinal && socket) {
+          socket.emit("wb-sync", { type: "caption", sender, text });
+        }
+      };
+      rec.onend = () => {
+        if (captionsEnabled && state.live.open) {
+          try { rec.start(); } catch (e) {}
+        }
+      };
+      rec.start();
+      captionsRec = rec;
+    } catch (e) {
+      captionsEnabled = false;
+      document.getElementById("dock-cc")?.classList.remove("is-active");
+    }
+  };
+
+  window.toggleStageLayout = function () {
+    stageLayoutMode = stageLayoutMode === "spotlight" ? "grid" : "spotlight";
+    const lbl = document.getElementById("dock-layout-text");
+    if (lbl) lbl.textContent = stageLayoutMode === "grid" ? "Layout: Tile Grid" : "Layout: Spotlight";
+    renderLiveStage();
+  };
+
+  window.pinStageParticipant = function (peerId) {
+    pinnedPeerId = pinnedPeerId === peerId ? null : peerId;
+    stageLayoutMode = "spotlight";
+    const lbl = document.getElementById("dock-layout-text");
+    if (lbl) lbl.textContent = "Layout: Spotlight";
+    renderLiveStage();
+  };
+
+  window.toggleSpeakerMute = function () {
+    speakerMuted = !speakerMuted;
+    document.querySelectorAll("#remote-teacher-audio, audio[id^='remote-audio-']").forEach((a) => {
+      a.muted = speakerMuted;
+    });
+    const lbl = document.getElementById("dock-speaker-text");
+    if (lbl) lbl.textContent = speakerMuted ? "Speaker: Off" : "Speaker: On";
+  };
+
+  window.copyLiveMeetingLink = function () {
+    const activeBatch = state.batches.find((b) => b.id === state.selectedBatchId) || state.batches[0];
+    const code = activeBatch ? getBatchCode(activeBatch) : "OPEN";
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).catch(() => {});
+    }
+  };
+
   window.toggleLiveMoreMenu = function (ev) {
     if (ev) ev.stopPropagation();
     const menu = document.getElementById("dock-more-menu");
@@ -3904,6 +4028,8 @@
   document.addEventListener("click", (e) => {
     const wrap = document.querySelector(".dock-more-wrap");
     if (wrap && !wrap.contains(e.target)) window.closeLiveMoreMenu();
+    const rWrap = document.querySelector(".dock-react-wrap");
+    if (rWrap && !rWrap.contains(e.target)) document.getElementById("dock-react-picker")?.classList.add("hidden");
   });
 
   function applyStageTransform() {
@@ -4433,6 +4559,14 @@
           appendLiveChatMessage(payload);
           return;
         }
+        if (payload.type === "reaction") {
+          showFloatingReaction(payload.emoji, payload.sender);
+          return;
+        }
+        if (payload.type === "caption") {
+          showCaptionOverlay(payload.sender, payload.text);
+          return;
+        }
         if (payload.type === "chat-toggle") {
           state.live.chatEnabled = Boolean(payload.enabled);
           renderLiveChat();
@@ -4773,7 +4907,13 @@
     teacherCamOn = true;
     presenterSocketId = null;
     stageZoom = 1;
-    document.getElementById("live-window")?.classList.remove("stage-fullscreen");
+    document.getElementById("live-window")?.classList.remove("stage-fullscreen", "fs-sidebar-open");
+    if (captionsRec) { try { captionsRec.stop(); } catch (e) {} captionsRec = null; }
+    captionsEnabled = false;
+    document.getElementById("dock-cc")?.classList.remove("is-active");
+    document.getElementById("live-captions-bar")?.classList.add("hidden");
+    stageLayoutMode = "spotlight";
+    pinnedPeerId = null;
     peerVideoStreams.clear();
     peerAvatars.clear();
     document.getElementById("vd-student-cams-strip")?.remove();
@@ -4827,6 +4967,66 @@
         </div>
       `;
       setupWhiteboardCanvas();
+      return;
+    }
+
+    if (stageLayoutMode === "grid") {
+      stage.innerHTML = `<div id="stage-tile-grid" class="stage-tile-grid"></div>`;
+      const grid = document.getElementById("stage-tile-grid");
+      if (grid) {
+        const isTeacher = state.user?.role === "teacher";
+        const tTile = document.createElement("div");
+        tTile.className = "stage-tile" + (pinnedPeerId === "teacher" ? " pinned" : "");
+        tTile.onclick = () => window.pinStageParticipant("teacher");
+        const tStream = isTeacher ? (state.live.sharing && screenStream ? screenStream : localStream) : remoteStream;
+        if (tStream && (isTeacher ? state.live.cam !== false : teacherCamOn)) {
+          const tv = document.createElement("video");
+          tv.autoplay = true;
+          tv.playsInline = true;
+          tv.muted = true;
+          tv.srcObject = tStream;
+          tv.play().catch(() => {});
+          tTile.appendChild(tv);
+        } else {
+          const av = document.createElement("div");
+          av.className = "vd-roster-cam-circle";
+          av.textContent = getInitials(teacherName);
+          tTile.appendChild(av);
+        }
+        const tn = document.createElement("span");
+        tn.className = "stage-tile-name";
+        tn.textContent = teacherName || "Teacher";
+        tTile.appendChild(tn);
+        grid.appendChild(tTile);
+
+        state.live.students.forEach((st) => {
+          const tile = document.createElement("div");
+          tile.className = "stage-tile" + (pinnedPeerId === st.id ? " pinned" : "");
+          tile.onclick = () => window.pinStageParticipant(st.id);
+          const isSelf = socket && st.id === socket.id;
+          const entry = peerVideoStreams.get(st.id);
+          const sStream = isSelf ? (state.live.cam !== false ? localStream : null) : (entry && entry.enabled !== false ? entry.stream : null);
+          if (sStream && sStream.getVideoTracks().length) {
+            const sv = document.createElement("video");
+            sv.autoplay = true;
+            sv.playsInline = true;
+            sv.muted = true;
+            sv.srcObject = sStream;
+            sv.play().catch(() => {});
+            tile.appendChild(sv);
+          } else {
+            const av = document.createElement("div");
+            av.className = "vd-roster-cam-circle";
+            av.textContent = getInitials(st.name);
+            tile.appendChild(av);
+          }
+          const sn = document.createElement("span");
+          sn.className = "stage-tile-name";
+          sn.textContent = st.name;
+          tile.appendChild(sn);
+          grid.appendChild(tile);
+        });
+      }
       return;
     }
 
@@ -5642,6 +5842,11 @@
   };
 
   window.openLiveChatTab = function () {
+    const win = document.getElementById("live-window");
+    if (win && win.classList.contains("stage-fullscreen")) {
+      win.classList.toggle("fs-sidebar-open");
+      return;
+    }
     const next = state.live.sidebarTab === "chat" ? "students" : "chat";
     window.switchLiveSidebar(next);
   };
