@@ -1433,7 +1433,6 @@ input:focus {
     background: #D93025;
 }
 
-/* Google Meet 3-Dot More Menu */
 .dock-more-wrap {
     position: relative;
     display: inline-flex;
@@ -2174,7 +2173,6 @@ body.dark .notebook-paper {
     }
 }
 
-/* Google Meet Live Layout */
 .live-window {
     background: #202124 !important;
     font-family: 'Google Sans', 'Inter', system-ui, -apple-system, sans-serif;
@@ -2311,7 +2309,6 @@ body.dark .notebook-paper {
     color: #E8EAED !important;
 }
 
-/* Google Meet Camera-Off Profile Avatar Overlay */
 .vd-cam-off-overlay {
     position: absolute;
     inset: 0;
@@ -2388,7 +2385,6 @@ body.dark .notebook-paper {
     display: block;
 }
 
-/* Instagram Auth & Splash Theme */
 @keyframes vargSplashPop {
     0% {
         opacity: 0;
@@ -2693,7 +2689,6 @@ body.dark .vd-ig-forgot-link {
     }
 }
 
-/* === No Internet Blocking Overlay === */
 body.app-offline-locked {
     overflow: hidden !important;
 }
@@ -2754,7 +2749,6 @@ body.app-offline-locked {
     border-radius: 999px;
 }
 
-/* === App Tour / Roadmap === */
 .tour-overlay {
     position: fixed;
     inset: 0;
@@ -2953,7 +2947,6 @@ body.app-offline-locked {
     color: var(--muted);
 }
 
-/* === Spotlight tour overrides === */
 .tour-overlay {
     display: block;
     padding: 0;
@@ -3068,7 +3061,6 @@ body.app-offline-locked {
     border-radius: 6px;
 }
 
-/* === Student Join Live Class Status Colors === */
 .btn-join-waiting {
     background: #DC2626 !important;
     border-color: #DC2626 !important;
@@ -3088,4 +3080,115 @@ body.app-offline-locked {
 
 .btn-join-live:not(:disabled):hover {
     background: #15803D !important;
+}
+
+.host-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.host-card {
+    padding: 18px;
+    margin-bottom: 20px;
+    display: grid;
+    gap: 14px;
+}
+
+.host-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.host-badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 999px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.host-badge-pass {
+    background: rgba(22, 163, 74, 0.14);
+    color: #15803D;
+}
+
+body.dark .host-badge-pass {
+    background: rgba(22, 163, 74, 0.24);
+    color: #86EFAC;
+}
+
+.host-badge-warn {
+    background: var(--ochre-soft);
+    color: #966412;
+}
+
+body.dark .host-badge-warn {
+    color: #F3C97A;
+}
+
+.host-badge-fail {
+    background: var(--brick-soft);
+    color: var(--brick);
+}
+
+body.dark .host-badge-fail {
+    color: #F4A396;
+}
+
+.host-test-list {
+    display: grid;
+    gap: 8px;
+}
+
+.host-test-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-page);
+    flex-wrap: wrap;
+}
+
+.host-test-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.host-bug-list {
+    display: grid;
+    gap: 10px;
+}
+
+.host-bug-item {
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--ochre);
+    border-radius: 8px;
+    background: var(--bg-page);
+    display: grid;
+    gap: 6px;
+}
+
+.host-bug-item.critical {
+    border-left-color: var(--brick);
+}
+
+.host-bug-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
 }

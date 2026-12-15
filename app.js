@@ -262,7 +262,6 @@
     if (statusEl) statusEl.textContent = msg;
   }
 
-  // Freeze live-class media while offline; restore on reconnect
   function setLiveMediaPausedForOffline(paused) {
     try {
       if (typeof localStream !== "undefined" && localStream) {
@@ -393,6 +392,61 @@
     }
   }
 
+  function reportAutoBug(bug) {
+    try {
+      if (!navigator.onLine || isAppOffline) return;
+      const fp = `${bug.source || "frontend"}|${bug.title || ""}|${String(bug.message || "").slice(0, 80)}`;
+      const now = Date.now();
+      const prev = reportedBugFingerprints.get(fp) || 0;
+      if (now - prev < 60000) return;
+      reportedBugFingerprints.set(fp, now);
+
+      fetch(`${API_BASE_URL}/api/admin/bugs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-device-id": getDeviceId() },
+        body: JSON.stringify({
+          source: bug.source || "frontend",
+          severity: bug.severity || "warning",
+          title: bug.title || "Runtime Error",
+          message: bug.message || "",
+          route: bug.route || window.location.pathname,
+          stack: bug.stack || "",
+          userRole: state && state.user ? state.user.role : "guest",
+          deviceId: getDeviceId()
+        })
+      }).catch(() => { });
+    } catch (e) { }
+  }
+
+  function initAutoBugDetector() {
+    window.addEventListener("error", (ev) => {
+      if (!ev) return;
+      const msg = ev.message || (ev.target && ev.target.src ? `Failed to load resource: ${ev.target.src}` : "Script error");
+      reportAutoBug({
+        source: "frontend",
+        severity: "critical",
+        title: ev.target && ev.target.tagName ? `Asset Load Failed (${ev.target.tagName})` : "Uncaught JS Error",
+        message: msg,
+        route: ev.filename ? `${ev.filename}:${ev.lineno || 0}` : window.location.pathname,
+        stack: ev.error && ev.error.stack ? ev.error.stack : ""
+      });
+    }, true);
+
+    window.addEventListener("unhandledrejection", (ev) => {
+      const reason = ev && ev.reason;
+      const msg = reason && reason.message ? reason.message : String(reason || "Unhandled promise rejection");
+      if (/No internet connection/i.test(msg)) return;
+      reportAutoBug({
+        source: "frontend",
+        severity: "critical",
+        title: "Unhandled Promise Rejection",
+        message: msg,
+        route: window.location.pathname,
+        stack: reason && reason.stack ? reason.stack : ""
+      });
+    });
+  }
+
   function initNetworkGuard() {
     ensureNoInternetOverlay();
     ["click", "mousedown", "mouseup", "touchstart", "touchend", "keydown", "keyup", "submit"].forEach((evt) => {
@@ -425,7 +479,7 @@
     } else {
       verifyNetworkAndRecover(false);
     }
-    // Heartbeat: detect "connected to Wi-Fi but no internet" while the app is in use
+
     setInterval(() => {
       if (!isAppOffline && document.visibilityState === "visible") {
         verifyNetworkAndRecover(false);
@@ -452,7 +506,19 @@
       throw err;
     }
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    if (!res.ok) {
+      const errMsg = data.error || `Request failed (${res.status})`;
+      if (res.status >= 500 && !String(path).startsWith("/api/admin/bugs")) {
+        reportAutoBug({
+          source: "frontend",
+          severity: "critical",
+          title: `API ${res.status} Error`,
+          message: errMsg,
+          route: `${opts.method || "GET"} ${path}`
+        });
+      }
+      throw new Error(errMsg);
+    }
     return data;
   }
 
@@ -499,6 +565,13 @@
     },
     legalAccepted: false
   };
+
+  let adminStats = null;
+  let adminConfig = null;
+  let adminBugs = [];
+  let hostTestResults = [];
+  let hostTestRunning = false;
+  const reportedBugFingerprints = new Map();
 
   let state = loadState();
   state.live.students = [];
@@ -887,6 +960,9 @@
       state.assignments = aRes.assignments || [];
       state.attendanceLogs = attRes.logs || [];
       state.feedbackList = fbRes.feedback || [];
+      if (state.user && state.user.role === "admin") {
+        await loadAdminDashboardData();
+      }
       saveState();
       startLiveStatusWatcher();
     } catch (e) { }
@@ -1416,6 +1492,207 @@
     window.openBatch(found.id, "assignments");
   };
 
+  async function loadAdminDashboardData() {
+    if (!state.user || state.user.role !== "admin") return;
+    try {
+      const [ovRes, bugsRes] = await Promise.all([
+        apiFetch("/api/admin/overview").catch(() => null),
+        apiFetch("/api/admin/bugs").catch(() => null)
+      ]);
+      if (ovRes && ovRes.ok) {
+        adminStats = ovRes.stats || null;
+        adminConfig = ovRes.config || null;
+      }
+      if (bugsRes && bugsRes.ok && Array.isArray(bugsRes.bugs)) {
+        adminBugs = bugsRes.bugs;
+      }
+    } catch (e) { }
+  }
+
+  function runFrontendBugChecks() {
+    const localIssues = [];
+    const requiredIds = ["screen-auth", "screen-home", "screen-batch", "screen-recordings", "screen-settings", "live-window"];
+    const missingIds = requiredIds.filter((id) => !document.getElementById(id));
+    if (missingIds.length) {
+      localIssues.push({
+        id: "local_dom",
+        source: "frontend",
+        severity: "critical",
+        title: "Missing DOM Containers",
+        message: "Missing elements: " + missingIds.join(", "),
+        count: 1,
+        lastSeen: new Date().toISOString(),
+        localOnly: true
+      });
+    }
+    try {
+      localStorage.setItem("vargdesk_probe", "1");
+      localStorage.removeItem("vargdesk_probe");
+    } catch (e) {
+      localIssues.push({
+        id: "local_storage",
+        source: "frontend",
+        severity: "critical",
+        title: "localStorage Unavailable",
+        message: e.message || "Storage write blocked",
+        count: 1,
+        lastSeen: new Date().toISOString(),
+        localOnly: true
+      });
+    }
+    if (typeof RTCPeerConnection === "undefined") {
+      localIssues.push({
+        id: "local_webrtc",
+        source: "frontend",
+        severity: "warning",
+        title: "WebRTC Not Supported",
+        message: "RTCPeerConnection is unavailable in this browser.",
+        count: 1,
+        lastSeen: new Date().toISOString(),
+        localOnly: true
+      });
+    }
+    if (typeof MediaRecorder === "undefined") {
+      localIssues.push({
+        id: "local_recorder",
+        source: "frontend",
+        severity: "warning",
+        title: "MediaRecorder Unavailable",
+        message: "Class recording is not supported in this browser.",
+        count: 1,
+        lastSeen: new Date().toISOString(),
+        localOnly: true
+      });
+    }
+    return localIssues;
+  }
+
+  window.refreshHostDashboard = async function () {
+    await Promise.all([syncFromBackend(), loadAdminDashboardData()]);
+    if (state.user?.role === "admin") renderHomeContent();
+  };
+
+  window.scanHostBugs = async function () {
+    await loadAdminDashboardData();
+    const localIssues = runFrontendBugChecks();
+    for (const issue of localIssues) {
+      if (!adminBugs.some((b) => b.title === issue.title)) {
+        try {
+          const r = await apiFetch("/api/admin/bugs", {
+            method: "POST",
+            body: JSON.stringify(issue)
+          });
+          if (r && r.bug) adminBugs.unshift(r.bug);
+        } catch (e) { }
+      }
+    }
+    if (state.user?.role === "admin") renderHomeContent();
+  };
+
+  window.resolveHostBug = async function (id) {
+    try {
+      await apiFetch(`/api/admin/bugs/${encodeURIComponent(id)}`, { method: "DELETE" });
+      adminBugs = adminBugs.filter((b) => b.id !== id);
+      if (state.user?.role === "admin") renderHomeContent();
+    } catch (e) { }
+  };
+
+  window.clearHostBugs = async function () {
+    try {
+      await apiFetch("/api/admin/bugs/clear", { method: "POST" });
+      adminBugs = [];
+      if (state.user?.role === "admin") renderHomeContent();
+    } catch (e) { }
+  };
+
+  window.runCompleteAppTest = async function () {
+    if (hostTestRunning) return;
+    hostTestRunning = true;
+    hostTestResults = [];
+    renderHomeContent();
+
+    const recordTest = (name, status, ms, detail) => {
+      hostTestResults.push({ name, status, ms, detail });
+      renderHomeContent();
+    };
+
+    const runApiTest = async (name, path, validate) => {
+      const t0 = performance.now();
+      try {
+        const res = await apiFetch(path);
+        const ms = Math.round(performance.now() - t0);
+        const info = validate ? validate(res) : "OK";
+        recordTest(name, "PASS", ms, info);
+      } catch (err) {
+        const ms = Math.round(performance.now() - t0);
+        recordTest(name, "FAIL", ms, err.message || "Request failed");
+      }
+    };
+
+    await runApiTest("Backend Health (/api/health)", "/api/health", (r) => r.service || "Healthy");
+    await runApiTest("Database: Users & Overview", "/api/admin/overview", (r) => {
+      if (r && r.stats) adminStats = r.stats;
+      if (r && r.config) adminConfig = r.config;
+      return r && r.stats ? `${r.stats.totalUsers} users (${r.stats.teacherCount} teachers, ${r.stats.studentCount} students)` : "OK";
+    });
+    await runApiTest("Database: Batches", "/api/batches?role=admin", (r) => `${(r.batches || []).length} batches`);
+    await runApiTest("Database: Assignments", "/api/assignments", (r) => `${(r.assignments || []).length} assignments`);
+    await runApiTest("Database: Attendance Logs", "/api/attendance", (r) => `${(r.logs || []).length} logs`);
+    await runApiTest("Database: Feedback", "/api/feedback", (r) => `${(r.feedback || []).length} entries`);
+    await runApiTest("Database: Recordings", "/api/recordings", (r) => `${(r.recordings || []).length} recordings`);
+    await runApiTest("Live Status API", "/api/live-status", (r) => `${(r.liveBatches || []).length} live batches`);
+    await runApiTest("ICE / TURN Servers", "/api/ice-servers", (r) => {
+      const list = r.iceServers || [];
+      const hasTurn = list.some((s) => String(s.urls || "").includes("turn"));
+      return `${list.length} servers (${hasTurn ? "STUN + TURN" : "STUN only"})`;
+    });
+    await runApiTest("Automatic Bug Detector API", "/api/admin/bugs", (r) => {
+      if (r && Array.isArray(r.bugs)) adminBugs = r.bugs;
+      return `${(r.bugs || []).length} logged bugs`;
+    });
+
+    const tSock = performance.now();
+    try {
+      const ioClient = await loadSocketIoScript();
+      await new Promise((resolve, reject) => {
+        const testSock = ioClient(API_BASE_URL, { transports: ["polling", "websocket"], reconnection: false, timeout: 6000 });
+        const timer = setTimeout(() => { testSock.disconnect(); reject(new Error("Socket timeout")); }, 6000);
+        testSock.on("connect", () => {
+          clearTimeout(timer);
+          testSock.disconnect();
+          resolve();
+        });
+        testSock.on("connect_error", (err) => {
+          clearTimeout(timer);
+          testSock.disconnect();
+          reject(err);
+        });
+      });
+      recordTest("Socket.IO Live Signaling", "PASS", Math.round(performance.now() - tSock), "Handshake connected");
+    } catch (err) {
+      recordTest("Socket.IO Live Signaling", "FAIL", Math.round(performance.now() - tSock), err.message || "Socket failed");
+    }
+
+    const tClient = performance.now();
+    const checks = [
+      typeof RTCPeerConnection !== "undefined",
+      typeof MediaRecorder !== "undefined",
+      Boolean(window.indexedDB),
+      Boolean(navigator.mediaDevices),
+      navigator.onLine
+    ];
+    const okCount = checks.filter(Boolean).length;
+    recordTest(
+      "Client Media, Storage & Network",
+      okCount === checks.length ? "PASS" : "WARN",
+      Math.round(performance.now() - tClient),
+      `${okCount}/${checks.length} capabilities ready`
+    );
+
+    hostTestRunning = false;
+    renderHomeContent();
+  };
+
   window.refreshAdminFeedback = async function () {
     if (!checkRateLimit("refreshing reviews")) return;
     try {
@@ -1466,22 +1743,126 @@
 
     if (state.user.role === "admin") {
       const rl = getRateLimitState();
-      const totalStudents = state.batches.reduce((s, b) => s + (b.student_count || 0), 0);
       const minsLeft = Math.max(1, Math.ceil((RATE_LIMIT_WINDOW_MS - (Date.now() - rl.windowStart)) / 60000));
+      const totalUsers = adminStats ? adminStats.totalUsers : "...";
+      const userSub = adminStats ? `${adminStats.teacherCount} Teachers · ${adminStats.studentCount} Students` : "Loading profiles...";
+      const liveRoomsCount = adminStats ? adminStats.activeLiveRooms : 0;
+      const livePeersCount = adminStats ? adminStats.activeLivePeers : 0;
+
+      const localBugs = runFrontendBugChecks();
+      const combinedBugs = adminBugs.concat(localBugs.filter((lb) => !adminBugs.some((b) => b.title === lb.title)));
+      const critCount = combinedBugs.filter((b) => b.severity === "critical").length;
+      const bugBadgeClass = critCount > 0 ? "host-badge-fail" : combinedBugs.length > 0 ? "host-badge-warn" : "host-badge-pass";
+      const bugBadgeText = combinedBugs.length === 0 ? "0 Bugs Detected" : `${combinedBugs.length} Bug${combinedBugs.length === 1 ? "" : "s"} Found`;
+
+      const passCount = hostTestResults.filter((t) => t.status === "PASS").length;
+      const failCount = hostTestResults.filter((t) => t.status === "FAIL").length;
+      const testBadgeClass = hostTestRunning ? "host-badge-warn" : failCount > 0 ? "host-badge-fail" : hostTestResults.length > 0 ? "host-badge-pass" : "host-badge-warn";
+      const testBadgeText = hostTestRunning
+        ? `Running (${hostTestResults.length}/12)...`
+        : hostTestResults.length > 0
+          ? `${passCount}/${hostTestResults.length} Passed`
+          : "Not Run Yet";
+
       el.innerHTML = `
         <div class="card banner">
           <div>
-            <h2>Admin Control Center</h2>
+            <h2>Host Control Center</h2>
             <p style="color:var(--muted);font-size:13px;">Device ID: <span class="mono-id">${escapeHtml(getDeviceId())}</span></p>
           </div>
-          <button type="button" class="btn-primary" id="btn-reset-rl-admin">Reset Rate Limit</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn-outline" onclick="refreshHostDashboard()">Refresh All</button>
+            <button type="button" class="btn-primary" id="btn-reset-rl-admin">Reset Rate Limit</button>
+          </div>
         </div>
 
-        <div class="stats-row">
-          <div class="card stat-box"><div class="stat-label">Total Students</div><div class="stat-val">${totalStudents}</div></div>
-          <div class="card stat-box"><div class="stat-label">Active Batches</div><div class="stat-val">${state.batches.length}</div></div>
-          <div class="card stat-box"><div class="stat-label">User Reviews</div><div class="stat-val">${state.feedbackList.length}</div></div>
-          <div class="card stat-box"><div class="stat-label">Rate Limit (15 min)</div><div class="stat-val">${rl.count} / ${RATE_LIMIT_MAX}</div><div style="font-size:11px;color:var(--muted);">Resets in ${minsLeft} min</div></div>
+        <div class="host-stats-grid">
+          <div class="card stat-box">
+            <div class="stat-label">Registered Users</div>
+            <div class="stat-val">${totalUsers}</div>
+            <div style="font-size:11px;color:var(--muted);">${escapeHtml(userSub)}</div>
+          </div>
+          <div class="card stat-box">
+            <div class="stat-label">Active Batches</div>
+            <div class="stat-val">${state.batches.length}</div>
+          </div>
+          <div class="card stat-box">
+            <div class="stat-label">Live Rooms</div>
+            <div class="stat-val">${liveRoomsCount}</div>
+            <div style="font-size:11px;color:var(--muted);">${livePeersCount} active participant${livePeersCount === 1 ? "" : "s"}</div>
+          </div>
+          <div class="card stat-box">
+            <div class="stat-label">User Reviews</div>
+            <div class="stat-val">${state.feedbackList.length}</div>
+          </div>
+          <div class="card stat-box">
+            <div class="stat-label">Rate Limit (15 min)</div>
+            <div class="stat-val">${rl.count} / ${RATE_LIMIT_MAX}</div>
+            <div style="font-size:11px;color:var(--muted);">Resets in ${minsLeft} min</div>
+          </div>
+        </div>
+
+        <div class="card host-card">
+          <div class="host-card-head">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <h3>Automatic Bug Detector</h3>
+              <span class="host-badge ${bugBadgeClass}">${bugBadgeText}</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn-primary btn-sm" onclick="scanHostBugs()">Scan for Bugs</button>
+              ${adminBugs.length ? `<button type="button" class="btn-outline btn-sm" onclick="clearHostBugs()">Clear All</button>` : ""}
+            </div>
+          </div>
+          <div class="host-bug-list">
+            ${combinedBugs.length === 0 ? `
+              <div style="font-size:13px;color:var(--muted);padding:6px 0;">No runtime, API, or configuration bugs detected.</div>
+            ` : combinedBugs.map((b) => `
+              <div class="host-bug-item ${b.severity === "critical" ? "critical" : ""}">
+                <div class="host-bug-head">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span class="host-badge ${b.severity === "critical" ? "host-badge-fail" : "host-badge-warn"}">${escapeHtml(b.severity)}</span>
+                    <span class="id-badge">${escapeHtml(b.source)}</span>
+                    <strong>${escapeHtml(b.title)}</strong>
+                    ${b.count > 1 ? `<span class="id-badge mono-id">x${b.count}</span>` : ""}
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span style="font-size:11.5px;color:var(--muted);">${escapeHtml(formatReviewTime(b.lastSeen))}</span>
+                    ${!b.localOnly ? `<button type="button" class="btn-outline btn-sm" style="padding:3px 9px;font-size:11px;" onclick="resolveHostBug('${escapeHtml(b.id)}')">Resolve</button>` : ""}
+                  </div>
+                </div>
+                <div style="font-size:12.5px;color:var(--text);">${escapeHtml(b.message)}</div>
+                ${b.route ? `<div class="mono-id" style="font-size:11px;color:var(--muted);">${escapeHtml(b.route)}</div>` : ""}
+              </div>
+            `).join("")}
+          </div>
+        </div>
+
+        <div class="card host-card">
+          <div class="host-card-head">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <h3>Complete App Working Test</h3>
+              <span class="host-badge ${testBadgeClass}">${testBadgeText}</span>
+            </div>
+            <button type="button" class="btn-primary btn-sm" onclick="runCompleteAppTest()" ${hostTestRunning ? "disabled" : ""}>
+              ${hostTestRunning ? "Testing..." : "Run Complete App Test"}
+            </button>
+          </div>
+          <div class="host-test-list">
+            ${hostTestResults.length === 0 ? `
+              <div style="font-size:13px;color:var(--muted);padding:6px 0;">Click <strong>Run Complete App Test</strong> to verify backend APIs, database tables, TURN/ICE, Socket.IO signaling, and client media/storage on this page.</div>
+            ` : hostTestResults.map((t) => `
+              <div class="host-test-row">
+                <div>
+                  <strong style="font-size:13px;">${escapeHtml(t.name)}</strong>
+                  <div style="font-size:12px;color:var(--muted);">${escapeHtml(t.detail)}</div>
+                </div>
+                <div class="host-test-meta">
+                  <span class="mono-id">${t.ms} ms</span>
+                  <span class="host-badge ${t.status === "PASS" ? "host-badge-pass" : t.status === "WARN" ? "host-badge-warn" : "host-badge-fail"}">${escapeHtml(t.status)}</span>
+                </div>
+              </div>
+            `).join("")}
+          </div>
         </div>
 
         <div class="section-head">
@@ -2095,7 +2476,7 @@
               <p style="font-size:12.5px;color:var(--muted);">Version ${APP_BUILD_NUMBER ? "1.0." + APP_BUILD_NUMBER : "2.0"} (Build #${APP_BUILD_NUMBER}) · Desktop Web &amp; Android APK</p>
             </div>
           </div>
-          <p style="font-size:13px;color:var(--muted);">Built for focused live classes, inbuilt Jamboard whiteboard, 5-mode assignments, silent focus tracking, and DPDP Act 2023 compliance.</p>
+
           <div class="setting-row">
             <div><strong>App Roadmap Tour</strong><div style="font-size:12px;color:var(--muted);">Show the feature roadmap after every login and after app updates</div></div>
             <div class="toggle-track ${state.tourEnabled !== false ? "on" : ""}" onclick="toggleAppTour()"><div class="toggle-thumb"></div></div>
@@ -2258,8 +2639,7 @@
     renderAuthScreen();
   };
 
-  // ===== App Tour / Roadmap (spotlight) =====
-  const TOUR_VERSION = 2; // bump this number to show the roadmap again to everyone after a future update
+  const TOUR_VERSION = 2;
   let tourLoginFlag = false;
   let tourActive = false;
   let tourStepIndex = 0;
@@ -2279,7 +2659,6 @@
     shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'
   };
 
-  // Each step can point at a real button; if that button is not on screen the card is simply centered.
   const TOUR_TARGETS = {
     newBatch: () => document.querySelector('#screen-home button[onclick*="modal-batch"]'),
     liveBtn: () => document.querySelector('#screen-home button[onclick^="openLiveWindow"]'),
@@ -2428,7 +2807,7 @@
     `;
     layoutTour();
     clearTimeout(tourRetryTimer);
-    // re-measure once the page has settled (animations, late-rendered buttons)
+
     tourRetryTimer = setTimeout(layoutTour, 350);
     const nextBtn = document.getElementById("tour-next-btn");
     if (nextBtn) nextBtn.focus({ preventScroll: true });
@@ -2500,7 +2879,7 @@
   window.skipAppTour = function () { if (tourActive) closeTour(); };
   window.replayAppTour = function () {
     if (tourActive) return;
-    // the roadmap points at buttons on the home screen, so go there first
+
     window.goHome();
     setTimeout(startTour, 700);
   };
@@ -2529,11 +2908,6 @@
     });
   }
 
-  // ---- Adaptive live video quality ----
-  // The teacher uploads one separate copy of the video to every student, so the per-student
-  // quality is scaled down as more students join to keep the phone and its uplink healthy.
-  // Teacher-selectable camera quality. 1080p is the minimum: resolution is never scaled below the
-  // selected level. When the network or phone is under pressure only frame rate / bitrate are reduced.
   const LIVE_QUALITY_LEVELS = {
     "1080": { w: 1920, h: 1080, label: "1080p (Full HD)", budget: 12000000, min: 1200000, max: 3000000 },
     "1440": { w: 2560, h: 1440, label: "1440p (2K)", budget: 18000000, min: 2000000, max: 5000000 },
@@ -2555,7 +2929,7 @@
     try {
       const st = track && typeof track.getSettings === "function" ? track.getSettings() : null;
       const shortSide = st && st.width && st.height ? Math.min(st.width, st.height) : 0;
-      if (shortSide) scale = Math.max(1, shortSide / q.h); // only ever trims an oversized capture down to the chosen level
+      if (shortSide) scale = Math.max(1, shortSide / q.h);
     } catch (e) { }
     return {
       bitrate: Math.max(q.min, Math.min(q.max, Math.floor(q.budget / n))),
@@ -2622,7 +2996,6 @@
     liveCpuFpsFactor = 1;
   }
 
-  // Students only need to send a tiny camera feed and voice to the teacher
   function capStudentSenders(pc) {
     if (!pc || state.user?.role === "teacher") return;
     pc.getSenders().forEach((sd) => {
@@ -2742,8 +3115,7 @@
     if (qualitySelect) qualitySelect.value = getLiveQualityKey();
     try {
       if (localStream) localStream.getTracks().forEach((t) => t.stop());
-      // Start with the teacher's chosen quality (never below 1080p). Lower fallbacks exist only so a
-      // camera that cannot do 1080p still works instead of failing outright.
+
       const attempts = [
         { width: { ideal: q.w, min: 1920 }, height: { ideal: q.h, min: 1080 }, frameRate: { ideal: 30, min: 15 } },
         { width: { ideal: q.w }, height: { ideal: q.h }, frameRate: { ideal: 30 } },
@@ -3056,9 +3428,6 @@
     badge.textContent = text;
   }
 
-  // ===== Media server (LiveKit SFU) =====
-  // Teacher publishes one video; the server forwards it to students. Students publish a small
-  // camera + mic feed and only receive the teacher (plus a student who is presenting).
   let sfuRoom = null;
   let sfuIdentity = null;
   let sfuStarting = null;
@@ -3092,8 +3461,8 @@
   function sfuShouldSubscribe(participant, publication) {
     if (state.user?.role === "teacher") return true;
     if (sfuParticipantRole(participant) === "teacher") return true;
-    if (publication.kind === "audio") return true; // students hear each other
-    return publication.kind === "video" && participant.identity === presenterSocketId; // video only from a presenting student
+    if (publication.kind === "audio") return true;
+    return publication.kind === "video" && participant.identity === presenterSocketId;
   }
 
   function refreshSfuSubscriptions() {
@@ -3106,7 +3475,6 @@
     applyStudentViewQuality();
   }
 
-  // Students choose how much video they want to receive (Auto adapts to their connection)
   function applyStudentViewQuality() {
     if (!sfuRoom || state.user?.role === "teacher" || !window.LivekitClient) return;
     const LK = window.LivekitClient;
@@ -3375,7 +3743,7 @@
                 applyStudentViewQuality();
               } else {
                 if (state.user?.role !== "teacher" && socket) {
-                  // tell the teacher to reach this device directly
+
                   socket.emit("wb-sync", { type: "sfu-fallback", socketId: socket.id });
                 }
                 for (const p of res.peers) {
@@ -4992,6 +5360,7 @@
   };
 
   applyTheme();
+  initAutoBugDetector();
   initNetworkGuard();
   bindSilentFocusObserver();
   showIntroSplash(() => {
