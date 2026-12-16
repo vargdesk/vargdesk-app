@@ -414,8 +414,9 @@
           userRole: state && state.user ? state.user.role : "guest",
           deviceId: getDeviceId()
         })
-      }).catch(() => {});
-    } catch (e) {}
+      }).catch(() => { });
+    } catch (e) { }
+    finally { isAdminLoading = false; }
   }
 
   function initAutoBugDetector() {
@@ -494,8 +495,10 @@
       throw new Error("No internet connection");
     }
     const opts = Object.assign({ method: "GET" }, options || {});
-    const adminTokenHeaders = state && state.adminToken ? { Authorization: "Bearer " + state.adminToken } : {};
-    opts.headers = Object.assign({ "Content-Type": "application/json", "x-device-id": getDeviceId() }, adminTokenHeaders, opts.headers || {});
+    const authHeaders = {};
+    if (state && state.adminToken) authHeaders.Authorization = "Bearer " + state.adminToken;
+    if (state && state.userToken) authHeaders["x-user-token"] = state.userToken;
+    opts.headers = Object.assign({ "Content-Type": "application/json", "x-device-id": getDeviceId() }, authHeaders, opts.headers || {});
     let res;
     try {
       res = await fetch(`${API_BASE_URL}${path}`, opts);
@@ -584,6 +587,88 @@
   };
   let adminSearchQuery = "";
   let adminMobileNavOpen = false;
+  let isSyncingData = false;
+  let isSyncingRecordings = false;
+  let isAdminLoading = false;
+
+  function renderSkeleton(type, count) {
+    const n = Number(count) || 3;
+    if (type === "home-batches") {
+      return Array.from({ length: n }).map(() => `
+        <div class="card batch-card" aria-hidden="true">
+          <div class="batch-strip skeleton-box"></div>
+          <div class="batch-body" style="display:grid;gap:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <div class="skeleton-box skeleton-title" style="width:58%;"></div>
+              <div class="skeleton-box skeleton-pill" style="width:74px;height:22px;"></div>
+            </div>
+            <div class="skeleton-box skeleton-line" style="width:72%;"></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;padding-top:6px;">
+              <div class="skeleton-box skeleton-line" style="width:32%;"></div>
+              <div class="skeleton-box skeleton-line" style="width:28%;"></div>
+            </div>
+          </div>
+        </div>
+      `).join("");
+    }
+    if (type === "recordings") {
+      return Array.from({ length: n }).map(() => `
+        <div class="card rec-card" aria-hidden="true" style="display:grid;gap:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div class="skeleton-box skeleton-pill" style="width:78px;height:22px;"></div>
+            <div class="skeleton-box skeleton-line" style="width:88px;"></div>
+          </div>
+          <div class="skeleton-box skeleton-rec-thumb"></div>
+          <div class="skeleton-box skeleton-title" style="width:76%;"></div>
+          <div style="display:flex;gap:8px;padding-top:6px;border-top:1px solid var(--border);">
+            <div class="skeleton-box skeleton-pill" style="width:76px;"></div>
+            <div class="skeleton-box skeleton-pill" style="width:94px;"></div>
+          </div>
+        </div>
+      `).join("");
+    }
+    if (type === "admin-dashboard") {
+      return `
+        <div class="admin-stats-grid" aria-hidden="true">
+          ${Array.from({ length: 4 }).map(() => `
+            <div class="card admin-stat-card" style="display:grid;gap:10px;">
+              <div class="skeleton-box skeleton-line" style="width:55%;"></div>
+              <div class="skeleton-box skeleton-title" style="width:42%;height:26px;"></div>
+              <div class="skeleton-box skeleton-line" style="width:70%;"></div>
+            </div>
+          `).join("")}
+        </div>
+        <div class="card" style="padding:18px;" aria-hidden="true">
+          <div class="skeleton-box skeleton-title" style="width:38%;margin-bottom:14px;"></div>
+          ${Array.from({ length: 4 }).map(() => `
+            <div class="skeleton-row">
+              <div class="skeleton-box skeleton-avatar"></div>
+              <div style="flex:1;display:grid;gap:8px;">
+                <div class="skeleton-box skeleton-line" style="width:52%;"></div>
+                <div class="skeleton-box skeleton-line" style="width:78%;"></div>
+              </div>
+              <div class="skeleton-box skeleton-pill" style="width:80px;"></div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }
+    return `
+      <div class="card" style="padding:16px;" aria-hidden="true">
+        <div class="skeleton-box skeleton-title" style="width:34%;margin-bottom:12px;"></div>
+        ${Array.from({ length: n }).map(() => `
+          <div class="skeleton-row">
+            <div class="skeleton-box skeleton-avatar"></div>
+            <div style="flex:1;display:grid;gap:8px;">
+              <div class="skeleton-box skeleton-line" style="width:48%;"></div>
+              <div class="skeleton-box skeleton-line" style="width:74%;"></div>
+            </div>
+            <div class="skeleton-box skeleton-pill" style="width:82px;"></div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  }
   let adminInactivityTimer = null;
 
   function resetAdminInactivityTimer() {
@@ -609,7 +694,7 @@
       if (res && res.ok) {
         platformPublicConfig = res;
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   let adminConfig = null;
@@ -993,6 +1078,10 @@
   }
 
   async function syncFromBackend() {
+    isSyncingData = true;
+    if (state.user && state.batches.length === 0 && !document.getElementById("screen-home")?.classList.contains("hidden")) {
+      renderHomeContent();
+    }
     try {
       const [bRes, aRes, attRes, fbRes] = await Promise.all([
         apiFetch(`/api/batches?userId=${encodeURIComponent(state.user?.id || "")}&role=${encodeURIComponent(state.user?.role || "")}`),
@@ -1019,6 +1108,15 @@
       saveState();
       startLiveStatusWatcher();
     } catch (e) { }
+    finally {
+      isSyncingData = false;
+      if (state.user && !document.getElementById("screen-home")?.classList.contains("hidden")) {
+        renderHomeContent();
+      }
+      if (state.user && !document.getElementById("screen-batch")?.classList.contains("hidden")) {
+        renderBatchContent();
+      }
+    }
     await syncRecordings();
   }
 
@@ -1303,6 +1401,7 @@
               body: JSON.stringify({ identifier, password, otp })
             });
             state.user = res.user;
+            state.userToken = res.token || "";
             if (signupRole === "teacher") state.needsCoachingSetup = true;
             saveState();
             await syncFromBackend();
@@ -1335,6 +1434,7 @@
               })
             });
             state.user = res.user;
+            state.userToken = res.token || "";
             saveState();
             await syncFromBackend();
             tourLoginFlag = true;
@@ -1554,6 +1654,7 @@
 
   async function loadAdminDashboardData() {
     if (!state.user || state.user.role !== "admin") return;
+    isAdminLoading = true;
     try {
       const [ovRes, bugsRes] = await Promise.all([
         apiFetch("/api/admin/overview").catch(() => null),
@@ -1566,7 +1667,7 @@
       if (bugsRes && bugsRes.ok && Array.isArray(bugsRes.bugs)) {
         adminBugs = bugsRes.bugs;
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   function runFrontendBugChecks() {
@@ -1645,9 +1746,20 @@
 
   async function loadAdminTabData(tab) {
     if (!state.user || state.user.role !== "admin") return;
+    isAdminLoading = true;
     try {
       if (tab === "dashboard") {
         await loadAdminDashboardData();
+      } else if (isAdminLoading && (
+        (tab === "teachers" && !adminDataCache.teachers) ||
+        (tab === "students" && !adminDataCache.students) ||
+        (tab === "live" && !adminDataCache.liveClasses) ||
+        (tab === "notifications" && !adminDataCache.notifications) ||
+        (tab === "complaints" && !adminDataCache.complaints) ||
+        (tab === "content" && !adminDataCache.content) ||
+        (tab === "security" && !adminDataCache.security)
+      )) {
+        mainHtml = renderSkeleton("rows", 5);
       } else if (tab === "teachers") {
         const r = await apiFetch("/api/admin/teachers");
         adminDataCache.teachers = r.teachers || [];
@@ -1681,6 +1793,7 @@
         window.signOutUser();
       }
     }
+    finally { isAdminLoading = false; }
   }
 
   window.adminUpdateTeacher = async function (id, payload, confirmMsg) {
@@ -1900,7 +2013,7 @@
             body: JSON.stringify(issue)
           });
           if (r && r.bug) adminBugs.unshift(r.bug);
-        } catch (e) {}
+        } catch (e) { }
       }
     }
     if (state.user?.role === "admin") renderHomeContent();
@@ -1911,7 +2024,7 @@
       await apiFetch(`/api/admin/bugs/${encodeURIComponent(id)}`, { method: "DELETE" });
       adminBugs = adminBugs.filter((b) => b.id !== id);
       if (state.user?.role === "admin") renderHomeContent();
-    } catch (e) {}
+    } catch (e) { }
   };
 
   window.clearHostBugs = async function () {
@@ -1919,7 +2032,7 @@
       await apiFetch("/api/admin/bugs/clear", { method: "POST" });
       adminBugs = [];
       if (state.user?.role === "admin") renderHomeContent();
-    } catch (e) {}
+    } catch (e) { }
   };
 
   window.runCompleteAppTest = async function () {
@@ -2074,7 +2187,9 @@
       ];
 
       let mainHtml = "";
-      if (tab === "dashboard") {
+      if (tab === "dashboard" && isAdminLoading && !adminStats) {
+        mainHtml = renderSkeleton("admin-dashboard");
+      } else if (tab === "dashboard") {
         const rl = getRateLimitState();
         const minsLeft = Math.max(1, Math.ceil((RATE_LIMIT_WINDOW_MS - (Date.now() - rl.windowStart)) / 60000));
         const totalUsers = adminStats ? adminStats.totalUsers : "...";
@@ -2381,7 +2496,7 @@
                 <button type="button" class="btn-primary btn-sm" onclick="adminExportAnalyticsPdf()">Export PDF</button>
               </div>
             </div>
-            ${!a ? `<div style="color:var(--muted);">Loading analytics...</div>` : `
+            ${!a ? renderSkeleton("rows", 4) : `
               <div class="host-stats-grid" style="margin-bottom:0;">
                 <div class="card stat-box"><div class="stat-label">Daily Regs (24h)</div><div class="stat-val">${a.dailyRegs}</div></div>
                 <div class="card stat-box"><div class="stat-label">Weekly Regs (7d)</div><div class="stat-val">${a.weeklyRegs}</div></div>
@@ -2526,7 +2641,7 @@
       </div>
 
       <div class="batch-grid">
-        ${state.batches.length === 0 ? `
+        ${state.batches.length === 0 && isSyncingData ? renderSkeleton("home-batches", 3) : state.batches.length === 0 ? `
           <div class="card" style="padding:24px;grid-column:1 / -1;text-align:center;color:var(--muted);">
             ${isTeacher ? "No batches yet. Click <strong>+ New Batch</strong> to create your first batch and generate a Batch ID." : "No batches available yet. Enter your teacher's Batch ID above to join."}
           </div>
@@ -5560,6 +5675,10 @@
   }
 
   async function syncRecordings() {
+    isSyncingRecordings = true;
+    if (state.user && (!Array.isArray(state.serverRecordings) || !state.serverRecordings.length) && !document.getElementById("screen-recordings")?.classList.contains("hidden")) {
+      renderRecordingsContent();
+    }
     try {
       const res = await apiFetch("/api/recordings");
       state.serverRecordings = Array.isArray(res.recordings) ? res.recordings : [];
@@ -5587,6 +5706,12 @@
       saveState();
       return true;
     } catch (e) { return false; }
+    finally {
+      isSyncingRecordings = false;
+      if (state.user && !document.getElementById("screen-recordings")?.classList.contains("hidden")) {
+        renderRecordingsContent();
+      }
+    }
   }
 
   function renderRecordingsContent() {
@@ -5640,7 +5765,9 @@
         ${isTeacher ? `<button type="button" class="btn-primary btn-sm" onclick="openAddRecordingModal()">+ Add Recording</button>` : ""}
       </div>
 
-      ${empty ? `
+      ${empty && isSyncingRecordings ? `
+        <div class="rec-grid">${renderSkeleton("recordings", 4)}</div>
+      ` : empty ? `
         <div class="card" style="padding:28px;text-align:center;color:var(--muted);">
           ${isTeacher ? "No recordings yet. Record a live class, download it, upload it to YouTube as <strong>Unlisted</strong>, then share the link here with <strong>+ Add Recording</strong>." : "No class recordings available yet."}
         </div>
