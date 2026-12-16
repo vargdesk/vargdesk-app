@@ -414,8 +414,8 @@
           userRole: state && state.user ? state.user.role : "guest",
           deviceId: getDeviceId()
         })
-      }).catch(() => { });
-    } catch (e) { }
+      }).catch(() => {});
+    } catch (e) {}
   }
 
   function initAutoBugDetector() {
@@ -609,7 +609,7 @@
       if (res && res.ok) {
         platformPublicConfig = res;
       }
-    } catch (e) { }
+    } catch (e) {}
   }
 
   let adminConfig = null;
@@ -1566,7 +1566,7 @@
       if (bugsRes && bugsRes.ok && Array.isArray(bugsRes.bugs)) {
         adminBugs = bugsRes.bugs;
       }
-    } catch (e) { }
+    } catch (e) {}
   }
 
   function runFrontendBugChecks() {
@@ -1900,7 +1900,7 @@
             body: JSON.stringify(issue)
           });
           if (r && r.bug) adminBugs.unshift(r.bug);
-        } catch (e) { }
+        } catch (e) {}
       }
     }
     if (state.user?.role === "admin") renderHomeContent();
@@ -1911,7 +1911,7 @@
       await apiFetch(`/api/admin/bugs/${encodeURIComponent(id)}`, { method: "DELETE" });
       adminBugs = adminBugs.filter((b) => b.id !== id);
       if (state.user?.role === "admin") renderHomeContent();
-    } catch (e) { }
+    } catch (e) {}
   };
 
   window.clearHostBugs = async function () {
@@ -1919,7 +1919,7 @@
       await apiFetch("/api/admin/bugs/clear", { method: "POST" });
       adminBugs = [];
       if (state.user?.role === "admin") renderHomeContent();
-    } catch (e) { }
+    } catch (e) {}
   };
 
   window.runCompleteAppTest = async function () {
