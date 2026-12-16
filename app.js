@@ -21,7 +21,7 @@
     <p><strong>3. Silent Focus &amp; Attendance:</strong> During live class, tab switches or split-screen exits are logged silently for the teacher's attendance report.</p>
     <p><strong>4. Under-18 Guardian Consent:</strong> Students under 18 years require verifiable Parent or Guardian details during registration.</p>
     <p><strong>5. Security, Retention &amp; Breach Notice:</strong> Access logs follow minimum 1-year retention (Rule 6(1)(e)) and any personal data breach is reportable within 72 hours (Rule 7).</p>
-    <p><strong>6. Your Rights &amp; Grievance Officer:</strong> You can export your data (JSON) or withdraw consent and delete your account data anytime from Settings → Privacy &amp; Legal, or contact <strong>grievance@vargdesk.app</strong> (resolved within 90 days per Rule 14(3)).</p>
+    <p><strong>6. Your Rights &amp; Grievance Officer:</strong> You can export your data (JSON) or withdraw consent and delete your account data anytime from Settings → Privacy &amp; Legal, or contact <strong>grievance@vargdesk.co.in</strong> (resolved within 90 days per Rule 14(3)).</p>
   `;
 
   const LEGAL_DICTATION_TEXT =
@@ -29,7 +29,7 @@
     "your name, contact, batch, attendance, and assignment records are used solely for classroom operations. " +
     "Notebook photos submitted in descriptive assignments stay in your active session only and are not stored in any permanent database. " +
     "Students under 18 require parent or guardian consent. " +
-    "You may export or delete your data anytime from Settings, or contact our Grievance Officer at grievance@vargdesk.app.";
+    "You may export or delete your data anytime from Settings, or contact our Grievance Officer at grievance@vargdesk.co.in.";
 
   function isCapacitorApp() {
     return Boolean(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -643,6 +643,13 @@
   let teacherCamOn = true;
   let activeIceServers = ICE_SERVERS;
   let stageZoom = 1;
+  let stageLayoutMode = "spotlight";
+  let pinnedPeerId = null;
+  let speakerMuted = false;
+  let captionsEnabled = false;
+  let captionsRec = null;
+  let captionsClearTimer = null;
+
   let teacherRemoteZoom = 1;
   let teacherHardwareZoomed = false;
   let zoomCropStream = null;
@@ -3007,7 +3014,11 @@
             <div><strong>Data Retention &amp; Breach Policy</strong><div style="font-size:12px;color:var(--muted);">1-year log retention (Rule 6(1)(e)) · 72-hour breach reporting (Rule 7) · Zero-DB notebook photos</div></div>
           </div>
           <div class="setting-row">
-            <div><strong>Grievance Officer</strong><div style="font-size:12px;color:var(--muted);">grievance@vargdesk.app · Resolution within 90 days (Rule 14(3))</div></div>
+            <div><strong>Grievance Officer</strong><div style="font-size:12px;color:var(--muted);"><a href="mailto:grievance@vargdesk.co.in" style="color:var(--accent);text-decoration:none;">grievance@vargdesk.co.in</a> · Resolution within 90 days (Rule 14(3))</div></div>
+          </div>
+          <div class="setting-row">
+            <div><strong>Helpdesk &amp; Support</strong><div style="font-size:12px;color:var(--muted);"><a href="mailto:helpdesk@vargdesk.co.in" style="color:var(--accent);text-decoration:none;">helpdesk@vargdesk.co.in</a> · Technical &amp; account assistance</div></div>
+            <a href="mailto:helpdesk@vargdesk.co.in" class="btn-outline btn-sm" style="text-decoration:none;">Email Helpdesk</a>
           </div>
           <div class="setting-row">
             <div><strong>Export My Data (JSON)</strong><div style="font-size:12px;color:var(--muted);">Download your DPDP profile &amp; consent record</div></div>
@@ -3023,6 +3034,7 @@
       panelHtml = `
         <div class="card" style="padding:18px;display:grid;gap:12px;">
           <h4>Send Review, Feedback or Report a Bug</h4>
+          <div style="font-size:13px;color:var(--muted);">Need direct help? Email <a href="mailto:helpdesk@vargdesk.co.in" style="color:var(--accent);font-weight:600;text-decoration:none;">helpdesk@vargdesk.co.in</a> or <a href="mailto:grievance@vargdesk.co.in" style="color:var(--accent);font-weight:600;text-decoration:none;">grievance@vargdesk.co.in</a>.</div>
           <div class="form-group">
             <label>Category</label>
             <select id="fb-type" style="padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg-page);color:var(--text);">
@@ -3863,7 +3875,8 @@
     if (!stage || state.live.whiteboard) return;
     let ov = document.getElementById("vd-stage-cam-off");
     const isTeacher = state.user?.role === "teacher";
-    const presenterEntry = presenterSocketId ? peerVideoStreams.get(presenterSocketId) : null;
+    const pinnedEntry = pinnedPeerId && pinnedPeerId !== "teacher" ? peerVideoStreams.get(pinnedPeerId) : null;
+    const presenterEntry = pinnedEntry || (presenterSocketId ? peerVideoStreams.get(presenterSocketId) : null);
     const isSharing = Boolean((state.live.sharing && screenStream) || (presenterEntry && presenterEntry.stream));
     const camOff = !isSharing && (isTeacher ? (state.live.cam === false || !localStream || !localStream.getVideoTracks().length) : (!teacherCamOn || !remoteStream));
 
@@ -3891,6 +3904,122 @@
     `;
   }
 
+
+  function showFloatingReaction(emoji, sender) {
+    const layer = document.getElementById("live-reactions-layer");
+    if (!layer || !emoji) return;
+    const item = document.createElement("div");
+    item.className = "live-reaction-float";
+    item.style.left = (15 + Math.random() * 70) + "%";
+    item.innerHTML = `<span class="live-reaction-emoji">${escapeHtml(emoji)}</span><span class="live-reaction-sender">${escapeHtml(sender || "")}</span>`;
+    layer.appendChild(item);
+    setTimeout(() => item.remove(), 2700);
+  }
+
+  window.toggleReactionPicker = function (ev) {
+    if (ev) ev.stopPropagation();
+    document.getElementById("dock-react-picker")?.classList.toggle("hidden");
+  };
+
+  window.sendLiveReaction = function (emoji) {
+    document.getElementById("dock-react-picker")?.classList.add("hidden");
+    const sender = state.user?.name || "User";
+    showFloatingReaction(emoji, sender);
+    if (socket) socket.emit("wb-sync", { type: "reaction", emoji, sender });
+  };
+
+  function showCaptionOverlay(sender, text) {
+    const bar = document.getElementById("live-captions-bar");
+    if (!bar) return;
+    if (!text) {
+      bar.classList.add("hidden");
+      return;
+    }
+    bar.innerHTML = `<strong>${escapeHtml(sender || "Speaker")}:</strong> ${escapeHtml(text)}`;
+    bar.classList.remove("hidden");
+    clearTimeout(captionsClearTimer);
+    captionsClearTimer = setTimeout(() => {
+      bar.classList.add("hidden");
+    }, 5000);
+  }
+
+  window.toggleLiveCaptions = function () {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      alert("Live captions are supported in Chrome / Edge / Android WebView.");
+      return;
+    }
+    captionsEnabled = !captionsEnabled;
+    document.getElementById("dock-cc")?.classList.toggle("is-active", captionsEnabled);
+    if (!captionsEnabled) {
+      if (captionsRec) {
+        try { captionsRec.stop(); } catch (e) { }
+        captionsRec = null;
+      }
+      document.getElementById("live-captions-bar")?.classList.add("hidden");
+      return;
+    }
+    try {
+      const rec = new SR();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = "en-IN";
+      rec.onresult = (event) => {
+        const res = event.results[event.results.length - 1];
+        if (!res || !res[0]) return;
+        const text = String(res[0].transcript || "").trim();
+        if (!text) return;
+        const sender = state.user?.name || "Speaker";
+        showCaptionOverlay(sender, text);
+        if (res.isFinal && socket) {
+          socket.emit("wb-sync", { type: "caption", sender, text });
+        }
+      };
+      rec.onend = () => {
+        if (captionsEnabled && state.live.open) {
+          try { rec.start(); } catch (e) { }
+        }
+      };
+      rec.start();
+      captionsRec = rec;
+    } catch (e) {
+      captionsEnabled = false;
+      document.getElementById("dock-cc")?.classList.remove("is-active");
+    }
+  };
+
+  window.toggleStageLayout = function () {
+    stageLayoutMode = stageLayoutMode === "spotlight" ? "grid" : "spotlight";
+    const lbl = document.getElementById("dock-layout-text");
+    if (lbl) lbl.textContent = stageLayoutMode === "grid" ? "Layout: Tile Grid" : "Layout: Spotlight";
+    renderLiveStage();
+  };
+
+  window.pinStageParticipant = function (peerId) {
+    pinnedPeerId = pinnedPeerId === peerId ? null : peerId;
+    stageLayoutMode = "spotlight";
+    const lbl = document.getElementById("dock-layout-text");
+    if (lbl) lbl.textContent = "Layout: Spotlight";
+    renderLiveStage();
+  };
+
+  window.toggleSpeakerMute = function () {
+    speakerMuted = !speakerMuted;
+    document.querySelectorAll("#remote-teacher-audio, audio[id^='remote-audio-']").forEach((a) => {
+      a.muted = speakerMuted;
+    });
+    const lbl = document.getElementById("dock-speaker-text");
+    if (lbl) lbl.textContent = speakerMuted ? "Speaker: Off" : "Speaker: On";
+  };
+
+  window.copyLiveMeetingLink = function () {
+    const activeBatch = state.batches.find((b) => b.id === state.selectedBatchId) || state.batches[0];
+    const code = activeBatch ? getBatchCode(activeBatch) : "OPEN";
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).catch(() => { });
+    }
+  };
+
   window.toggleLiveMoreMenu = function (ev) {
     if (ev) ev.stopPropagation();
     const menu = document.getElementById("dock-more-menu");
@@ -3904,6 +4033,8 @@
   document.addEventListener("click", (e) => {
     const wrap = document.querySelector(".dock-more-wrap");
     if (wrap && !wrap.contains(e.target)) window.closeLiveMoreMenu();
+    const rWrap = document.querySelector(".dock-react-wrap");
+    if (rWrap && !rWrap.contains(e.target)) document.getElementById("dock-react-picker")?.classList.add("hidden");
   });
 
   function applyStageTransform() {
@@ -4433,6 +4564,14 @@
           appendLiveChatMessage(payload);
           return;
         }
+        if (payload.type === "reaction") {
+          showFloatingReaction(payload.emoji, payload.sender);
+          return;
+        }
+        if (payload.type === "caption") {
+          showCaptionOverlay(payload.sender, payload.text);
+          return;
+        }
         if (payload.type === "chat-toggle") {
           state.live.chatEnabled = Boolean(payload.enabled);
           renderLiveChat();
@@ -4687,7 +4826,7 @@
       window.closeLiveMoreMenu();
       const urlEl = document.getElementById("live-url");
       const dockCodeEl = document.getElementById("dock-batch-code");
-      if (urlEl) urlEl.textContent = `vargdesk.app/live/${code}`;
+      if (urlEl) urlEl.textContent = `vargdesk.co.in/live/${code}`;
       if (dockCodeEl) dockCodeEl.textContent = code;
 
       const isTeacher = state.user?.role === "teacher";
@@ -4773,7 +4912,13 @@
     teacherCamOn = true;
     presenterSocketId = null;
     stageZoom = 1;
-    document.getElementById("live-window")?.classList.remove("stage-fullscreen");
+    document.getElementById("live-window")?.classList.remove("stage-fullscreen", "fs-sidebar-open");
+    if (captionsRec) { try { captionsRec.stop(); } catch (e) { } captionsRec = null; }
+    captionsEnabled = false;
+    document.getElementById("dock-cc")?.classList.remove("is-active");
+    document.getElementById("live-captions-bar")?.classList.add("hidden");
+    stageLayoutMode = "spotlight";
+    pinnedPeerId = null;
     peerVideoStreams.clear();
     peerAvatars.clear();
     document.getElementById("vd-student-cams-strip")?.remove();
@@ -4827,6 +4972,66 @@
         </div>
       `;
       setupWhiteboardCanvas();
+      return;
+    }
+
+    if (stageLayoutMode === "grid") {
+      stage.innerHTML = `<div id="stage-tile-grid" class="stage-tile-grid"></div>`;
+      const grid = document.getElementById("stage-tile-grid");
+      if (grid) {
+        const isTeacher = state.user?.role === "teacher";
+        const tTile = document.createElement("div");
+        tTile.className = "stage-tile" + (pinnedPeerId === "teacher" ? " pinned" : "");
+        tTile.onclick = () => window.pinStageParticipant("teacher");
+        const tStream = isTeacher ? (state.live.sharing && screenStream ? screenStream : localStream) : remoteStream;
+        if (tStream && (isTeacher ? state.live.cam !== false : teacherCamOn)) {
+          const tv = document.createElement("video");
+          tv.autoplay = true;
+          tv.playsInline = true;
+          tv.muted = true;
+          tv.srcObject = tStream;
+          tv.play().catch(() => { });
+          tTile.appendChild(tv);
+        } else {
+          const av = document.createElement("div");
+          av.className = "vd-roster-cam-circle";
+          av.textContent = getInitials(teacherName);
+          tTile.appendChild(av);
+        }
+        const tn = document.createElement("span");
+        tn.className = "stage-tile-name";
+        tn.textContent = teacherName || "Teacher";
+        tTile.appendChild(tn);
+        grid.appendChild(tTile);
+
+        state.live.students.forEach((st) => {
+          const tile = document.createElement("div");
+          tile.className = "stage-tile" + (pinnedPeerId === st.id ? " pinned" : "");
+          tile.onclick = () => window.pinStageParticipant(st.id);
+          const isSelf = socket && st.id === socket.id;
+          const entry = peerVideoStreams.get(st.id);
+          const sStream = isSelf ? (state.live.cam !== false ? localStream : null) : (entry && entry.enabled !== false ? entry.stream : null);
+          if (sStream && sStream.getVideoTracks().length) {
+            const sv = document.createElement("video");
+            sv.autoplay = true;
+            sv.playsInline = true;
+            sv.muted = true;
+            sv.srcObject = sStream;
+            sv.play().catch(() => { });
+            tile.appendChild(sv);
+          } else {
+            const av = document.createElement("div");
+            av.className = "vd-roster-cam-circle";
+            av.textContent = getInitials(st.name);
+            tile.appendChild(av);
+          }
+          const sn = document.createElement("span");
+          sn.className = "stage-tile-name";
+          sn.textContent = st.name;
+          tile.appendChild(sn);
+          grid.appendChild(tile);
+        });
+      }
       return;
     }
 
@@ -5642,6 +5847,11 @@
   };
 
   window.openLiveChatTab = function () {
+    const win = document.getElementById("live-window");
+    if (win && win.classList.contains("stage-fullscreen")) {
+      win.classList.toggle("fs-sidebar-open");
+      return;
+    }
     const next = state.live.sidebarTab === "chat" ? "students" : "chat";
     window.switchLiveSidebar(next);
   };

@@ -82,7 +82,7 @@
             <div class="live-topbar-left">
                 <span class="live-pill"><span class="dot-red"></span> LIVE</span>
                 <span id="live-rec-badge" class="rec-pill hidden"><span class="dot-ochre"></span> REC</span>
-                <span id="live-url" class="mono-id">vargdesk.app/live/CC-4821</span>
+                <span id="live-url" class="mono-id">vargdesk.co.in/live/CC-4821</span>
             </div>
             <div class="live-topbar-right">
                 <span class="live-timer" id="live-timer">00:34:12 / 90:00</span>
@@ -105,6 +105,8 @@
                 </div>
 
                 <div id="stage-canvas" class="stage-canvas"></div>
+                <div id="live-reactions-layer" class="live-reactions-layer" aria-hidden="true"></div>
+                <div id="live-captions-bar" class="live-captions-bar hidden"></div>
 
                 <div id="silent-tracker-bar" class="silent-bar">
                     <span>Attendance tracking active</span>
@@ -185,6 +187,38 @@
                     <span>Share</span>
                 </button>
 
+                <div class="dock-react-wrap">
+                    <button id="dock-react" type="button" class="dock-btn" onclick="toggleReactionPicker(event)"
+                        title="Reactions">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10" />
+                            <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+                            <line x1="9" y1="9" x2="9.01" y2="9" />
+                            <line x1="15" y1="9" x2="15.01" y2="9" />
+                        </svg>
+                        <span>React</span>
+                    </button>
+                    <div id="dock-react-picker" class="dock-react-picker hidden" onclick="event.stopPropagation()">
+                        <button type="button" onclick="sendLiveReaction('👍')">👍</button>
+                        <button type="button" onclick="sendLiveReaction('❤️')">❤️</button>
+                        <button type="button" onclick="sendLiveReaction('👏')">👏</button>
+                        <button type="button" onclick="sendLiveReaction('😂')">😂</button>
+                        <button type="button" onclick="sendLiveReaction('😮')">😮</button>
+                        <button type="button" onclick="sendLiveReaction('🎉')">🎉</button>
+                    </div>
+                </div>
+
+                <button id="dock-cc" type="button" class="dock-btn" onclick="toggleLiveCaptions()" title="Captions">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="2" y="4" width="20" height="16" rx="2" />
+                        <path d="M10 9.5a2.5 2.5 0 1 0 0 5" />
+                        <path d="M17 9.5a2.5 2.5 0 1 0 0 5" />
+                    </svg>
+                    <span>CC</span>
+                </button>
+
                 <button id="dock-raise" type="button" class="dock-btn dock-accent hidden" onclick="toggleStudentHand()"
                     title="Raise Hand">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -212,7 +246,19 @@
                     <div id="dock-more-menu" class="dock-more-menu hidden" onclick="event.stopPropagation()">
                         <button id="dock-chat" type="button" class="dock-more-item"
                             onclick="openLiveChatTab(); closeLiveMoreMenu();">
-                            <span>Open Chat</span>
+                            <span>Chat &amp; People</span>
+                        </button>
+                        <button id="dock-layout-btn" type="button" class="dock-more-item"
+                            onclick="toggleStageLayout(); closeLiveMoreMenu();">
+                            <span id="dock-layout-text">Layout: Spotlight</span>
+                        </button>
+                        <button id="dock-speaker-btn" type="button" class="dock-more-item"
+                            onclick="toggleSpeakerMute(); closeLiveMoreMenu();">
+                            <span id="dock-speaker-text">Speaker: On</span>
+                        </button>
+                        <button id="dock-copy-link" type="button" class="dock-more-item"
+                            onclick="copyLiveMeetingLink(); closeLiveMoreMenu();">
+                            <span>Copy Batch ID</span>
                         </button>
 
                         <div class="dock-more-zoom">
