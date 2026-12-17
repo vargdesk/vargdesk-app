@@ -560,6 +560,7 @@
       videoQuality: "1080",
       viewQuality: "auto",
       camFacingMode: "environment",
+      allowStudentScreenShare: false,
       camFacing: "Back Camera · Notebook",
       rotated: false,
       chatEnabled: true,
@@ -1785,6 +1786,9 @@
       } else if (tab === "complaints") {
         const r = await apiFetch("/api/admin/complaints");
         adminDataCache.complaints = r.complaints || [];
+      } else if (tab === "billing") {
+        const r = await apiFetch("/api/admin/billing");
+        adminDataCache.billing = r || null;
       } else if (tab === "analytics") {
         const r = await apiFetch("/api/admin/analytics");
         adminDataCache.analytics = r.analytics || null;
@@ -1926,6 +1930,88 @@
 
   window.adminExportAnalyticsPdf = function () {
     window.print();
+  };
+
+
+  window.adminAddSubPlan = async function () {
+    const name = (document.getElementById("adm-plan-name")?.value || "").trim();
+    const price = Number(document.getElementById("adm-plan-price")?.value || 0);
+    const cycle = document.getElementById("adm-plan-cycle")?.value || "monthly";
+    const maxBatches = Number(document.getElementById("adm-plan-batches")?.value || 5);
+    const maxStudents = Number(document.getElementById("adm-plan-students")?.value || 50);
+    const badge = (document.getElementById("adm-plan-badge")?.value || "").trim();
+    if (!name) { showToast("Enter a plan name."); return; }
+    try {
+      await apiFetch("/api/admin/subscriptions/plans", {
+        method: "POST",
+        body: JSON.stringify({ name, price, cycle, maxBatches, maxStudents, badge, active: true })
+      });
+      showToast("Plan saved.");
+      await loadAdminTabData("billing");
+      renderHomeScreen();
+    } catch (e) { showToast(e.message); }
+  };
+
+  window.adminToggleSubPlan = async function (id, active) {
+    try {
+      await apiFetch("/api/admin/subscriptions/plans/" + encodeURIComponent(id), {
+        method: "PATCH",
+        body: JSON.stringify({ active: Boolean(active) })
+      });
+      await loadAdminTabData("billing");
+      renderHomeScreen();
+    } catch (e) { showToast(e.message); }
+  };
+
+  window.adminDeleteSubPlan = async function (id) {
+    if (!confirm("Delete this subscription plan?")) return;
+    try {
+      await apiFetch("/api/admin/subscriptions/plans/" + encodeURIComponent(id), { method: "DELETE" });
+      await loadAdminTabData("billing");
+      renderHomeScreen();
+    } catch (e) { showToast(e.message); }
+  };
+
+  window.adminRecordPayment = async function () {
+    const userEmail = (document.getElementById("adm-pay-email")?.value || "").trim();
+    const planName = document.getElementById("adm-pay-plan")?.value || "Pro Teacher";
+    const amount = Number(document.getElementById("adm-pay-amount")?.value || 0);
+    const method = document.getElementById("adm-pay-method")?.value || "UPI";
+    const status = document.getElementById("adm-pay-status")?.value || "success";
+    const txnId = (document.getElementById("adm-pay-txn")?.value || "").trim();
+    try {
+      await apiFetch("/api/admin/payments", {
+        method: "POST",
+        body: JSON.stringify({ userEmail, planName, amount, method, status, txnId })
+      });
+      showToast("Transaction recorded.");
+      await loadAdminTabData("billing");
+      renderHomeScreen();
+    } catch (e) { showToast(e.message); }
+  };
+
+  window.adminUpdatePaymentStatus = async function (id, status) {
+    try {
+      await apiFetch("/api/admin/payments/" + encodeURIComponent(id), {
+        method: "PATCH",
+        body: JSON.stringify({ status })
+      });
+      showToast("Transaction updated.");
+      await loadAdminTabData("billing");
+      renderHomeScreen();
+    } catch (e) { showToast(e.message); }
+  };
+
+  window.adminExportPaymentsCsv = function () {
+    const list = (adminDataCache.billing && adminDataCache.billing.payments) || [];
+    const rows = [["Txn ID", "User Email", "Plan", "Amount (INR)", "Method", "Status", "Date"]];
+    list.forEach((p) => rows.push([p.txnId, p.userEmail, p.planName, p.amount, p.method, p.status, p.createdAt]));
+    const csv = rows.map((r) => r.map((v) => '"' + String(v ?? "").replace(/"/g, '""') + '"').join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "vargdesk-payments-report.csv";
+    a.click();
   };
 
   window.adminSaveContent = async function () {
@@ -2190,6 +2276,7 @@
         { id: "live", label: "Live Class Management" },
         { id: "notifications", label: "Notifications" },
         { id: "complaints", label: "Complaints & Feedback" },
+        { id: "billing", label: "Subscriptions & Payments" },
         { id: "analytics", label: "Analytics & Reports" },
         { id: "content", label: "Content Management" },
         { id: "security", label: "Security & Admin Access" },
@@ -4155,6 +4242,139 @@
     document.getElementById("dock-more-menu")?.classList.add("hidden");
   };
 
+
+  let selectedMicDeviceId = localStorage.getItem("vd_mic_device_id") || "default";
+  let selectedSpeakerDeviceId = localStorage.getItem("vd_speaker_device_id") || "default";
+
+  function setMeetAudioStatus(msg) {
+    const el = document.getElementById("meet-audio-status");
+    if (el) el.textContent = msg || "";
+  }
+
+  window.refreshMeetAudioDevices = async function () {
+    const micSel = document.getElementById("meet-mic-select");
+    const spkSel = document.getElementById("meet-speaker-select");
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+      setMeetAudioStatus("Device switching is not supported in this browser.");
+      return;
+    }
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const mics = devices.filter((d) => d.kind === "audioinput");
+      const spks = devices.filter((d) => d.kind === "audiooutput");
+
+      if (micSel) {
+        micSel.innerHTML = mics.length
+          ? mics.map((d, i) => `<option value="${escapeHtml(d.deviceId)}">${escapeHtml(d.label || ("Microphone " + (i + 1)))}</option>`).join("")
+          : `<option value="default">System Default Microphone</option>`;
+        if (Array.from(micSel.options).some((o) => o.value === selectedMicDeviceId)) {
+          micSel.value = selectedMicDeviceId;
+        }
+      }
+
+      if (spkSel) {
+        const probe = document.createElement("audio");
+        const canRoute = typeof probe.setSinkId === "function";
+        spkSel.innerHTML = spks.length
+          ? spks.map((d, i) => `<option value="${escapeHtml(d.deviceId)}">${escapeHtml(d.label || ("Speaker " + (i + 1)))}</option>`).join("")
+          : `<option value="default">System Default Speaker</option>`;
+        if (Array.from(spkSel.options).some((o) => o.value === selectedSpeakerDeviceId)) {
+          spkSel.value = selectedSpeakerDeviceId;
+        }
+        spkSel.disabled = !canRoute;
+        setMeetAudioStatus(canRoute ? "" : "Speaker selection works on Chrome/Edge desktop; mobile uses Bluetooth/OS audio picker.");
+      }
+    } catch (e) {
+      setMeetAudioStatus("Allow mic permission to view all device names.");
+    }
+  };
+
+  window.switchAudioInputDevice = async function (deviceId) {
+    selectedMicDeviceId = deviceId || "default";
+    try { localStorage.setItem("vd_mic_device_id", selectedMicDeviceId); } catch (e) { }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    try {
+      const audioConstraints = selectedMicDeviceId === "default" ? true : { deviceId: { exact: selectedMicDeviceId } };
+      const fresh = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+      const newTrack = fresh.getAudioTracks()[0];
+      if (!newTrack) return;
+
+      if (typeof localStream !== "undefined" && localStream) {
+        localStream.getAudioTracks().forEach((t) => {
+          try { t.stop(); localStream.removeTrack(t); } catch (e) { }
+        });
+        localStream.addTrack(newTrack);
+        newTrack.enabled = Boolean(state.live && state.live.micOn !== false);
+      }
+
+      if (typeof peerConnections !== "undefined" && peerConnections) {
+        Object.values(peerConnections).forEach((pc) => {
+          if (!pc || typeof pc.getSenders !== "function") return;
+          const sender = pc.getSenders().find((s) => s.track && s.track.kind === "audio");
+          if (sender && typeof sender.replaceTrack === "function") {
+            sender.replaceTrack(newTrack).catch(() => { });
+          }
+        });
+      }
+
+      if (typeof sfuPub !== "undefined" && sfuPub && sfuPub.audio && typeof sfuPub.audio.replaceTrack === "function") {
+        sfuPub.audio.replaceTrack(newTrack).catch(() => { });
+      }
+
+      showToast("Microphone switched.");
+      setMeetAudioStatus("Microphone updated.");
+    } catch (err) {
+      showToast("Could not switch microphone.");
+      setMeetAudioStatus("Could not switch microphone.");
+    }
+  };
+
+  window.switchAudioOutputDevice = async function (deviceId) {
+    selectedSpeakerDeviceId = deviceId || "default";
+    try { localStorage.setItem("vd_speaker_device_id", selectedSpeakerDeviceId); } catch (e) { }
+    const targets = document.querySelectorAll("audio, video");
+    let switched = 0;
+    for (const el of targets) {
+      if (typeof el.setSinkId === "function") {
+        try {
+          await el.setSinkId(selectedSpeakerDeviceId);
+          switched += 1;
+        } catch (e) { }
+      }
+    }
+    if (switched > 0) {
+      showToast("Speaker output switched.");
+      setMeetAudioStatus("Speaker output updated.");
+    } else {
+      setMeetAudioStatus("Browser uses system default output.");
+    }
+  };
+
+  window.openMeetSettingsModal = function (section) {
+    const modal = document.getElementById("meet-settings-modal");
+    if (!modal) return;
+    modal.classList.remove("hidden");
+    window.refreshMeetAudioDevices();
+    if (section === "tools") {
+      document.getElementById("meet-section-tools")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      document.getElementById("meet-section-audio")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  window.closeMeetSettingsModal = function () {
+    document.getElementById("meet-settings-modal")?.classList.add("hidden");
+  };
+
+  if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === "function") {
+    navigator.mediaDevices.addEventListener("devicechange", () => {
+      const modal = document.getElementById("meet-settings-modal");
+      if (modal && !modal.classList.contains("hidden")) {
+        window.refreshMeetAudioDevices();
+      }
+    });
+  }
+
   document.addEventListener("click", (e) => {
     const wrap = document.querySelector(".dock-more-wrap");
     if (wrap && !wrap.contains(e.target)) window.closeLiveMoreMenu();
@@ -4215,12 +4435,28 @@
     syncTeacherZoom();
   };
 
+  let fsHideTimer = null;
+
+  function showFsControlsTemporarily() {
+    const win = document.getElementById("live-window");
+    if (!win || !win.classList.contains("stage-fullscreen")) return;
+    win.classList.add("fs-controls-visible");
+    if (fsHideTimer) clearTimeout(fsHideTimer);
+    fsHideTimer = setTimeout(() => {
+      const moreOpen = !document.getElementById("dock-more-menu")?.classList.contains("hidden");
+      const modalOpen = !document.getElementById("meet-settings-modal")?.classList.contains("hidden");
+      if (!moreOpen && !modalOpen) win.classList.remove("fs-controls-visible");
+    }, 4000);
+  }
+
   window.toggleStageFullscreen = function () {
     const win = document.getElementById("live-window");
     const btn = document.getElementById("stage-fs-btn");
     if (!win) return;
     const entering = !win.classList.contains("stage-fullscreen");
     win.classList.toggle("stage-fullscreen", entering);
+    win.classList.remove("fs-controls-visible");
+    if (fsHideTimer) { clearTimeout(fsHideTimer); fsHideTimer = null; }
     if (btn) btn.textContent = entering ? "Exit Full" : "Full Screen";
     if (entering && win.requestFullscreen) {
       win.requestFullscreen().catch(() => { });
@@ -4228,6 +4464,18 @@
       document.exitFullscreen().catch(() => { });
     }
   };
+
+  document.addEventListener("click", (e) => {
+    const win = document.getElementById("live-window");
+    if (!win || !win.classList.contains("stage-fullscreen")) return;
+    if (e.target.closest(".live-dock") || e.target.closest("#meet-settings-modal") || e.target.closest("#dock-more-menu")) return;
+    if (win.classList.contains("fs-controls-visible")) {
+      win.classList.remove("fs-controls-visible");
+      if (fsHideTimer) { clearTimeout(fsHideTimer); fsHideTimer = null; }
+    } else {
+      showFsControlsTemporarily();
+    }
+  });
 
   function attachVideoStream() {
     const vid = document.getElementById("live-stage-video");
@@ -4237,12 +4485,16 @@
       syncTeacherZoom();
     };
     const presenterEntry = presenterSocketId ? peerVideoStreams.get(presenterSocketId) : null;
+    const pinnedEntry = pinnedPeerId && pinnedPeerId !== "teacher" ? peerVideoStreams.get(pinnedPeerId) : null;
     if (state.live.sharing && screenStream) {
       vid.srcObject = screenStream;
       vid.muted = true;
       vid.play().catch(() => { });
     } else if (presenterEntry && presenterEntry.stream) {
       vid.srcObject = presenterEntry.stream;
+      vid.muted = true;
+    } else if (pinnedEntry && pinnedEntry.stream) {
+      vid.srcObject = pinnedEntry.stream;
       vid.muted = true;
       vid.play().catch(() => { });
     } else if (state.user?.role === "teacher" && zoomCropStream && stageZoom > 1) {
@@ -4697,6 +4949,12 @@
           showCaptionOverlay(payload.sender, payload.text);
           return;
         }
+        if (payload.type === "screen-share-perm") {
+          state.live.allowStudentScreenShare = Boolean(payload.allowed);
+          updateScreenSharePermUI();
+          showToast(state.live.allowStudentScreenShare ? "Screen sharing enabled for everyone." : "Screen sharing restricted to teacher.");
+          return;
+        }
         if (payload.type === "chat-toggle") {
           state.live.chatEnabled = Boolean(payload.enabled);
           renderLiveChat();
@@ -5107,6 +5365,12 @@
         const isTeacher = state.user?.role === "teacher";
         const tTile = document.createElement("div");
         tTile.className = "stage-tile" + (pinnedPeerId === "teacher" ? " pinned" : "");
+        const tPinBtn = document.createElement("button");
+        tPinBtn.type = "button";
+        tPinBtn.className = "stage-pin-btn";
+        tPinBtn.textContent = pinnedPeerId === "teacher" ? "Unpin" : "Pin";
+        tPinBtn.onclick = (ev) => { ev.stopPropagation(); window.togglePinPeer("teacher"); };
+        tTile.appendChild(tPinBtn);
         tTile.onclick = () => window.pinStageParticipant("teacher");
         const tStream = isTeacher ? (state.live.sharing && screenStream ? screenStream : localStream) : remoteStream;
         if (tStream && (isTeacher ? state.live.cam !== false : teacherCamOn)) {
@@ -5132,6 +5396,12 @@
         state.live.students.forEach((st) => {
           const tile = document.createElement("div");
           tile.className = "stage-tile" + (pinnedPeerId === st.id ? " pinned" : "");
+          const pinBtn = document.createElement("button");
+          pinBtn.type = "button";
+          pinBtn.className = "stage-pin-btn";
+          pinBtn.textContent = pinnedPeerId === st.id ? "Unpin" : "Pin";
+          pinBtn.onclick = (ev) => { ev.stopPropagation(); window.togglePinPeer(st.id); };
+          tile.appendChild(pinBtn);
           tile.onclick = () => window.pinStageParticipant(st.id);
           const isSelf = socket && st.id === socket.id;
           const entry = peerVideoStreams.get(st.id);
@@ -5476,9 +5746,33 @@
     if (state.live.sharing) stopScreenShare();
   };
 
+  function updateScreenSharePermUI() {
+    const allowed = Boolean(state.live.allowStudentScreenShare);
+    const txt = document.getElementById("dock-screenshare-perm-text");
+    const btn = document.getElementById("dock-screenshare-perm-btn");
+    if (txt) txt.textContent = allowed ? "Screen Share: Everyone" : "Screen Share: Teacher Only";
+    if (btn) btn.classList.toggle("is-active", allowed);
+    const shareBtn = document.getElementById("dock-share");
+    if (shareBtn && state.user?.role !== "teacher") {
+      shareBtn.classList.toggle("hidden", !allowed);
+    }
+  }
+
+  window.toggleStudentScreenSharePerm = function () {
+    if (state.user?.role !== "teacher") return;
+    state.live.allowStudentScreenShare = !state.live.allowStudentScreenShare;
+    updateScreenSharePermUI();
+    if (socket) socket.emit("wb-sync", { type: "screen-share-perm", allowed: Boolean(state.live.allowStudentScreenShare) });
+    showToast(state.live.allowStudentScreenShare ? "Everyone can share screen now." : "Only teacher can share screen now.");
+  };
+
   window.toggleScreenShare = async function () {
     if (state.live.sharing) {
       await stopScreenShare();
+      return;
+    }
+    if (state.user?.role !== "teacher" && !state.live.allowStudentScreenShare) {
+      showToast("Only the teacher can share screen right now.");
       return;
     }
     if (window.VargDeskScreenShare && typeof window.VargDeskScreenShare.startScreenShare === "function") {

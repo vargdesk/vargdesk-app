@@ -111,7 +111,6 @@
             <div class="stage-box">
                 <div class="stage-overlay-top-left">
                     <span class="stage-chip">Teacher</span>
-                    <span id="cam-mode-pill" class="stage-chip chip-blue">Back Camera · Notebook</span>
                 </div>
 
                 <div class="stage-overlay-top-right">
@@ -258,90 +257,102 @@
                         <span>More</span>
                     </button>
 
-                    <div id="dock-more-menu" class="dock-more-menu hidden" onclick="event.stopPropagation()">
-                        <button id="dock-chat" type="button" class="dock-more-item"
-                            onclick="openLiveChatTab(); closeLiveMoreMenu();">
-                            <span>Chat &amp; People</span>
-                        </button>
-                        <button id="dock-layout-btn" type="button" class="dock-more-item"
-                            onclick="toggleStageLayout(); closeLiveMoreMenu();">
-                            <span id="dock-layout-text">Layout: Spotlight</span>
-                        </button>
-                        <button id="dock-speaker-btn" type="button" class="dock-more-item"
-                            onclick="toggleSpeakerMute(); closeLiveMoreMenu();">
-                            <span id="dock-speaker-text">Speaker: On</span>
-                        </button>
-                        <button id="dock-copy-link" type="button" class="dock-more-item"
-                            onclick="copyLiveMeetingLink(); closeLiveMoreMenu();">
-                            <span>Copy Batch ID</span>
-                        </button>
+                    <div id="dock-more-menu" class="dock-more-menu meet-sheet hidden" onclick="event.stopPropagation()">
+                        <div class="meet-sheet-handle" aria-hidden="true"></div>
 
-                        <div class="dock-more-zoom">
-                            <span>Zoom</span>
-                            <div style="display:flex;gap:4px;align-items:center;">
-                                <button type="button" class="stage-btn" onclick="zoomStage(-0.25)">-</button>
-                                <button type="button" class="stage-btn" id="stage-zoom-label"
-                                    onclick="resetStageZoom()">1.0x</button>
-                                <button type="button" class="stage-btn" onclick="zoomStage(0.25)">+</button>
-                            </div>
-                        </div>
-
-                        <div id="student-dock-group" class="dock-more-group hidden">
-                            <div class="dock-more-cap">
-                                <span>Video Quality</span>
-                                <select id="view-quality-select" onchange="updateViewQuality(this.value)">
-                                    <option value="auto">Auto</option>
-                                    <option value="high">HD (best)</option>
-                                    <option value="medium">SD (saves data)</option>
-                                    <option value="low">Low (smoothest)</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div id="teacher-stage-actions" class="dock-more-group">
-                            <button type="button" class="dock-more-item"
-                                onclick="toggleCameraSource(); closeLiveMoreMenu();">
-                                <span>Flip Camera</span>
+                        <div class="meet-sheet-row-3">
+                            <button id="dock-layout-btn" type="button" class="meet-pill-icon"
+                                onclick="toggleStageLayout();" title="Change Layout">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="3" width="7" height="7" rx="1" />
+                                    <rect x="14" y="3" width="7" height="7" rx="1" />
+                                    <rect x="3" y="14" width="7" height="7" rx="1" />
+                                    <rect x="14" y="14" width="7" height="7" rx="1" />
+                                </svg>
                             </button>
-                            <button type="button" class="dock-more-item"
-                                onclick="rotateStageFeed(); closeLiveMoreMenu();">
-                                <span>Rotate 180°</span>
+
+                            <button id="dock-speaker-btn" type="button" class="meet-pill-icon"
+                                onclick="toggleSpeakerMute();" title="Toggle Speaker">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                                </svg>
+                            </button>
+
+                            <button id="dock-audio-device-btn" type="button" class="meet-pill-icon meet-pill-accent"
+                                onclick="openMeetSettingsModal('audio'); closeLiveMoreMenu();"
+                                title="Audio Output &amp; Mic">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5" />
+                                </svg>
                             </button>
                         </div>
 
-                        <div id="teacher-dock-group" class="dock-more-group">
-                            <button id="dock-whiteboard" type="button" class="dock-more-item"
-                                onclick="toggleWhiteboard(); closeLiveMoreMenu();">
-                                <span>Whiteboard</span>
+                        <div class="meet-sheet-row-2">
+                            <button id="dock-copy-link" type="button" class="meet-tile-wide"
+                                onclick="copyLiveMeetingLink(); closeLiveMoreMenu();">
+                                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="9" y="9" width="13" height="13" rx="2" />
+                                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                </svg>
+                                <span>Copy ID</span>
                             </button>
-                            <button type="button" class="dock-more-item" onclick="muteAll(); closeLiveMoreMenu();">
-                                <span>Mute All Students</span>
+
+                            <button id="dock-chat" type="button" class="meet-tile-wide"
+                                onclick="openLiveChatTab(); closeLiveMoreMenu();">
+                                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                                </svg>
+                                <span>Chat</span>
                             </button>
-                            <button id="dock-rec" type="button" class="dock-more-item"
-                                onclick="toggleRecording(); closeLiveMoreMenu();">
-                                <span>Record Class</span>
+                        </div>
+
+                        <div class="meet-sheet-row-3-sm">
+                            <button id="dock-settings-btn" type="button" class="meet-tile-sm"
+                                onclick="openMeetSettingsModal('audio'); closeLiveMoreMenu();">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <circle cx="12" cy="12" r="3" />
+                                    <path
+                                        d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                                </svg>
+                                <span>Settings</span>
                             </button>
-                            <button id="dock-lock" type="button" class="dock-more-item"
-                                onclick="toggleRoomLock(); closeLiveMoreMenu();">
-                                <span>Lock / Unlock Room</span>
+
+                            <button id="dock-tools-btn" type="button" class="meet-tile-sm"
+                                onclick="openMeetSettingsModal('tools'); closeLiveMoreMenu();">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <circle cx="5" cy="5" r="1.4" fill="currentColor" />
+                                    <circle cx="12" cy="5" r="1.4" fill="currentColor" />
+                                    <circle cx="19" cy="5" r="1.4" fill="currentColor" />
+                                    <circle cx="5" cy="12" r="1.4" fill="currentColor" />
+                                    <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+                                    <circle cx="19" cy="12" r="1.4" fill="currentColor" />
+                                    <circle cx="5" cy="19" r="1.4" fill="currentColor" />
+                                    <circle cx="12" cy="19" r="1.4" fill="currentColor" />
+                                    <circle cx="19" cy="19" r="1.4" fill="currentColor" />
+                                </svg>
+                                <span>Tools</span>
                             </button>
-                            <button id="dock-chat-toggle" type="button" class="dock-more-item is-active"
-                                onclick="toggleLiveChatEnabled()">
-                                <span id="dock-chat-toggle-text">Chat: On</span>
+
+                            <button id="dock-report-btn" type="button" class="meet-tile-sm"
+                                onclick="closeLiveMoreMenu(); if(window.openBugReportModal){openBugReportModal();}else{showToast('Use Settings → Feedback to report an issue.');}">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <polygon
+                                        points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" />
+                                    <line x1="12" y1="8" x2="12" y2="12" />
+                                    <line x1="12" y1="16" x2="12.01" y2="16" />
+                                </svg>
+                                <span>Report</span>
                             </button>
-                            <div class="dock-more-cap">
-                                <span>Camera Quality</span>
-                                <select id="video-quality-select" onchange="updateVideoQuality(this.value)">
-                                    <option value="1080">1080p Full HD</option>
-                                    <option value="1440">1440p 2K</option>
-                                    <option value="2160">2160p 4K</option>
-                                </select>
-                            </div>
-                            <div class="dock-more-cap">
-                                <span>Room Limit</span>
-                                <input id="room-limit-input" type="number" min="1" max="40" value="30"
-                                    onchange="updateRoomLimit(this.value)" />
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -486,6 +497,134 @@
             <button type="button" id="no-internet-retry-btn" class="btn-primary" onclick="retryNetworkConnection()">
                 Retry Connection
             </button>
+        </div>
+    </div>
+
+
+    <div id="meet-settings-modal" class="meet-settings-backdrop hidden"
+        onclick="if(event.target===this) closeMeetSettingsModal();">
+        <div class="meet-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="meet-settings-title">
+            <div class="meet-settings-head">
+                <h3 id="meet-settings-title">Meeting Settings</h3>
+                <button type="button" class="meet-settings-close" onclick="closeMeetSettingsModal()"
+                    aria-label="Close Settings">&times;</button>
+            </div>
+
+            <div class="meet-settings-body">
+                <div id="meet-section-audio" class="meet-settings-section">
+                    <div class="meet-settings-sec-head">
+                        <span>Audio Devices</span>
+                        <button type="button" class="stage-btn" onclick="refreshMeetAudioDevices()">Refresh</button>
+                    </div>
+                    <div class="meet-field">
+                        <label for="meet-mic-select">Microphone (Input)</label>
+                        <select id="meet-mic-select" onchange="switchAudioInputDevice(this.value)">
+                            <option value="default">System Default Microphone</option>
+                        </select>
+                    </div>
+                    <div class="meet-field">
+                        <label for="meet-speaker-select">Speaker / Bluetooth (Output)</label>
+                        <select id="meet-speaker-select" onchange="switchAudioOutputDevice(this.value)">
+                            <option value="default">System Default Speaker</option>
+                        </select>
+                    </div>
+                    <div id="meet-audio-status" class="meet-audio-status"></div>
+                </div>
+
+                <div id="meet-section-tools" class="meet-settings-section">
+                    <div class="meet-settings-sec-head">
+                        <span>View &amp; Controls</span>
+                    </div>
+                    <div class="meet-status-row">
+                        <span id="dock-layout-text">Layout: Spotlight</span>
+                        <button type="button" class="stage-btn" onclick="toggleStageLayout()">Switch</button>
+                    </div>
+                    <div class="meet-status-row">
+                        <span id="dock-speaker-text">Speaker: On</span>
+                        <button type="button" class="stage-btn" onclick="toggleSpeakerMute()">Toggle</button>
+                    </div>
+                    <div class="dock-more-zoom meet-zoom-row">
+                        <span>Zoom</span>
+                        <div style="display:flex;gap:4px;align-items:center;">
+                            <button type="button" class="stage-btn" onclick="zoomStage(-0.25)">-</button>
+                            <button type="button" class="stage-btn" id="stage-zoom-label"
+                                onclick="resetStageZoom()">1.0x</button>
+                            <button type="button" class="stage-btn" onclick="zoomStage(0.25)">+</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="student-dock-group" class="dock-more-group meet-settings-section hidden">
+                    <div class="dock-more-cap">
+                        <span>Video Quality</span>
+                        <select id="view-quality-select" onchange="updateViewQuality(this.value)">
+                            <option value="auto">Auto</option>
+                            <option value="high">HD (best)</option>
+                            <option value="medium">SD (saves data)</option>
+                            <option value="low">Low (smoothest)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="teacher-stage-actions" class="dock-more-group meet-settings-section">
+                    <div class="meet-settings-sec-head">
+                        <span>Camera</span>
+                    </div>
+                    <div class="meet-btn-grid">
+                        <button type="button" class="dock-more-item"
+                            onclick="toggleCameraSource(); closeMeetSettingsModal();">
+                            <span>Flip Camera</span>
+                        </button>
+                        <button type="button" class="dock-more-item" onclick="rotateStageFeed();">
+                            <span>Rotate 180°</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="teacher-dock-group" class="dock-more-group meet-settings-section">
+                    <div class="meet-settings-sec-head">
+                        <span>Host Tools</span>
+                    </div>
+                    <div class="meet-btn-grid">
+                        <button id="dock-whiteboard" type="button" class="dock-more-item"
+                            onclick="toggleWhiteboard(); closeMeetSettingsModal();">
+                            <span>Whiteboard</span>
+                        </button>
+                        <button type="button" class="dock-more-item" onclick="muteAll(); closeMeetSettingsModal();">
+                            <span>Mute All</span>
+                        </button>
+                        <button id="dock-rec" type="button" class="dock-more-item"
+                            onclick="toggleRecording(); closeMeetSettingsModal();">
+                            <span>Record Class</span>
+                        </button>
+                        <button id="dock-lock" type="button" class="dock-more-item"
+                            onclick="toggleRoomLock(); closeMeetSettingsModal();">
+                            <span>Lock / Unlock</span>
+                        </button>
+                    </div>
+                    <button id="dock-chat-toggle" type="button" class="dock-more-item is-active"
+                        onclick="toggleLiveChatEnabled()">
+                        <span id="dock-chat-toggle-text">Chat: On</span>
+                    </button>
+                    <button id="dock-screenshare-perm-btn" type="button" class="dock-more-item"
+                        onclick="toggleStudentScreenSharePerm()">
+                        <span id="dock-screenshare-perm-text">Screen Share: Teacher Only</span>
+                    </button>
+                    <div class="dock-more-cap">
+                        <span>Camera Quality</span>
+                        <select id="video-quality-select" onchange="updateVideoQuality(this.value)">
+                            <option value="1080">1080p Full HD</option>
+                            <option value="1440">1440p 2K</option>
+                            <option value="2160">2160p 4K</option>
+                        </select>
+                    </div>
+                    <div class="dock-more-cap">
+                        <span>Room Limit</span>
+                        <input id="room-limit-input" type="number" min="1" max="40" value="30"
+                            onchange="updateRoomLimit(this.value)" />
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 
