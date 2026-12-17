@@ -990,38 +990,57 @@
   }
 
   function showIntroSplash(onDone) {
+    const existing = document.getElementById("vargdesk-intro-splash");
+    if (existing) existing.remove();
+
     const splash = document.createElement("div");
     splash.id = "vargdesk-intro-splash";
-    const bg = state.dark ? "#000000" : "#FFFFFF";
-    const text = state.dark ? "#F5F5F5" : "#262626";
-    const muted = state.dark ? "#A8A8A8" : "#737373";
-
-    splash.style.cssText = `
-      position:fixed;inset:0;z-index:9998;background:${bg};color:${text};
-      display:flex;flex-direction:column;align-items:center;justify-content:center;
-      transition:opacity 0.35s ease, transform 0.35s ease;
-    `;
+    splash.className = "vd-hero-splash" + (state.dark ? " is-dark" : "");
+    splash.setAttribute("aria-label", "Loading VargDesk");
     splash.innerHTML = `
-      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;">
-        <div style="width:84px;height:84px;border-radius:24px;padding:4px;background:linear-gradient(45deg,#F09433 0%,#E6683C 25%,#DC2743 50%,#CC2366 75%,#BC1888 100%);display:flex;align-items:center;justify-content:center;box-shadow:0 14px 34px rgba(220,39,67,0.26);animation:vargSplashPop 0.55s ease;">
-          <div style="width:100%;height:100%;border-radius:20px;background:${bg};display:flex;align-items:center;justify-content:center;">
-            <img src="logo.png" alt="VargDesk" style="width:50px;height:50px;object-fit:contain;" />
+      <div class="vd-hero-lockup">
+        <div class="vd-hero-logo-box">
+          <div class="vd-hero-logo-inner">
+            <img src="logo.png" alt="VargDesk" width="48" height="48" />
           </div>
         </div>
-      </div>
-      <div style="padding-bottom:34px;text-align:center;display:grid;gap:2px;">
-        <span style="font-size:12px;color:${muted};font-weight:500;">from</span>
-        <span style="font-size:16px;font-weight:800;letter-spacing:0.01em;background:linear-gradient(45deg,#F09433,#DC2743,#BC1888);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">VargDesk</span>
+        <div class="vd-hero-wordmark">
+          <span class="vd-hero-title">VargDesk</span>
+        </div>
       </div>
     `;
     document.body.appendChild(splash);
 
-    setTimeout(() => {
+    let finished = false;
+    let tReveal = null;
+    let tExpand = null;
+    let tRemove = null;
+
+    const finishSplash = () => {
+      if (finished) return;
+      finished = true;
+      if (tReveal) clearTimeout(tReveal);
+      if (tExpand) clearTimeout(tExpand);
+      if (tRemove) clearTimeout(tRemove);
       if (onDone) onDone();
-      splash.style.opacity = "0";
-      splash.style.transform = "scale(1.02)";
-      setTimeout(() => splash.remove(), 360);
-    }, 1150);
+      splash.classList.add("phase-expand");
+      tRemove = setTimeout(() => splash.remove(), 580);
+    };
+
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    splash.addEventListener("click", finishSplash, { once: true });
+
+    if (reduced) {
+      splash.classList.add("phase-reveal");
+      tExpand = setTimeout(finishSplash, 250);
+      return;
+    }
+
+    tReveal = setTimeout(() => {
+      splash.classList.add("phase-reveal");
+    }, 520);
+
+    tExpand = setTimeout(finishSplash, 1480);
   }
 
   function showToast() {
