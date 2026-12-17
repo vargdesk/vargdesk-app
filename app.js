@@ -707,7 +707,10 @@
   state.live.students = [];
   window.state = state;
 
-  let captchaCode = "";
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    navigator.serviceWorker.register("./sw.js").catch(() => { });
+  }
+
   let dictationTimer = null;
   let dictationPaused = false;
   let dictationElapsed = 0;
@@ -1122,39 +1125,8 @@
 
   let signupRole = "student";
   let loginRole = "student";
+  let loginMethod = "password";
   let contactChannel = "email";
-
-  function drawCaptcha() {
-    const canvas = document.getElementById("auth-captcha-canvas");
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    captchaCode = "";
-    for (let i = 0; i < 5; i++) captchaCode += chars.charAt(Math.floor(Math.random() * chars.length));
-
-    const isDark = Boolean(state.dark);
-    ctx.fillStyle = isDark ? "#1B212A" : "#F4F1EA";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    for (let i = 0; i < 6; i++) {
-      ctx.strokeStyle = i % 2 === 0 ? "#C58B2A" : (isDark ? "#7BA8DB" : "#2C4A6E");
-      ctx.globalAlpha = 0.28;
-      ctx.beginPath();
-      ctx.moveTo(Math.random() * canvas.width, Math.random() * canvas.height);
-      ctx.lineTo(Math.random() * canvas.width, Math.random() * canvas.height);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-    ctx.font = "bold 18px monospace";
-    ctx.textBaseline = "middle";
-    for (let i = 0; i < captchaCode.length; i++) {
-      ctx.save();
-      ctx.translate(15 + i * 24, 19);
-      ctx.rotate((Math.random() - 0.5) * 0.35);
-      ctx.fillStyle = isDark ? "#E8EAE6" : "#1F2421";
-      ctx.fillText(captchaCode[i], 0, 0);
-      ctx.restore();
-    }
-  }
 
   function renderPasswordField(id, label, placeholder, showForgotLink) {
     return `
@@ -1181,6 +1153,7 @@
 
     const isSignup = state.authMode === "signup";
     const isForgot = state.authMode === "forgot";
+    const isOtpLogin = !isSignup && !isForgot && loginMethod === "otp";
 
     el.innerHTML = `
       <div class="vd-auth-shell">
@@ -1197,6 +1170,7 @@
             </div>
 
             <form id="vargdesk-auth-form" class="vd-auth-form-panel" autocomplete="off">
+              <input id="auth-hp-website" name="website" type="text" class="vd-hp-field" tabindex="-1" autocomplete="off" aria-hidden="true" />
               ${isForgot ? `
                 <button type="button" class="btn-outline btn-sm" id="btn-back-login" style="width:fit-content;margin-bottom:4px;">&larr; Back to Log in</button>
               ` : ""}
@@ -1233,27 +1207,36 @@
                 <label>Email</label>
                 <div style="display:flex;gap:8px;">
                   <input id="auth-identifier" type="email" required placeholder="Email address" />
-                  <button type="button" class="btn-outline btn-sm" id="btn-send-otp" style="white-space:nowrap;height:38px;border-radius:6px;">Send OTP</button>
+                  ${(isSignup || isForgot || isOtpLogin) ? `
+                    <button type="button" class="btn-outline btn-sm" id="btn-send-otp" style="white-space:nowrap;height:38px;border-radius:6px;">Send OTP</button>
+                  ` : ""}
                 </div>
               </div>
 
-              <div class="vd-two-col">
-                <div class="form-group">
-                  <label>OTP</label>
-                  <input id="auth-otp" type="text" maxlength="6" placeholder="6-digit OTP" />
+              ${(!isSignup && !isForgot) ? `
+                <div class="vd-role-row" role="tablist" aria-label="Login method">
+                  <button type="button" class="vd-role-chip ${loginMethod === "password" ? "active" : ""}" data-lmethod="password">Password</button>
+                  <button type="button" class="vd-role-chip ${loginMethod === "otp" ? "active" : ""}" data-lmethod="otp">OTP</button>
                 </div>
-                ${isForgot
+                ${loginMethod === "otp" ? `
+                  <div class="form-group">
+                    <label>OTP</label>
+                    <input id="auth-otp" type="text" maxlength="6" inputmode="numeric" placeholder="6-digit OTP" />
+                  </div>
+                ` : renderPasswordField("auth-password", "Password", "Password", false)}
+              ` : `
+                <div class="vd-two-col">
+                  <div class="form-group">
+                    <label>OTP</label>
+                    <input id="auth-otp" type="text" maxlength="6" inputmode="numeric" placeholder="6-digit OTP" />
+                  </div>
+                  ${isForgot
         ? renderPasswordField("auth-password", "New Password", "Min 6 chars", false)
         : renderPasswordField("auth-password", "Password", "Password", false)}
-              </div>
-
-              ${!isForgot ? `
-                <div class="captcha-row">
-                  <canvas id="auth-captcha-canvas" class="captcha-canvas" width="136" height="36" style="border-radius:6px;border:1px solid var(--border);"></canvas>
-                  <button type="button" class="captcha-refresh-btn" id="btn-captcha-refresh" title="Refresh Captcha" style="height:36px;border-radius:6px;">&#8635;</button>
-                  <input id="auth-captcha-input" type="text" required placeholder="Code" style="text-transform:uppercase;" />
                 </div>
+              `}
 
+              ${isSignup ? `
                 <label class="auth-check-row">
                   <input id="auth-terms-check" type="checkbox" ${state.legalAccepted ? "checked" : ""} />
                   <span>I agree to the <button type="button" class="auth-link-btn" id="btn-open-legal">Terms &amp; DPDP Privacy Policy</button></span>
@@ -1291,18 +1274,24 @@
       </div>
     `;
 
-    drawCaptcha();
-
     document.getElementById("auth-tab-login")?.addEventListener("click", () => { state.authMode = "login"; renderAuthScreen(); });
     document.getElementById("auth-tab-signup")?.addEventListener("click", () => { state.authMode = "signup"; renderAuthScreen(); });
     document.getElementById("btn-back-login")?.addEventListener("click", () => { state.authMode = "login"; renderAuthScreen(); });
     document.getElementById("btn-forgot-pass")?.addEventListener("click", () => { state.authMode = "forgot"; renderAuthScreen(); });
-    document.getElementById("btn-captcha-refresh")?.addEventListener("click", drawCaptcha);
     document.getElementById("btn-open-legal")?.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); openLegalModal(); });
     document.getElementById("btn-watch-guide-auth")?.addEventListener("click", () => window.openVideoGuide());
 
     document.querySelectorAll("[data-srole]").forEach((b) => { b.onclick = () => { signupRole = b.getAttribute("data-srole"); renderAuthScreen(); }; });
     document.querySelectorAll("[data-lrole]").forEach((b) => { b.onclick = () => { loginRole = b.getAttribute("data-lrole"); renderAuthScreen(); }; });
+    document.querySelectorAll("[data-lmethod]").forEach((b) => {
+      b.onclick = () => {
+        const currentEmail = document.getElementById("auth-identifier")?.value || "";
+        loginMethod = b.getAttribute("data-lmethod");
+        renderAuthScreen();
+        const emailInp = document.getElementById("auth-identifier");
+        if (emailInp && currentEmail) emailInp.value = currentEmail;
+      };
+    });
     document.querySelectorAll("[data-chan]").forEach((b) => { b.onclick = () => { contactChannel = b.getAttribute("data-chan"); renderAuthScreen(); }; });
 
     document.querySelectorAll(".toggle-pass-btn").forEach((btn) => {
@@ -1319,20 +1308,24 @@
       };
     }
 
-    document.getElementById("btn-send-otp").onclick = async () => {
-      if (!checkRateLimit("sending OTP")) return;
-      const identifier = (document.getElementById("auth-identifier")?.value || "").trim();
-      if (!identifier) { showToast("Enter your email address first."); return; }
-      try {
-        const res = await apiFetch("/api/auth/send-otp", {
-          method: "POST",
-          body: JSON.stringify({ identifier, channel: contactChannel, purpose: state.authMode })
-        });
-        showToast(res.devOtp ? `OTP sent (Test OTP: ${res.devOtp})` : "OTP sent.");
-      } catch (err) {
-        showToast(err.message);
-      }
-    };
+    const sendOtpBtn = document.getElementById("btn-send-otp");
+    if (sendOtpBtn) {
+      sendOtpBtn.onclick = async () => {
+        if (!checkRateLimit("sending OTP")) return;
+        const identifier = (document.getElementById("auth-identifier")?.value || "").trim();
+        const hp = document.getElementById("auth-hp-website")?.value || "";
+        if (!identifier) { showToast("Enter your email address first."); return; }
+        try {
+          const res = await apiFetch("/api/auth/send-otp", {
+            method: "POST",
+            body: JSON.stringify({ identifier, channel: contactChannel, purpose: state.authMode, website: hp })
+          });
+          showToast(res.devOtp ? `OTP sent (Test OTP: ${res.devOtp})` : "OTP sent.");
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    }
 
     document.getElementById("vargdesk-auth-form").onsubmit = async (e) => {
       e.preventDefault();
@@ -1341,12 +1334,13 @@
       const identifier = (document.getElementById("auth-identifier")?.value || "").trim();
       const password = document.getElementById("auth-password")?.value || "";
       const otp = (document.getElementById("auth-otp")?.value || "").trim();
+      const hp = document.getElementById("auth-hp-website")?.value || "";
 
       if (state.authMode === "forgot") {
         try {
           await apiFetch("/api/auth/reset-password", {
             method: "POST",
-            body: JSON.stringify({ identifier, otp, newPassword: password })
+            body: JSON.stringify({ identifier, otp, newPassword: password, website: hp })
           });
           showToast("Password reset! Please sign in.");
           state.authMode = "login";
@@ -1357,17 +1351,10 @@
         return;
       }
 
-      const cap = (document.getElementById("auth-captcha-input")?.value || "").trim().toUpperCase();
-      if (cap !== captchaCode) {
-        showToast("Incorrect CAPTCHA code.");
-        drawCaptcha();
-        return;
-      }
-
       const proceedAuth = async () => {
         try {
           if (state.authMode === "login") {
-            if (contactChannel === "email") {
+            if (loginMethod === "password" && contactChannel === "email") {
               try {
                 const adminRes = await apiFetch("/api/admin/login", {
                   method: "POST",
@@ -1395,19 +1382,37 @@
               }
             }
 
-            if (!otp) { const box = document.getElementById("auth-inline-error"); if (box) { box.textContent = "Enter your 6-digit OTP, or check your Admin email and password."; box.classList.remove("hidden"); } showToast("Please enter your 6-digit OTP (or check Admin email/password)."); return; }
+            if (loginMethod === "otp" && !otp) {
+              const box = document.getElementById("auth-inline-error");
+              if (box) { box.textContent = "Enter your 6-digit OTP."; box.classList.remove("hidden"); }
+              showToast("Please enter your 6-digit OTP.");
+              return;
+            }
+            if (loginMethod === "password" && !password) {
+              const box = document.getElementById("auth-inline-error");
+              if (box) { box.textContent = "Enter your password."; box.classList.remove("hidden"); }
+              showToast("Please enter your password.");
+              return;
+            }
+
             const res = await apiFetch("/api/auth/login", {
               method: "POST",
-              body: JSON.stringify({ identifier, password, otp })
+              body: JSON.stringify({
+                identifier,
+                password: loginMethod === "password" ? password : "",
+                otp: loginMethod === "otp" ? otp : "",
+                loginMethod,
+                website: hp
+              })
             });
             state.user = res.user;
             state.userToken = res.token || "";
-            if (signupRole === "teacher") state.needsCoachingSetup = true;
+            if (res.user?.role === "teacher" && !state.coaching?.name) state.needsCoachingSetup = true;
             saveState();
             await syncFromBackend();
             tourLoginFlag = true;
             goHome();
-            if (signupRole === "teacher") openCoachingSetupModal();
+            if (state.needsCoachingSetup) openCoachingSetupModal();
           } else {
             if (!otp) { showToast("Please enter the OTP to verify your " + contactChannel + "."); return; }
             const name = (document.getElementById("auth-name")?.value || "").trim();
@@ -1430,7 +1435,8 @@
                 isMinor,
                 guardianName,
                 guardianContact,
-                otp
+                otp,
+                website: hp
               })
             });
             state.user = res.user;
@@ -1445,9 +1451,13 @@
         }
       };
 
-      const termsChecked = document.getElementById("auth-terms-check")?.checked;
-      if (!state.legalAccepted || !termsChecked) {
-        openLegalModal(proceedAuth);
+      if (state.authMode === "signup") {
+        const termsChecked = document.getElementById("auth-terms-check")?.checked;
+        if (!state.legalAccepted || !termsChecked) {
+          openLegalModal(proceedAuth);
+        } else {
+          await proceedAuth();
+        }
       } else {
         await proceedAuth();
       }
