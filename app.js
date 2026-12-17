@@ -132,9 +132,90 @@
     try { return localStorage.getItem("vargdesk_profile_photo") || ""; } catch (e) { return ""; }
   }
 
+
+  const COOKIE_CONSENT_KEY = "vargdesk_cookie_consent_v1";
+
+  function getCookieConsent() {
+    try {
+      const raw = localStorage.getItem(COOKIE_CONSENT_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return null;
+      return parsed;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function hasFunctionalConsent() {
+    const c = getCookieConsent();
+    return Boolean(c && c.functional === true);
+  }
+
+  function saveCookieConsent(functional) {
+    const record = {
+      essential: true,
+      functional: Boolean(functional),
+      updatedAt: new Date().toISOString(),
+      version: 1
+    };
+    try {
+      localStorage.setItem(COOKIE_CONSENT_KEY, JSON.stringify(record));
+      if (!record.functional) {
+        localStorage.removeItem("vargdesk_profile_photo");
+        localStorage.removeItem("vd_mic_device_id");
+        localStorage.removeItem("vd_speaker_device_id");
+      }
+    } catch (e) { }
+    document.getElementById("cookie-consent-banner")?.classList.add("hidden");
+    document.getElementById("cookie-pref-modal")?.classList.add("hidden");
+    const statusEl = document.getElementById("cookie-consent-status-text");
+    if (statusEl) {
+      statusEl.textContent = record.functional ? "All Accepted (Essential + Functional)" : "Essential Only";
+    }
+    return record;
+  }
+
+  window.openCookiePreferences = function () {
+    const modal = document.getElementById("cookie-pref-modal");
+    const opt = document.getElementById("cookie-opt-functional");
+    const existing = getCookieConsent();
+    if (opt) opt.checked = existing ? Boolean(existing.functional) : true;
+    modal?.classList.remove("hidden");
+  };
+
+  window.closeCookiePreferences = function () {
+    document.getElementById("cookie-pref-modal")?.classList.add("hidden");
+  };
+
+  window.acceptAllCookies = function () {
+    saveCookieConsent(true);
+    if (typeof showToast === "function") showToast("Cookie preferences saved: All accepted.");
+  };
+
+  window.acceptEssentialCookies = function () {
+    saveCookieConsent(false);
+    if (typeof showToast === "function") showToast("Cookie preferences saved: Essential only.");
+  };
+
+  window.saveCookiePreferencesFromModal = function () {
+    const opt = document.getElementById("cookie-opt-functional");
+    const allowFunctional = Boolean(opt && opt.checked);
+    saveCookieConsent(allowFunctional);
+    if (typeof showToast === "function") {
+      showToast(allowFunctional ? "Cookie preferences saved: All accepted." : "Cookie preferences saved: Essential only.");
+    }
+  };
+
+  function initCookieConsent() {
+    if (!getCookieConsent()) {
+      document.getElementById("cookie-consent-banner")?.classList.remove("hidden");
+    }
+  }
+
   function setProfilePhoto(dataUrl) {
     try {
-      if (dataUrl) localStorage.setItem("vargdesk_profile_photo", dataUrl);
+      if (dataUrl && hasFunctionalConsent()) localStorage.setItem("vargdesk_profile_photo", dataUrl);
       else localStorage.removeItem("vargdesk_profile_photo");
     } catch (e) { }
   }
@@ -230,7 +311,7 @@
         </div>
         <h3 id="no-internet-title">No Internet Connection</h3>
         <p id="no-internet-desc" class="no-internet-desc">
-          Your device is currently offline. All VargDesk features are paused until your internet connection is restored.
+          You are offline. Viewing saved data; live classes and sync will resume when reconnected.
         </p>
         <div id="no-internet-status" class="no-internet-status">Waiting for network...</div>
         <button type="button" id="no-internet-retry-btn" class="btn-primary" onclick="retryNetworkConnection()">
@@ -243,6 +324,7 @@
   }
 
   function setBackgroundInert(locked) {
+    locked = false;
     const children = Array.from(document.body.children || []);
     children.forEach((el) => {
       if (!el || el.id === "no-internet-overlay" || el.id === "toast") return;
@@ -2732,9 +2814,19 @@
         </div>
       ` : ""}
 
-      <div class="section-head">
+      <div class="section-head" style="gap:8px;flex-wrap:wrap;">
         <h3>Your Batches</h3>
-        ${isTeacher ? `<button type="button" class="btn-primary btn-sm" onclick="openModal('modal-batch')">+ New Batch</button>` : ""}
+        ${isTeacher ? `
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            ${batchSelectMode ? `
+              <button type="button" class="btn-outline btn-sm" style="color:var(--brick);border-color:var(--brick);" onclick="deleteSelectedBatches()" ${selectedBatchIds.size === 0 ? "disabled" : ""}>Delete (${selectedBatchIds.size})</button>
+              <button type="button" class="btn-outline btn-sm" onclick="toggleBatchSelectMode(false)">Cancel</button>
+            ` : `
+              ${state.batches.length ? `<button type="button" class="btn-outline btn-sm" onclick="toggleBatchSelectMode(true)">Select</button>` : ""}
+              <button type="button" class="btn-primary btn-sm" onclick="openModal('modal-batch')">+ New Batch</button>
+            `}
+          </div>
+        ` : ""}
       </div>
 
       <div class="batch-grid">
@@ -2744,22 +2836,26 @@
           </div>
         ` : state.batches.map((b) => {
       const code = getBatchCode(b);
+      const isSel = batchSelectMode && selectedBatchIds.has(String(b.id));
       return `
-            <div class="card batch-card" onclick="openBatch('${b.id}', 'assignments', event)">
-              <div class="batch-strip" style="background:${b.color || "#2C4A6E"};"></div>
-              <div class="batch-body">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                  <h4>${escapeHtml(b.name)}</h4>
-                  <button type="button" class="id-badge mono-id" title="Click to copy Batch ID" onclick="copyBatchCode('${escapeHtml(code)}', event)" style="cursor:pointer;color:var(--primary);font-weight:700;">
-                    ${escapeHtml(code)}
-                  </button>
-                </div>
-                <p style="font-size:13px;color:var(--muted);">${escapeHtml(b.schedule)}</p>
-                <div class="batch-meta">
-                  <span>${b.student_count || 0} students</span>
-                  <div style="display:flex;align-items:center;gap:10px;">
-                    ${isTeacher ? `<button type="button" class="btn-outline btn-sm" style="padding:2px 8px;font-size:11px;color:var(--brick);" onclick="deleteBatch('${escapeHtml(b.id)}', event)">Delete</button>` : ""}
-                    <span>Open Batch &rarr;</span>
+            <div class="batch-swipe-wrap" data-batch-wrap="${escapeHtml(b.id)}">
+              ${isTeacher && !batchSelectMode ? `<button type="button" class="batch-swipe-action" onclick="deleteBatch('${escapeHtml(b.id)}', event)">Delete</button>` : ""}
+              <div class="card batch-card batch-swipe-card ${isSel ? "batch-selected" : ""}" data-batch-id="${escapeHtml(b.id)}" onclick="${batchSelectMode ? `toggleBatchSelected('${escapeHtml(b.id)}', event)` : `openBatch('${b.id}', 'assignments', event)`}">
+                <div class="batch-strip" style="background:${b.color || "#2C4A6E"};"></div>
+                <div class="batch-body">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                      ${isTeacher && batchSelectMode ? `<input type="checkbox" class="batch-select-check" ${isSel ? "checked" : ""} onclick="toggleBatchSelected('${escapeHtml(b.id)}', event)" />` : ""}
+                      <h4>${escapeHtml(b.name)}</h4>
+                    </div>
+                    <button type="button" class="id-badge mono-id" title="Click to copy Batch ID" onclick="copyBatchCode('${escapeHtml(code)}', event)" style="cursor:pointer;color:var(--primary);font-weight:700;">
+                      ${escapeHtml(code)}
+                    </button>
+                  </div>
+                  <p style="font-size:13px;color:var(--muted);">${escapeHtml(b.schedule)}</p>
+                  <div class="batch-meta">
+                    <span>${b.student_count || 0} students</span>
+                    <span>${isTeacher && !batchSelectMode ? "Swipe left or Select to delete &middot; " : ""}Open &rarr;</span>
                   </div>
                 </div>
               </div>
@@ -2768,6 +2864,66 @@
     }).join("")}
       </div>
     `;
+    if (isTeacher && !batchSelectMode) bindBatchSwipeGestures();
+  }
+
+  let batchSelectMode = false;
+  const selectedBatchIds = new Set();
+
+  window.toggleBatchSelectMode = function (on) {
+    batchSelectMode = Boolean(on);
+    if (!batchSelectMode) selectedBatchIds.clear();
+    renderHomeScreen();
+  };
+
+  window.toggleBatchSelected = function (batchId, ev) {
+    if (ev) ev.stopPropagation();
+    const id = String(batchId);
+    if (selectedBatchIds.has(id)) selectedBatchIds.delete(id);
+    else selectedBatchIds.add(id);
+    renderHomeScreen();
+  };
+
+  window.deleteSelectedBatches = async function () {
+    const ids = Array.from(selectedBatchIds);
+    if (!ids.length) return;
+    if (!confirm("Delete " + ids.length + " selected batch(es)?")) return;
+    for (const id of ids) {
+      try {
+        await window.deleteBatch(id, null, true);
+      } catch (e) { }
+    }
+    selectedBatchIds.clear();
+    batchSelectMode = false;
+    renderHomeScreen();
+  };
+
+  function bindBatchSwipeGestures() {
+    document.querySelectorAll(".batch-swipe-wrap").forEach((wrap) => {
+      const card = wrap.querySelector(".batch-swipe-card");
+      if (!card || batchSelectMode) return;
+      let startX = 0;
+      let currentDx = 0;
+      let tracking = false;
+      card.addEventListener("touchstart", (e) => {
+        if (!e.touches || !e.touches[0]) return;
+        startX = e.touches[0].clientX;
+        currentDx = 0;
+        tracking = true;
+      }, { passive: true });
+      card.addEventListener("touchmove", (e) => {
+        if (!tracking || !e.touches || !e.touches[0]) return;
+        currentDx = e.touches[0].clientX - startX;
+        if (currentDx < -24) {
+          wrap.classList.add("swiped");
+        } else if (currentDx > 24) {
+          wrap.classList.remove("swiped");
+        }
+      }, { passive: true });
+      card.addEventListener("touchend", () => {
+        tracking = false;
+      });
+    });
   }
 
   window.openBatch = function (batchId, tab, ev) {
@@ -3231,6 +3387,10 @@
           <div class="setting-row">
             <div><strong>Helpdesk &amp; Support</strong><div style="font-size:12px;color:var(--muted);"><a href="mailto:helpdesk@vargdesk.co.in" style="color:var(--accent);text-decoration:none;">helpdesk@vargdesk.co.in</a> · Technical &amp; account assistance</div></div>
             <a href="mailto:helpdesk@vargdesk.co.in" class="btn-outline btn-sm" style="text-decoration:none;">Email Helpdesk</a>
+          </div>
+          <div class="setting-row">
+            <div><strong>Cookie &amp; Storage Preferences</strong><div id="cookie-consent-status-text" style="font-size:12px;color:var(--muted);">${(() => { const c = getCookieConsent(); return !c ? "Not set yet" : (c.functional ? "All Accepted (Essential + Functional)" : "Essential Only"); })()}</div></div>
+            <button type="button" class="btn-outline btn-sm" onclick="openCookiePreferences()">Manage</button>
           </div>
           <div class="setting-row">
             <div><strong>Export My Data (JSON)</strong><div style="font-size:12px;color:var(--muted);">Download your DPDP profile &amp; consent record</div></div>
@@ -4291,7 +4451,7 @@
 
   window.switchAudioInputDevice = async function (deviceId) {
     selectedMicDeviceId = deviceId || "default";
-    try { localStorage.setItem("vd_mic_device_id", selectedMicDeviceId); } catch (e) { }
+    if (hasFunctionalConsent()) { try { localStorage.setItem("vd_mic_device_id", selectedMicDeviceId); } catch (e) { } }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
     try {
       const audioConstraints = selectedMicDeviceId === "default" ? true : { deviceId: { exact: selectedMicDeviceId } };
@@ -4331,7 +4491,7 @@
 
   window.switchAudioOutputDevice = async function (deviceId) {
     selectedSpeakerDeviceId = deviceId || "default";
-    try { localStorage.setItem("vd_speaker_device_id", selectedSpeakerDeviceId); } catch (e) { }
+    if (hasFunctionalConsent()) { try { localStorage.setItem("vd_speaker_device_id", selectedSpeakerDeviceId); } catch (e) { } }
     const targets = document.querySelectorAll("audio, video");
     let switched = 0;
     for (const el of targets) {
@@ -6427,10 +6587,10 @@
     showToast(`Welcome to ${val}! Click + New Batch to create your first batch.`);
   };
 
-  window.deleteBatch = async function (batchId, ev) {
+  window.deleteBatch = async function (batchId, ev, skipConfirm) {
     if (ev) ev.stopPropagation();
     if (state.user?.role !== "teacher") return;
-    if (!confirm("Delete this batch? This cannot be undone.")) return;
+    if (!skipConfirm && !confirm("Delete this batch? This cannot be undone.")) return;
     try {
       await apiFetch(`/api/batches/${encodeURIComponent(batchId)}`, { method: "DELETE" });
     } catch (e) { }
@@ -6626,6 +6786,7 @@
     } catch (e) {
       renderAuthScreen();
     }
+    initCookieConsent();
     window.checkForAppUpdate(false);
   });
 })();

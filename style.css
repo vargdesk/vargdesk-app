@@ -2730,16 +2730,15 @@ body.app-offline-locked {
 
 .no-internet-overlay {
     position: fixed;
-    inset: 0;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
     z-index: 99999;
-    background: rgba(15, 23, 42, 0.78);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    width: min(560px, calc(100vw - 24px));
+    background: transparent;
+    pointer-events: none;
     display: flex;
-    align-items: center;
     justify-content: center;
-    padding: 20px;
-    pointer-events: all;
 }
 
 .no-internet-overlay.hidden {
@@ -2747,26 +2746,39 @@ body.app-offline-locked {
 }
 
 .no-internet-card {
-    max-width: 390px;
     width: 100%;
-    padding: 26px 22px;
-    text-align: center;
-    display: grid;
-    gap: 12px;
-    justify-items: center;
-    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.28);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    text-align: left;
+    pointer-events: all;
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+}
+
+.no-internet-card h3 {
+    font-size: 13.5px;
+    margin: 0;
+}
+
+.no-internet-card .btn-primary {
+    padding: 6px 12px;
+    font-size: 12px;
 }
 
 .no-internet-icon {
-    width: 60px;
-    height: 60px;
+    width: 34px;
+    height: 34px;
     border-radius: 50%;
     background: var(--brick-soft);
     color: var(--brick);
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-bottom: 2px;
+    flex-shrink: 0;
 }
 
 .no-internet-desc {
@@ -4002,4 +4014,242 @@ body.dark .vd-ig-link {
     background: #8AB4F8;
     color: #171717;
     border-color: #8AB4F8;
+}
+
+.batch-swipe-wrap {
+    position: relative;
+    overflow: hidden;
+    border-radius: 14px;
+}
+
+.batch-swipe-action {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 96px;
+    background: var(--brick, #B42318);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: 13px;
+    border: none;
+    cursor: pointer;
+    z-index: 1;
+}
+
+.batch-swipe-card {
+    position: relative;
+    z-index: 2;
+    transition: transform 0.2s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    touch-action: pan-y;
+}
+
+.batch-swipe-wrap.swiped .batch-swipe-card {
+    transform: translateX(-96px);
+}
+
+.batch-swipe-card.batch-selected {
+    border: 2px solid var(--brick, #B42318);
+    box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.14);
+}
+
+.batch-select-check {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--brick, #B42318);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.cookie-banner {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    z-index: 1200;
+    max-width: 720px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    border: 1px solid var(--border, #D0D7DE);
+    background: var(--bg-card, #FFFFFF);
+    color: var(--text, #111827);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+}
+
+.cookie-banner.hidden,
+.cookie-pref-backdrop.hidden {
+    display: none !important;
+}
+
+.cookie-banner-copy {
+    flex: 1 1 280px;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.cookie-banner-copy strong {
+    display: block;
+    font-size: 14px;
+    margin-bottom: 2px;
+}
+
+.cookie-banner-copy p {
+    margin: 0;
+    color: var(--muted, #595959);
+}
+
+.cookie-banner-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.cookie-btn {
+    padding: 8px 14px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+    white-space: nowrap;
+}
+
+.cookie-btn-primary {
+    background: var(--accent, #0077C5);
+    color: #FFFFFF;
+}
+
+.cookie-btn-primary:hover {
+    background: #005FA3;
+}
+
+.cookie-btn-outline {
+    background: transparent;
+    color: var(--text, #111827);
+    border-color: var(--border, #D0D7DE);
+}
+
+.cookie-btn-outline:hover {
+    background: rgba(0, 0, 0, 0.04);
+}
+
+.cookie-btn-link {
+    background: transparent;
+    color: var(--accent, #0077C5);
+    padding-left: 6px;
+    padding-right: 6px;
+}
+
+.cookie-pref-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1250;
+    background: rgba(0, 0, 0, 0.48);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.cookie-pref-card {
+    width: 100%;
+    max-width: 460px;
+    background: var(--bg-card, #FFFFFF);
+    color: var(--text, #111827);
+    border: 1px solid var(--border, #D0D7DE);
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+    display: grid;
+    gap: 12px;
+}
+
+.cookie-pref-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.cookie-pref-head h3 {
+    margin: 0;
+    font-size: 16px;
+}
+
+.cookie-pref-close {
+    background: transparent;
+    border: none;
+    color: var(--muted, #595959);
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 2px 6px;
+}
+
+.cookie-pref-sub {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted, #595959);
+}
+
+.cookie-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid var(--border, #D0D7DE);
+    border-radius: 10px;
+    font-size: 13px;
+}
+
+.cookie-row-desc {
+    font-size: 12px;
+    color: var(--muted, #595959);
+    margin-top: 2px;
+}
+
+.cookie-always-on {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent, #0077C5);
+    white-space: nowrap;
+}
+
+.cookie-switch {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent, #0077C5);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.cookie-pref-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+@media (max-width: 600px) {
+    .cookie-banner {
+        bottom: 72px;
+    }
+
+    .cookie-banner-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
 }
