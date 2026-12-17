@@ -981,8 +981,16 @@
     try { localStorage.setItem("vargdesk_ui_state_v1", JSON.stringify(state)); } catch (e) { }
   }
 
+  function isFrontPageActive() {
+    if (document.getElementById("vargdesk-intro-splash")) return true;
+    if (!state.user) return true;
+    const authEl = document.getElementById("screen-auth");
+    if (authEl && !authEl.classList.contains("hidden") && authEl.innerHTML.trim() !== "") return true;
+    return false;
+  }
+
   function runTransition(fn, ev, toDark, reverse) {
-    if (state.nanoEnabled !== false && typeof window.triggerNano === "function") {
+    if (!isFrontPageActive() && state.nanoEnabled !== false && typeof window.triggerNano === "function") {
       window.triggerNano(ev || null, fn, Boolean(toDark), Boolean(reverse));
     } else {
       fn();
@@ -993,25 +1001,41 @@
     const existing = document.getElementById("vargdesk-intro-splash");
     if (existing) existing.remove();
 
+    const isDark = Boolean(state.dark);
+    const bg = isDark ? "#0B0D11" : "#FFFFFF";
+    const titleGrad = isDark
+      ? "linear-gradient(90deg,#FFFFFF 0%,#60B5F5 100%)"
+      : "linear-gradient(90deg,#111827 0%,#0077C5 100%)";
+
     const splash = document.createElement("div");
     splash.id = "vargdesk-intro-splash";
-    splash.className = "vd-hero-splash" + (state.dark ? " is-dark" : "");
+    splash.className = "vd-hero-splash" + (isDark ? " is-dark" : "");
     splash.setAttribute("aria-label", "Loading VargDesk");
+    splash.style.cssText =
+      "position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;" +
+      "background:" + bg + ";overflow:hidden;cursor:pointer;" +
+      "transition:opacity 0.55s cubic-bezier(0.22,1,0.36,1),visibility 0.55s ease;";
+
     splash.innerHTML = `
-      <div class="vd-hero-lockup">
-        <div class="vd-hero-logo-box">
-          <div class="vd-hero-logo-inner">
-            <img src="logo.png" alt="VargDesk" width="48" height="48" />
+      <div class="vd-hero-lockup" style="display:flex;align-items:center;justify-content:center;transition:transform 0.6s cubic-bezier(0.22,1,0.36,1),opacity 0.5s ease;">
+        <div class="vd-hero-logo-box" style="width:76px;height:76px;border-radius:22px;padding:3.5px;background:linear-gradient(45deg,#F09433 0%,#E6683C 25%,#DC2743 50%,#CC2366 75%,#BC1888 100%);box-shadow:0 16px 38px rgba(220,39,67,0.28);display:flex;align-items:center;justify-content:center;flex-shrink:0;transform:scale(0.75);opacity:0;transition:transform 0.5s cubic-bezier(0.22,1,0.36,1),opacity 0.45s ease;">
+          <div class="vd-hero-logo-inner" style="width:100%;height:100%;border-radius:19px;background:${bg};display:flex;align-items:center;justify-content:center;">
+            <img src="logo.png" alt="VargDesk" width="46" height="46" style="width:46px;height:46px;object-fit:contain;display:block;" />
           </div>
         </div>
-        <div class="vd-hero-wordmark">
-          <span class="vd-hero-title">VargDesk</span>
+        <div class="vd-hero-wordmark" style="overflow:hidden;max-width:0;opacity:0;margin-left:0;transform:translateX(-12px);display:flex;align-items:center;white-space:nowrap;transition:max-width 0.55s cubic-bezier(0.22,1,0.36,1),opacity 0.45s ease 0.06s,transform 0.55s cubic-bezier(0.22,1,0.36,1),margin-left 0.55s cubic-bezier(0.22,1,0.36,1);">
+          <span class="vd-hero-title" style="font-size:34px;font-weight:800;line-height:1.1;letter-spacing:-0.03em;background:${titleGrad};-webkit-background-clip:text;-webkit-text-fill-color:transparent;">VargDesk</span>
         </div>
       </div>
     `;
     document.body.appendChild(splash);
 
+    const logoBox = splash.querySelector(".vd-hero-logo-box");
+    const wordmark = splash.querySelector(".vd-hero-wordmark");
+    const lockup = splash.querySelector(".vd-hero-lockup");
+
     let finished = false;
+    let tPop = null;
     let tReveal = null;
     let tExpand = null;
     let tRemove = null;
@@ -1019,10 +1043,17 @@
     const finishSplash = () => {
       if (finished) return;
       finished = true;
+      if (tPop) clearTimeout(tPop);
       if (tReveal) clearTimeout(tReveal);
       if (tExpand) clearTimeout(tExpand);
       if (tRemove) clearTimeout(tRemove);
       if (onDone) onDone();
+      if (lockup) {
+        lockup.style.transform = "scale(1.65)";
+        lockup.style.opacity = "0";
+      }
+      splash.style.opacity = "0";
+      splash.style.pointerEvents = "none";
       splash.classList.add("phase-expand");
       tRemove = setTimeout(() => splash.remove(), 580);
     };
@@ -1031,16 +1062,30 @@
     splash.addEventListener("click", finishSplash, { once: true });
 
     if (reduced) {
-      splash.classList.add("phase-reveal");
+      if (logoBox) { logoBox.style.transform = "scale(1)"; logoBox.style.opacity = "1"; }
+      if (wordmark) { wordmark.style.maxWidth = "220px"; wordmark.style.opacity = "1"; wordmark.style.marginLeft = "15px"; wordmark.style.transform = "translateX(0)"; }
       tExpand = setTimeout(finishSplash, 250);
       return;
     }
 
+    tPop = setTimeout(() => {
+      if (logoBox) {
+        logoBox.style.transform = "scale(1)";
+        logoBox.style.opacity = "1";
+      }
+    }, 30);
+
     tReveal = setTimeout(() => {
       splash.classList.add("phase-reveal");
+      if (wordmark) {
+        wordmark.style.maxWidth = "240px";
+        wordmark.style.opacity = "1";
+        wordmark.style.marginLeft = "16px";
+        wordmark.style.transform = "translateX(0)";
+      }
     }, 520);
 
-    tExpand = setTimeout(finishSplash, 1480);
+    tExpand = setTimeout(finishSplash, 1450);
   }
 
   function showToast() {

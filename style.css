@@ -4487,3 +4487,179 @@ body.dark .cookie-switch-slider {
     white-space: nowrap;
     border: 0;
 }
+
+@keyframes vdHeroLogoIn {
+    0% {
+        opacity: 0;
+        transform: scale(0.72);
+    }
+
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.vd-hero-splash {
+    position: fixed;
+    inset: 0;
+    z-index: 9998;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #FFFFFF;
+    color: #111827;
+    overflow: hidden;
+    cursor: pointer;
+    transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.55s ease;
+    will-change: opacity, transform;
+}
+
+.vd-hero-splash.is-dark {
+    background: #0B0D11;
+    color: #F5F5F5;
+}
+
+.vd-hero-lockup {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform, opacity;
+}
+
+.vd-hero-logo-box {
+    width: 78px;
+    height: 78px;
+    border-radius: 22px;
+    padding: 3.5px;
+    background: linear-gradient(45deg, #F09433 0%, #E6683C 25%, #DC2743 50%, #CC2366 75%, #BC1888 100%);
+    box-shadow: 0 16px 38px rgba(220, 39, 67, 0.28);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    animation: vdHeroLogoIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vd-hero-logo-inner {
+    width: 100%;
+    height: 100%;
+    border-radius: 19px;
+    background: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.vd-hero-splash.is-dark .vd-hero-logo-inner {
+    background: #0B0D11;
+}
+
+.vd-hero-logo-inner img {
+    width: 48px;
+    height: 48px;
+    object-fit: contain;
+    display: block;
+}
+
+.vd-hero-wordmark {
+    overflow: hidden;
+    max-width: 0;
+    opacity: 0;
+    margin-left: 0;
+    transform: translateX(-14px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    white-space: nowrap;
+    transition: max-width 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease 0.08s, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), margin-left 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vd-hero-title {
+    font-size: 32px;
+    font-weight: 800;
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+    background: linear-gradient(90deg, #111827 0%, #0077C5 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.vd-hero-splash.is-dark .vd-hero-title {
+    background: linear-gradient(90deg, #FFFFFF 0%, #60B5F5 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.vd-hero-sub {
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #595959;
+    margin-top: 3px;
+}
+
+.vd-hero-splash.is-dark .vd-hero-sub {
+    color: #9CA3AF;
+}
+
+.vd-hero-splash.phase-reveal .vd-hero-wordmark {
+    max-width: 240px;
+    opacity: 1;
+    margin-left: 16px;
+    transform: translateX(0);
+}
+
+.vd-hero-splash.phase-expand {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.vd-hero-splash.phase-expand .vd-hero-lockup {
+    transform: scale(1.65);
+    opacity: 0;
+}
+
+@media (max-width: 480px) {
+    .vd-hero-logo-box {
+        width: 66px;
+        height: 66px;
+        border-radius: 19px;
+    }
+
+    .vd-hero-logo-inner {
+        border-radius: 16px;
+    }
+
+    .vd-hero-logo-inner img {
+        width: 40px;
+        height: 40px;
+    }
+
+    .vd-hero-title {
+        font-size: 27px;
+    }
+
+    .vd-hero-sub {
+        font-size: 11px;
+    }
+
+    .vd-hero-splash.phase-reveal .vd-hero-wordmark {
+        max-width: 200px;
+        margin-left: 13px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .vd-hero-splash,
+    .vd-hero-lockup,
+    .vd-hero-logo-box,
+    .vd-hero-wordmark {
+        transition-duration: 0.15s !important;
+        animation: none !important;
+    }
+}
