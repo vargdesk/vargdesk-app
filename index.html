@@ -24,7 +24,7 @@
     <link rel="icon" type="image/png" sizes="48x48" href="/logo.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/logo.png" />
     <link rel="apple-touch-icon" href="/logo.png" />
-    <link rel="stylesheet" href="style.css?v=10" />
+    <link rel="stylesheet" href="style.css?v=11" />
 </head>
 
 <body>
@@ -633,49 +633,77 @@
 
     <div id="cookie-consent-banner" class="cookie-banner hidden" role="dialog" aria-live="polite"
         aria-label="Cookie and storage preferences">
-        <div class="cookie-banner-copy">
-            <strong>Cookies &amp; Storage</strong>
-            <p>VargDesk uses essential storage for login, security, and offline access—zero ad or tracking cookies.
-                Optional storage remembers your mic, speaker, and profile photo cache.</p>
+        <div class="cookie-banner-main">
+            <div class="cookie-icon-badge" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    <path d="M9 12l2 2 4-4"></path>
+                </svg>
+            </div>
+            <div class="cookie-banner-copy">
+                <div class="cookie-title-row">
+                    <strong>Your Privacy &amp; Storage</strong>
+                    <span class="cookie-pill-badge">Zero Ad Cookies</span>
+                </div>
+                <p>We use essential storage for login, security, and offline access. Optional storage remembers your
+                    mic, speaker, and profile photo cache.</p>
+            </div>
         </div>
         <div class="cookie-banner-actions">
-            <button type="button" class="cookie-btn cookie-btn-link"
-                onclick="openCookiePreferences()">Preferences</button>
-            <button type="button" class="cookie-btn cookie-btn-outline" onclick="acceptEssentialCookies()">Essential
+            <button type="button" class="cookie-btn cookie-btn-ghost"
+                onclick="openCookiePreferences()">Customize</button>
+            <button type="button" class="cookie-btn cookie-btn-secondary" onclick="acceptEssentialCookies()">Essential
                 Only</button>
             <button type="button" class="cookie-btn cookie-btn-primary" onclick="acceptAllCookies()">Accept All</button>
         </div>
     </div>
 
     <div id="cookie-pref-modal" class="cookie-pref-backdrop hidden" role="dialog" aria-modal="true"
-        aria-label="Manage cookie and storage preferences">
+        aria-label="Manage cookie and storage preferences" onclick="if(event.target===this)closeCookiePreferences()">
         <div class="cookie-pref-card">
             <div class="cookie-pref-head">
-                <h3>Cookie &amp; Storage Preferences</h3>
+                <div class="cookie-pref-head-left">
+                    <div class="cookie-icon-badge cookie-icon-sm" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            <path d="M9 12l2 2 4-4"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3>Cookie &amp; Storage Settings</h3>
+                        <p class="cookie-pref-sub">No third-party ads or cross-site tracking.</p>
+                    </div>
+                </div>
                 <button type="button" class="cookie-pref-close" aria-label="Close"
                     onclick="closeCookiePreferences()">&times;</button>
             </div>
-            <p class="cookie-pref-sub">VargDesk does not use third-party advertising or cross-site tracking cookies.</p>
-            <div class="cookie-toggle-row">
-                <div>
-                    <strong>Essential Storage</strong>
-                    <div class="cookie-row-desc">Required for sign-in session, OTP/rate-limit device protection, and
-                        offline cache.</div>
+            <div class="cookie-pref-list">
+                <div class="cookie-toggle-row">
+                    <div>
+                        <strong>Essential Storage</strong>
+                        <div class="cookie-row-desc">Keeps you signed in, protects OTP &amp; rate limits, and enables
+                            offline reading.</div>
+                    </div>
+                    <span class="cookie-always-on">Always On</span>
                 </div>
-                <span class="cookie-always-on">Always On</span>
+                <label class="cookie-toggle-row cookie-toggle-clickable" for="cookie-opt-functional">
+                    <div>
+                        <strong>Functional Preferences</strong>
+                        <div class="cookie-row-desc">Saves your preferred mic/speaker device and caches your profile
+                            photo locally.</div>
+                    </div>
+                    <span class="cookie-switch-wrap">
+                        <input id="cookie-opt-functional" type="checkbox" class="cookie-switch-input" />
+                        <span class="cookie-switch-slider" aria-hidden="true"></span>
+                    </span>
+                </label>
             </div>
-            <label class="cookie-toggle-row" for="cookie-opt-functional">
-                <div>
-                    <strong>Functional Preferences</strong>
-                    <div class="cookie-row-desc">Remembers your chosen microphone/speaker device and caches your profile
-                        photo locally.</div>
-                </div>
-                <input id="cookie-opt-functional" type="checkbox" class="cookie-switch" />
-            </label>
             <div class="cookie-pref-actions">
-                <button type="button" class="cookie-btn cookie-btn-outline" onclick="acceptEssentialCookies()">Essential
-                    Only</button>
-                <button type="button" class="cookie-btn cookie-btn-outline"
+                <button type="button" class="cookie-btn cookie-btn-secondary"
+                    onclick="acceptEssentialCookies()">Essential Only</button>
+                <button type="button" class="cookie-btn cookie-btn-ghost"
                     onclick="saveCookiePreferencesFromModal()">Save Selection</button>
                 <button type="button" class="cookie-btn cookie-btn-primary" onclick="acceptAllCookies()">Accept
                     All</button>
