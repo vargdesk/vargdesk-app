@@ -19,8 +19,11 @@
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:image" content="https://vargdesk.co.in/logo.png" />
     <script
-        type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"VargDesk","alternateName":"VargDesk App","url":"https://vargdesk.co.in/"}</script>
-    <link rel="icon" type="image/png" href="logo.png" />
+        type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"VargDesk","alternateName":"VargDesk App","url":"https://vargdesk.co.in/"},{"@type":"Organization","name":"VargDesk","url":"https://vargdesk.co.in/","logo":"https://vargdesk.co.in/logo.png"}]}</script>
+    <link rel="shortcut icon" href="/logo.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/logo.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/logo.png" />
+    <link rel="apple-touch-icon" href="/logo.png" />
     <link rel="stylesheet" href="style.css?v=10" />
 </head>
 
@@ -473,7 +476,7 @@
         </div>
     </div>
 
-    <div id="no-internet-overlay" class="no-internet-overlay hidden" role="alertdialog" aria-modal="true"
+    <div id="no-internet-overlay" class="no-internet-overlay hidden" role="status" aria-live="polite"
         aria-labelledby="no-internet-title" aria-describedby="no-internet-desc">
         <div class="card no-internet-card">
             <div class="no-internet-icon" aria-hidden="true">
@@ -490,8 +493,7 @@
             </div>
             <h3 id="no-internet-title">No Internet Connection</h3>
             <p id="no-internet-desc" class="no-internet-desc">
-                Your device is currently offline. All VargDesk features are paused until your internet connection is
-                restored.
+                You are offline. Viewing saved data; live classes and sync will resume when reconnected.
             </p>
             <div id="no-internet-status" class="no-internet-status">Waiting for network...</div>
             <button type="button" id="no-internet-retry-btn" class="btn-primary" onclick="retryNetworkConnection()">
@@ -628,10 +630,63 @@
         </div>
     </div>
 
+
+    <div id="cookie-consent-banner" class="cookie-banner hidden" role="dialog" aria-live="polite"
+        aria-label="Cookie and storage preferences">
+        <div class="cookie-banner-copy">
+            <strong>Cookies &amp; Storage</strong>
+            <p>VargDesk uses essential storage for login, security, and offline access—zero ad or tracking cookies.
+                Optional storage remembers your mic, speaker, and profile photo cache.</p>
+        </div>
+        <div class="cookie-banner-actions">
+            <button type="button" class="cookie-btn cookie-btn-link"
+                onclick="openCookiePreferences()">Preferences</button>
+            <button type="button" class="cookie-btn cookie-btn-outline" onclick="acceptEssentialCookies()">Essential
+                Only</button>
+            <button type="button" class="cookie-btn cookie-btn-primary" onclick="acceptAllCookies()">Accept All</button>
+        </div>
+    </div>
+
+    <div id="cookie-pref-modal" class="cookie-pref-backdrop hidden" role="dialog" aria-modal="true"
+        aria-label="Manage cookie and storage preferences">
+        <div class="cookie-pref-card">
+            <div class="cookie-pref-head">
+                <h3>Cookie &amp; Storage Preferences</h3>
+                <button type="button" class="cookie-pref-close" aria-label="Close"
+                    onclick="closeCookiePreferences()">&times;</button>
+            </div>
+            <p class="cookie-pref-sub">VargDesk does not use third-party advertising or cross-site tracking cookies.</p>
+            <div class="cookie-toggle-row">
+                <div>
+                    <strong>Essential Storage</strong>
+                    <div class="cookie-row-desc">Required for sign-in session, OTP/rate-limit device protection, and
+                        offline cache.</div>
+                </div>
+                <span class="cookie-always-on">Always On</span>
+            </div>
+            <label class="cookie-toggle-row" for="cookie-opt-functional">
+                <div>
+                    <strong>Functional Preferences</strong>
+                    <div class="cookie-row-desc">Remembers your chosen microphone/speaker device and caches your profile
+                        photo locally.</div>
+                </div>
+                <input id="cookie-opt-functional" type="checkbox" class="cookie-switch" />
+            </label>
+            <div class="cookie-pref-actions">
+                <button type="button" class="cookie-btn cookie-btn-outline" onclick="acceptEssentialCookies()">Essential
+                    Only</button>
+                <button type="button" class="cookie-btn cookie-btn-outline"
+                    onclick="saveCookiePreferencesFromModal()">Save Selection</button>
+                <button type="button" class="cookie-btn cookie-btn-primary" onclick="acceptAllCookies()">Accept
+                    All</button>
+            </div>
+        </div>
+    </div>
+
     <div id="toast" class="toast hidden"></div>
 
     <script src="nanotransition.js"></script>
-    <script src="app.js?v=10"></script>
+    <script src="app.js?v=11"></script>
 </body>
 
 </html>
