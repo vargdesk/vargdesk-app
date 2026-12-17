@@ -1002,7 +1002,7 @@
     if (existing) existing.remove();
 
     const isDark = Boolean(state.dark);
-    const bg = isDark ? "#0B0D11" : "#FFFFFF";
+    const bg = isDark ? "#0B0D11" : "#E9ECEF";
     const titleGrad = isDark
       ? "linear-gradient(90deg,#FFFFFF 0%,#60B5F5 100%)"
       : "linear-gradient(90deg,#111827 0%,#0077C5 100%)";
