@@ -578,8 +578,9 @@
     }
     const opts = Object.assign({ method: "GET" }, options || {});
     const authHeaders = {};
-    if (state && state.adminToken) authHeaders.Authorization = "Bearer " + state.adminToken;
-    if (state && state.userToken) authHeaders["x-user-token"] = state.userToken;
+    const isAdminPublicAuth = path === "/api/admin/login" || path === "/api/admin/verify-2fa";
+    if (!isAdminPublicAuth && state && state.adminToken) authHeaders.Authorization = "Bearer " + state.adminToken;
+    if (!isAdminPublicAuth && state && state.userToken) authHeaders["x-user-token"] = state.userToken;
     opts.headers = Object.assign({ "Content-Type": "application/json", "x-device-id": getDeviceId() }, authHeaders, opts.headers || {});
     let res;
     try {
@@ -997,118 +998,40 @@
     }
   }
 
-  function promptAdmin2faOtp(maskedEmail, onVerify) {
-    return new Promise((resolve) => {
-      const old = document.getElementById("vd-admin-2fa-modal");
-      if (old) old.remove();
-      const isDark = Boolean(state.dark);
-      const wrap = document.createElement("div");
-      wrap.id = "vd-admin-2fa-modal";
-      wrap.style.cssText = "position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,0.58);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;";
-      const cardBg = isDark ? "#1C2027" : "#FFFFFF";
-      const textCol = isDark ? "#F3F4F6" : "#111827";
-      const mutedCol = isDark ? "#9CA3AF" : "#595959";
-      const borderCol = isDark ? "rgba(255,255,255,0.14)" : "#D0D7DE";
-      const errBg = isDark ? "rgba(239,68,68,0.16)" : "#FEF2F2";
-      const errCol = isDark ? "#FCA5A5" : "#B91C1C";
-      const errBorder = isDark ? "rgba(248,113,113,0.35)" : "#FECACA";
-      wrap.innerHTML = `
-        <div style="width:100%;max-width:380px;background:${cardBg};color:${textCol};border:1px solid ${borderCol};border-radius:18px;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,0.32);display:grid;gap:12px;">
-          <div>
-            <h3 style="margin:0;font-size:17px;">Admin 2FA Verification</h3>
-            <p style="margin:4px 0 0;font-size:13px;color:${mutedCol};">Enter the 6-digit code sent to <strong>${escapeHtml(maskedEmail || "your admin email")}</strong>.</p>
-          </div>
-          <input id="vd-admin-2fa-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code" style="width:100%;padding:12px;font-size:20px;font-weight:700;letter-spacing:0.3em;text-align:center;border-radius:10px;border:1px solid ${borderCol};background:transparent;color:${textCol};box-sizing:border-box;" />
-          <div id="vd-admin-2fa-error" role="alert" style="display:none;padding:9px 11px;border-radius:10px;background:${errBg};color:${errCol};border:1px solid ${errBorder};font-size:13px;line-height:1.4;"></div>
-          <div style="display:flex;gap:8px;justify-content:flex-end;">
-            <button type="button" id="vd-admin-2fa-cancel" style="padding:9px 14px;border-radius:10px;border:1px solid ${borderCol};background:transparent;color:${textCol};font-weight:600;cursor:pointer;">Cancel</button>
-            <button type="button" id="vd-admin-2fa-submit" style="padding:9px 16px;border-radius:10px;border:none;background:#0077C5;color:#FFFFFF;font-weight:600;cursor:pointer;">Verify &amp; Sign In</button>
-          </div>
-        </div>
-      `;
-      document.body.appendChild(wrap);
-      const inp = wrap.querySelector("#vd-admin-2fa-input");
-      const errBox = wrap.querySelector("#vd-admin-2fa-error");
-      const submitBtn = wrap.querySelector("#vd-admin-2fa-submit");
-      const cancelBtn = wrap.querySelector("#vd-admin-2fa-cancel");
-      let busy = false;
-      let fatalClose = false;
-      const showErr = (msg) => {
-        if (!errBox) return;
-        if (!msg) {
-          errBox.textContent = "";
-          errBox.style.display = "none";
-          return;
-        }
-        errBox.textContent = msg;
-        errBox.style.display = "block";
-      };
-      const setBusy = (flag) => {
-        busy = flag;
-        if (submitBtn) {
-          submitBtn.disabled = flag;
-          submitBtn.style.opacity = flag ? "0.7" : "1";
-          submitBtn.textContent = flag ? "Verifying..." : "Verify & Sign In";
-        }
-        if (cancelBtn) cancelBtn.disabled = flag;
-        if (inp) inp.disabled = flag;
-      };
-      const close = (val) => { wrap.remove(); resolve(val); };
-      cancelBtn.addEventListener("click", () => {
-        if (busy) return;
-        close(null);
-      });
-      submitBtn.addEventListener("click", async () => {
-        if (busy) return;
-        if (fatalClose) {
-          close(fatalClose);
-          return;
-        }
-        const v = String((inp && inp.value) || "").replace(/\D/g, "").slice(0, 6);
-        if (v.length !== 6) {
-          showErr("Please enter all 6 digits of your verification code.");
-          if (inp) inp.focus();
-          return;
-        }
-        showErr("");
-        if (typeof onVerify !== "function") {
-          close(v);
-          return;
-        }
-        setBusy(true);
-        try {
-          const result = await onVerify(v);
-          close(result);
-        } catch (err) {
-          const msg = (err && err.message) || "Verification failed. Please try again.";
-          setBusy(false);
-          showErr(msg);
-          if (/expired|mismatch|wrong codes|sign in again|locked/i.test(msg)) {
-            fatalClose = { __fatalError: msg };
-            if (inp) inp.disabled = true;
-            if (submitBtn) submitBtn.textContent = "Close & Sign In Again";
-            if (cancelBtn) cancelBtn.style.display = "none";
-            return;
-          }
-          if (inp) {
-            inp.focus();
-            inp.select();
-          }
-        }
-      });
-      if (inp) {
-        inp.addEventListener("input", () => {
-          const cleaned = String(inp.value || "").replace(/\D/g, "").slice(0, 6);
-          if (inp.value !== cleaned) inp.value = cleaned;
-          if (cleaned.length === 6) showErr("");
-        });
-        inp.addEventListener("keydown", (e) => {
-          if (e.key === "Enter") submitBtn.click();
-          if (e.key === "Escape" && !busy) close(null);
-        });
-        setTimeout(() => inp.focus(), 40);
+  let admin2faSession = null;
+  let admin2faCooldownLeft = 0;
+  let admin2faCooldownTimer = null;
+
+  function stopAdmin2faCooldown() {
+    if (admin2faCooldownTimer) {
+      clearInterval(admin2faCooldownTimer);
+      admin2faCooldownTimer = null;
+    }
+    admin2faCooldownLeft = 0;
+  }
+
+  function startAdmin2faCooldown(secs) {
+    stopAdmin2faCooldown();
+    admin2faCooldownLeft = secs;
+    const syncBtn = () => {
+      const btn = document.getElementById("btn-admin-2fa-resend");
+      if (!btn) return;
+      if (admin2faCooldownLeft > 0) {
+        btn.disabled = true;
+        btn.textContent = `Resend OTP in ${admin2faCooldownLeft}s`;
+      } else {
+        btn.disabled = false;
+        btn.textContent = "Resend OTP";
       }
-    });
+    };
+    syncBtn();
+    admin2faCooldownTimer = setInterval(() => {
+      admin2faCooldownLeft -= 1;
+      if (admin2faCooldownLeft <= 0) {
+        stopAdmin2faCooldown();
+      }
+      syncBtn();
+    }, 1000);
   }
 
   function showIntroSplash(onDone) {
@@ -1412,6 +1335,7 @@
     const el = document.getElementById("screen-auth");
     if (!el) return;
 
+
     const isSignup = state.authMode === "signup";
     const isForgot = state.authMode === "forgot";
     const isOtpLogin = !isSignup && !isForgot && loginMethod === "otp";
@@ -1479,12 +1403,18 @@
                   <button type="button" class="vd-role-chip ${loginMethod === "password" ? "active" : ""}" data-lmethod="password">Password</button>
                   <button type="button" class="vd-role-chip ${loginMethod === "otp" ? "active" : ""}" data-lmethod="otp">OTP</button>
                 </div>
-                ${loginMethod === "otp" ? `
+                ${admin2faSession ? `
+                  <div class="form-group">
+                    <label for="auth-admin-otp">Admin 2FA OTP</label>
+                    <input id="auth-admin-otp" type="text" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="Enter 6-digit OTP" value="" />
+                    <div style="font-size:12px;color:var(--muted,#595959);margin-top:4px;">Code sent to <strong>${escapeHtml(admin2faSession.maskedEmail || "your admin email")}</strong></div>
+                  </div>
+                ` : (loginMethod === "otp" ? `
                   <div class="form-group">
                     <label>OTP</label>
                     <input id="auth-otp" type="text" maxlength="6" inputmode="numeric" placeholder="6-digit OTP" />
                   </div>
-                ` : renderPasswordField("auth-password", "Password", "Password", false)}
+                ` : renderPasswordField("auth-password", "Password", "Password", false))}
               ` : `
                 <div class="vd-two-col">
                   <div class="form-group">
@@ -1506,15 +1436,20 @@
 
               <div id="auth-inline-error" class="hidden" style="font-size:12.5px;color:var(--brick);background:var(--brick-soft);padding:8px 10px;border-radius:6px;text-align:center;"></div>
               <button type="submit" id="auth-submit-btn" class="vd-ig-btn">
-                ${isForgot ? "Reset Password" : isSignup ? "Sign up" : "Log in"}
+                ${admin2faSession ? "Verify & Sign In" : (isForgot ? "Reset Password" : isSignup ? "Sign up" : "Log in")}
               </button>
 
-              ${!isForgot && !isSignup ? `
+              ${admin2faSession ? `
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px;">
+                  <button type="button" class="vd-ig-forgot-link" id="btn-admin-2fa-resend">${admin2faCooldownLeft > 0 ? `Resend OTP in ${admin2faCooldownLeft}s` : "Resend OTP"}</button>
+                  <button type="button" class="vd-ig-forgot-link" id="btn-admin-2fa-cancel">&larr; Back to password</button>
+                </div>
+              ` : (!isForgot && !isSignup ? `
                 <div class="vd-ig-or">OR</div>
                 <div style="text-align:center;">
                   <button type="button" class="vd-ig-forgot-link" id="btn-forgot-pass">Forgot password?</button>
                 </div>
-              ` : ""}
+              ` : "")}
             </form>
           </div>
 
@@ -1588,9 +1523,120 @@
       };
     }
 
+    if (admin2faSession) {
+      const idEl = document.getElementById("auth-identifier");
+      if (idEl && admin2faSession.email) {
+        idEl.value = admin2faSession.email;
+        idEl.readOnly = true;
+      }
+      const otpBox = document.getElementById("auth-admin-otp");
+      if (otpBox) {
+        otpBox.value = "";
+        otpBox.addEventListener("input", () => {
+          const cleaned = String(otpBox.value || "").replace(/\D/g, "").slice(0, 6);
+          if (otpBox.value !== cleaned) otpBox.value = cleaned;
+        });
+        setTimeout(() => otpBox.focus(), 40);
+      }
+      const resendBtn = document.getElementById("btn-admin-2fa-resend");
+      if (resendBtn) {
+        resendBtn.disabled = admin2faCooldownLeft > 0;
+        resendBtn.onclick = async () => {
+          if (admin2faCooldownLeft > 0 || !admin2faSession) return;
+          const errBox = document.getElementById("auth-inline-error");
+          if (errBox) { errBox.textContent = ""; errBox.classList.add("hidden"); }
+          resendBtn.disabled = true;
+          resendBtn.textContent = "Sending...";
+          try {
+            const r = await apiFetch("/api/admin/login", {
+              method: "POST",
+              body: JSON.stringify({ email: admin2faSession.email, password: admin2faSession.password, website: admin2faSession.hp || "" })
+            });
+            if (!r || !r.requires2fa || !r.challengeId) {
+              throw new Error((r && r.error) || "Could not resend OTP.");
+            }
+            admin2faSession.challengeId = r.challengeId;
+            admin2faSession.maskedEmail = r.maskedEmail || admin2faSession.maskedEmail;
+            if (otpBox) { otpBox.value = ""; otpBox.focus(); }
+            startAdmin2faCooldown(30);
+          } catch (err) {
+            resendBtn.disabled = false;
+            resendBtn.textContent = "Resend OTP";
+            if (errBox) {
+              errBox.textContent = (err && err.message) || "Failed to resend OTP.";
+              errBox.classList.remove("hidden");
+            }
+          }
+        };
+      }
+      const cancelBtn = document.getElementById("btn-admin-2fa-cancel");
+      if (cancelBtn) {
+        cancelBtn.onclick = () => {
+          stopAdmin2faCooldown();
+          admin2faSession = null;
+          renderAuthScreen();
+        };
+      }
+    }
+
     document.getElementById("vargdesk-auth-form").onsubmit = async (e) => {
       e.preventDefault();
       if (!checkRateLimit("authenticating")) return;
+
+      if (admin2faSession) {
+        const errBox = document.getElementById("auth-inline-error");
+        const submitBtn = document.getElementById("auth-submit-btn");
+        const otpBox = document.getElementById("auth-admin-otp");
+        const code = String((otpBox && otpBox.value) || "").replace(/\D/g, "").slice(0, 6);
+        if (code.length !== 6) {
+          if (errBox) {
+            errBox.textContent = "Please enter all 6 digits of your Admin 2FA OTP.";
+            errBox.classList.remove("hidden");
+          }
+          if (otpBox) otpBox.focus();
+          return;
+        }
+        if (errBox) { errBox.textContent = ""; errBox.classList.add("hidden"); }
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "Verifying..."; }
+        try {
+          const vr = await apiFetch("/api/admin/verify-2fa", {
+            method: "POST",
+            body: JSON.stringify({ challengeId: admin2faSession.challengeId, otp: code, website: admin2faSession.hp || "" })
+          });
+          if (!vr || !vr.ok || !vr.token) {
+            throw new Error((vr && vr.error) || "Admin verification failed.");
+          }
+          stopAdmin2faCooldown();
+          admin2faSession = null;
+          state.user = vr.user;
+          state.adminToken = vr.token;
+          state.adminTab = state.adminTab || "dashboard";
+          saveState();
+          resetAdminInactivityTimer();
+          try {
+            await syncFromBackend();
+          } catch (syncErr) { }
+          tourLoginFlag = true;
+          goHome();
+        } catch (err) {
+          const msg = (err && err.message) || "Verification failed. Please try again.";
+          if (errBox) {
+            errBox.textContent = msg;
+            errBox.classList.remove("hidden");
+          }
+          if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = "Verify & Sign In"; }
+          if (/expired|mismatch|wrong codes|sign in again|locked/i.test(msg)) {
+            stopAdmin2faCooldown();
+            admin2faSession = null;
+            renderAuthScreen();
+            const newErrBox = document.getElementById("auth-inline-error");
+            if (newErrBox) { newErrBox.textContent = msg; newErrBox.classList.remove("hidden"); }
+            return;
+          }
+          if (otpBox) { otpBox.value = ""; otpBox.focus(); }
+        }
+        return;
+      }
 
       const identifier = (document.getElementById("auth-identifier")?.value || "").trim();
       const password = document.getElementById("auth-password")?.value || "";
@@ -1622,40 +1668,15 @@
                   body: JSON.stringify({ email: identifier.toLowerCase(), password })
                 });
                 if (adminRes && adminRes.requires2fa && adminRes.challengeId) {
-                  const verifyRes = await promptAdmin2faOtp(adminRes.maskedEmail || identifier, async (code) => {
-                    const vr = await apiFetch("/api/admin/verify-2fa", {
-                      method: "POST",
-                      body: JSON.stringify({ challengeId: adminRes.challengeId, otp: code, website: hp })
-                    });
-                    if (!vr || !vr.ok || !vr.token) {
-                      throw new Error((vr && vr.error) || "Admin verification failed.");
-                    }
-                    return vr;
-                  });
-                  if (!verifyRes) {
-                    const box = document.getElementById("auth-inline-error");
-                    if (box) { box.textContent = "Admin 2FA cancelled."; box.classList.remove("hidden"); }
-                    return;
-                  }
-                  if (verifyRes.__fatalError) {
-                    const box = document.getElementById("auth-inline-error");
-                    if (box) {
-                      box.textContent = verifyRes.__fatalError;
-                      box.classList.remove("hidden");
-                      if (typeof box.scrollIntoView === "function") box.scrollIntoView({ behavior: "smooth", block: "center" });
-                    }
-                    return;
-                  }
-                  state.user = verifyRes.user;
-                  state.adminToken = verifyRes.token;
-                  state.adminTab = state.adminTab || "dashboard";
-                  saveState();
-                  resetAdminInactivityTimer();
-                  try {
-                    await syncFromBackend();
-                  } catch (syncErr) { }
-                  tourLoginFlag = true;
-                  goHome();
+                  admin2faSession = {
+                    challengeId: adminRes.challengeId,
+                    maskedEmail: adminRes.maskedEmail || identifier,
+                    email: identifier.toLowerCase(),
+                    password,
+                    hp
+                  };
+                  startAdmin2faCooldown(30);
+                  renderAuthScreen();
                   return;
                 }
                 if (adminRes && adminRes.ok && adminRes.token) {
