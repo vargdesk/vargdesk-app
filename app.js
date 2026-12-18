@@ -166,7 +166,7 @@
         localStorage.removeItem("vd_mic_device_id");
         localStorage.removeItem("vd_speaker_device_id");
       }
-    } catch (e) { }
+    } catch (e) {}
     document.getElementById("cookie-consent-banner")?.classList.add("hidden");
     document.getElementById("cookie-pref-modal")?.classList.add("hidden");
     const statusEl = document.getElementById("cookie-consent-status-text");
@@ -496,8 +496,8 @@
           userRole: state && state.user ? state.user.role : "guest",
           deviceId: getDeviceId()
         })
-      }).catch(() => { });
-    } catch (e) { }
+      }).catch(() => {});
+    } catch (e) {}
     finally { isAdminLoading = false; }
   }
 
@@ -777,7 +777,7 @@
       if (res && res.ok) {
         platformPublicConfig = res;
       }
-    } catch (e) { }
+    } catch (e) {}
   }
 
   let adminConfig = null;
@@ -791,7 +791,7 @@
   window.state = state;
 
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-    navigator.serviceWorker.register("./sw.js").catch(() => { });
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
 
   let dictationTimer = null;
@@ -1032,6 +1032,7 @@
       const submitBtn = wrap.querySelector("#vd-admin-2fa-submit");
       const cancelBtn = wrap.querySelector("#vd-admin-2fa-cancel");
       let busy = false;
+      let fatalClose = false;
       const showErr = (msg) => {
         if (!errBox) return;
         if (!msg) {
@@ -1059,6 +1060,10 @@
       });
       submitBtn.addEventListener("click", async () => {
         if (busy) return;
+        if (fatalClose) {
+          close(fatalClose);
+          return;
+        }
         const v = String((inp && inp.value) || "").replace(/\D/g, "").slice(0, 6);
         if (v.length !== 6) {
           showErr("Please enter all 6 digits of your verification code.");
@@ -1077,12 +1082,14 @@
         } catch (err) {
           const msg = (err && err.message) || "Verification failed. Please try again.";
           setBusy(false);
+          showErr(msg);
           if (/expired|mismatch|wrong codes|sign in again|locked/i.test(msg)) {
-            showErr(msg);
-            close({ __fatalError: msg });
+            fatalClose = { __fatalError: msg };
+            if (inp) inp.disabled = true;
+            if (submitBtn) submitBtn.textContent = "Close & Sign In Again";
+            if (cancelBtn) cancelBtn.style.display = "none";
             return;
           }
-          showErr(msg);
           if (inp) {
             inp.focus();
             inp.select();
@@ -1485,8 +1492,8 @@
                     <input id="auth-otp" type="text" maxlength="6" inputmode="numeric" placeholder="6-digit OTP" />
                   </div>
                   ${isForgot
-        ? renderPasswordField("auth-password", "New Password", "Min 6 chars", false)
-        : renderPasswordField("auth-password", "Password", "Password", false)}
+          ? renderPasswordField("auth-password", "New Password", "Min 6 chars", false)
+          : renderPasswordField("auth-password", "Password", "Password", false)}
                 </div>
               `}
 
@@ -1632,7 +1639,11 @@
                   }
                   if (verifyRes.__fatalError) {
                     const box = document.getElementById("auth-inline-error");
-                    if (box) { box.textContent = verifyRes.__fatalError; box.classList.remove("hidden"); }
+                    if (box) {
+                      box.textContent = verifyRes.__fatalError;
+                      box.classList.remove("hidden");
+                      if (typeof box.scrollIntoView === "function") box.scrollIntoView({ behavior: "smooth", block: "center" });
+                    }
                     return;
                   }
                   state.user = verifyRes.user;
@@ -1964,7 +1975,7 @@
       if (bugsRes && bugsRes.ok && Array.isArray(bugsRes.bugs)) {
         adminBugs = bugsRes.bugs;
       }
-    } catch (e) { }
+    } catch (e) {}
   }
 
   function runFrontendBugChecks() {
@@ -2395,7 +2406,7 @@
             body: JSON.stringify(issue)
           });
           if (r && r.bug) adminBugs.unshift(r.bug);
-        } catch (e) { }
+        } catch (e) {}
       }
     }
     if (state.user?.role === "admin") renderHomeContent();
@@ -2406,7 +2417,7 @@
       await apiFetch(`/api/admin/bugs/${encodeURIComponent(id)}`, { method: "DELETE" });
       adminBugs = adminBugs.filter((b) => b.id !== id);
       if (state.user?.role === "admin") renderHomeContent();
-    } catch (e) { }
+    } catch (e) {}
   };
 
   window.clearHostBugs = async function () {
@@ -2414,7 +2425,7 @@
       await apiFetch("/api/admin/bugs/clear", { method: "POST" });
       adminBugs = [];
       if (state.user?.role === "admin") renderHomeContent();
-    } catch (e) { }
+    } catch (e) {}
   };
 
   window.runCompleteAppTest = async function () {
@@ -3095,7 +3106,7 @@
     for (const id of ids) {
       try {
         await window.deleteBatch(id, null, true);
-      } catch (e) { }
+      } catch (e) {}
     }
     selectedBatchIds.clear();
     batchSelectMode = false;
@@ -4577,7 +4588,7 @@
     document.getElementById("dock-cc")?.classList.toggle("is-active", captionsEnabled);
     if (!captionsEnabled) {
       if (captionsRec) {
-        try { captionsRec.stop(); } catch (e) { }
+        try { captionsRec.stop(); } catch (e) {}
         captionsRec = null;
       }
       document.getElementById("live-captions-bar")?.classList.add("hidden");
@@ -4601,7 +4612,7 @@
       };
       rec.onend = () => {
         if (captionsEnabled && state.live.open) {
-          try { rec.start(); } catch (e) { }
+          try { rec.start(); } catch (e) {}
         }
       };
       rec.start();
@@ -4640,7 +4651,7 @@
     const activeBatch = state.batches.find((b) => b.id === state.selectedBatchId) || state.batches[0];
     const code = activeBatch ? getBatchCode(activeBatch) : "OPEN";
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(code).catch(() => { });
+      navigator.clipboard.writeText(code).catch(() => {});
     }
   };
 
@@ -4703,7 +4714,7 @@
 
   window.switchAudioInputDevice = async function (deviceId) {
     selectedMicDeviceId = deviceId || "default";
-    if (hasFunctionalConsent()) { try { localStorage.setItem("vd_mic_device_id", selectedMicDeviceId); } catch (e) { } }
+    if (hasFunctionalConsent()) { try { localStorage.setItem("vd_mic_device_id", selectedMicDeviceId); } catch (e) {} }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
     try {
       const audioConstraints = selectedMicDeviceId === "default" ? true : { deviceId: { exact: selectedMicDeviceId } };
@@ -4713,7 +4724,7 @@
 
       if (typeof localStream !== "undefined" && localStream) {
         localStream.getAudioTracks().forEach((t) => {
-          try { t.stop(); localStream.removeTrack(t); } catch (e) { }
+          try { t.stop(); localStream.removeTrack(t); } catch (e) {}
         });
         localStream.addTrack(newTrack);
         newTrack.enabled = Boolean(state.live && state.live.micOn !== false);
@@ -4724,13 +4735,13 @@
           if (!pc || typeof pc.getSenders !== "function") return;
           const sender = pc.getSenders().find((s) => s.track && s.track.kind === "audio");
           if (sender && typeof sender.replaceTrack === "function") {
-            sender.replaceTrack(newTrack).catch(() => { });
+            sender.replaceTrack(newTrack).catch(() => {});
           }
         });
       }
 
       if (typeof sfuPub !== "undefined" && sfuPub && sfuPub.audio && typeof sfuPub.audio.replaceTrack === "function") {
-        sfuPub.audio.replaceTrack(newTrack).catch(() => { });
+        sfuPub.audio.replaceTrack(newTrack).catch(() => {});
       }
 
       showToast("Microphone switched.");
@@ -4743,7 +4754,7 @@
 
   window.switchAudioOutputDevice = async function (deviceId) {
     selectedSpeakerDeviceId = deviceId || "default";
-    if (hasFunctionalConsent()) { try { localStorage.setItem("vd_speaker_device_id", selectedSpeakerDeviceId); } catch (e) { } }
+    if (hasFunctionalConsent()) { try { localStorage.setItem("vd_speaker_device_id", selectedSpeakerDeviceId); } catch (e) {} }
     const targets = document.querySelectorAll("audio, video");
     let switched = 0;
     for (const el of targets) {
@@ -4751,7 +4762,7 @@
         try {
           await el.setSinkId(selectedSpeakerDeviceId);
           switched += 1;
-        } catch (e) { }
+        } catch (e) {}
       }
     }
     if (switched > 0) {
@@ -5708,7 +5719,7 @@
     presenterSocketId = null;
     stageZoom = 1;
     document.getElementById("live-window")?.classList.remove("stage-fullscreen", "fs-sidebar-open");
-    if (captionsRec) { try { captionsRec.stop(); } catch (e) { } captionsRec = null; }
+    if (captionsRec) { try { captionsRec.stop(); } catch (e) {} captionsRec = null; }
     captionsEnabled = false;
     document.getElementById("dock-cc")?.classList.remove("is-active");
     document.getElementById("live-captions-bar")?.classList.add("hidden");
@@ -5791,7 +5802,7 @@
           tv.playsInline = true;
           tv.muted = true;
           tv.srcObject = tStream;
-          tv.play().catch(() => { });
+          tv.play().catch(() => {});
           tTile.appendChild(tv);
         } else {
           const av = document.createElement("div");
@@ -5824,7 +5835,7 @@
             sv.playsInline = true;
             sv.muted = true;
             sv.srcObject = sStream;
-            sv.play().catch(() => { });
+            sv.play().catch(() => {});
             tile.appendChild(sv);
           } else {
             const av = document.createElement("div");
