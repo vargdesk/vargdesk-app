@@ -997,7 +997,7 @@
     }
   }
 
-  function promptAdmin2faOtp(maskedEmail) {
+  function promptAdmin2faOtp(maskedEmail, onVerify) {
     return new Promise((resolve) => {
       const old = document.getElementById("vd-admin-2fa-modal");
       if (old) old.remove();
@@ -1009,6 +1009,9 @@
       const textCol = isDark ? "#F3F4F6" : "#111827";
       const mutedCol = isDark ? "#9CA3AF" : "#595959";
       const borderCol = isDark ? "rgba(255,255,255,0.14)" : "#D0D7DE";
+      const errBg = isDark ? "rgba(239,68,68,0.16)" : "#FEF2F2";
+      const errCol = isDark ? "#FCA5A5" : "#B91C1C";
+      const errBorder = isDark ? "rgba(248,113,113,0.35)" : "#FECACA";
       wrap.innerHTML = `
         <div style="width:100%;max-width:380px;background:${cardBg};color:${textCol};border:1px solid ${borderCol};border-radius:18px;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,0.32);display:grid;gap:12px;">
           <div>
@@ -1016,6 +1019,7 @@
             <p style="margin:4px 0 0;font-size:13px;color:${mutedCol};">Enter the 6-digit code sent to <strong>${escapeHtml(maskedEmail || "your admin email")}</strong>.</p>
           </div>
           <input id="vd-admin-2fa-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code" style="width:100%;padding:12px;font-size:20px;font-weight:700;letter-spacing:0.3em;text-align:center;border-radius:10px;border:1px solid ${borderCol};background:transparent;color:${textCol};box-sizing:border-box;" />
+          <div id="vd-admin-2fa-error" role="alert" style="display:none;padding:9px 11px;border-radius:10px;background:${errBg};color:${errCol};border:1px solid ${errBorder};font-size:13px;line-height:1.4;"></div>
           <div style="display:flex;gap:8px;justify-content:flex-end;">
             <button type="button" id="vd-admin-2fa-cancel" style="padding:9px 14px;border-radius:10px;border:1px solid ${borderCol};background:transparent;color:${textCol};font-weight:600;cursor:pointer;">Cancel</button>
             <button type="button" id="vd-admin-2fa-submit" style="padding:9px 16px;border-radius:10px;border:none;background:#0077C5;color:#FFFFFF;font-weight:600;cursor:pointer;">Verify &amp; Sign In</button>
@@ -1024,20 +1028,76 @@
       `;
       document.body.appendChild(wrap);
       const inp = wrap.querySelector("#vd-admin-2fa-input");
+      const errBox = wrap.querySelector("#vd-admin-2fa-error");
+      const submitBtn = wrap.querySelector("#vd-admin-2fa-submit");
+      const cancelBtn = wrap.querySelector("#vd-admin-2fa-cancel");
+      let busy = false;
+      const showErr = (msg) => {
+        if (!errBox) return;
+        if (!msg) {
+          errBox.textContent = "";
+          errBox.style.display = "none";
+          return;
+        }
+        errBox.textContent = msg;
+        errBox.style.display = "block";
+      };
+      const setBusy = (flag) => {
+        busy = flag;
+        if (submitBtn) {
+          submitBtn.disabled = flag;
+          submitBtn.style.opacity = flag ? "0.7" : "1";
+          submitBtn.textContent = flag ? "Verifying..." : "Verify & Sign In";
+        }
+        if (cancelBtn) cancelBtn.disabled = flag;
+        if (inp) inp.disabled = flag;
+      };
       const close = (val) => { wrap.remove(); resolve(val); };
-      wrap.querySelector("#vd-admin-2fa-cancel").addEventListener("click", () => close(""));
-      wrap.querySelector("#vd-admin-2fa-submit").addEventListener("click", () => {
-        const v = String((inp && inp.value) || "").replace(/D/g, "").slice(0, 6);
+      cancelBtn.addEventListener("click", () => {
+        if (busy) return;
+        close(null);
+      });
+      submitBtn.addEventListener("click", async () => {
+        if (busy) return;
+        const v = String((inp && inp.value) || "").replace(/\D/g, "").slice(0, 6);
         if (v.length !== 6) {
+          showErr("Please enter all 6 digits of your verification code.");
           if (inp) inp.focus();
           return;
         }
-        close(v);
+        showErr("");
+        if (typeof onVerify !== "function") {
+          close(v);
+          return;
+        }
+        setBusy(true);
+        try {
+          const result = await onVerify(v);
+          close(result);
+        } catch (err) {
+          const msg = (err && err.message) || "Verification failed. Please try again.";
+          setBusy(false);
+          if (/expired|mismatch|wrong codes|sign in again|locked/i.test(msg)) {
+            showErr(msg);
+            close({ __fatalError: msg });
+            return;
+          }
+          showErr(msg);
+          if (inp) {
+            inp.focus();
+            inp.select();
+          }
+        }
       });
       if (inp) {
+        inp.addEventListener("input", () => {
+          const cleaned = String(inp.value || "").replace(/\D/g, "").slice(0, 6);
+          if (inp.value !== cleaned) inp.value = cleaned;
+          if (cleaned.length === 6) showErr("");
+        });
         inp.addEventListener("keydown", (e) => {
-          if (e.key === "Enter") wrap.querySelector("#vd-admin-2fa-submit").click();
-          if (e.key === "Escape") close("");
+          if (e.key === "Enter") submitBtn.click();
+          if (e.key === "Escape" && !busy) close(null);
         });
         setTimeout(() => inp.focus(), 40);
       }
@@ -1555,28 +1615,37 @@
                   body: JSON.stringify({ email: identifier.toLowerCase(), password })
                 });
                 if (adminRes && adminRes.requires2fa && adminRes.challengeId) {
-                  const otpInput = await promptAdmin2faOtp(adminRes.maskedEmail || identifier);
-                  if (!otpInput) {
+                  const verifyRes = await promptAdmin2faOtp(adminRes.maskedEmail || identifier, async (code) => {
+                    const vr = await apiFetch("/api/admin/verify-2fa", {
+                      method: "POST",
+                      body: JSON.stringify({ challengeId: adminRes.challengeId, otp: code, website: hp })
+                    });
+                    if (!vr || !vr.ok || !vr.token) {
+                      throw new Error((vr && vr.error) || "Admin verification failed.");
+                    }
+                    return vr;
+                  });
+                  if (!verifyRes) {
                     const box = document.getElementById("auth-inline-error");
                     if (box) { box.textContent = "Admin 2FA cancelled."; box.classList.remove("hidden"); }
                     return;
                   }
-                  const verifyRes = await apiFetch("/api/admin/verify-2fa", {
-                    method: "POST",
-                    body: JSON.stringify({ challengeId: adminRes.challengeId, otp: otpInput })
-                  });
-                  if (verifyRes && verifyRes.ok && verifyRes.token) {
-                    state.user = verifyRes.user;
-                    state.adminToken = verifyRes.token;
-                    state.adminTab = state.adminTab || "dashboard";
-                    saveState();
-                    resetAdminInactivityTimer();
-                    await syncFromBackend();
-                    tourLoginFlag = true;
-                    goHome();
+                  if (verifyRes.__fatalError) {
+                    const box = document.getElementById("auth-inline-error");
+                    if (box) { box.textContent = verifyRes.__fatalError; box.classList.remove("hidden"); }
                     return;
                   }
-                  throw new Error((verifyRes && verifyRes.error) || "Admin verification failed.");
+                  state.user = verifyRes.user;
+                  state.adminToken = verifyRes.token;
+                  state.adminTab = state.adminTab || "dashboard";
+                  saveState();
+                  resetAdminInactivityTimer();
+                  try {
+                    await syncFromBackend();
+                  } catch (syncErr) { }
+                  tourLoginFlag = true;
+                  goHome();
+                  return;
                 }
                 if (adminRes && adminRes.ok && adminRes.token) {
                   state.user = adminRes.user;
