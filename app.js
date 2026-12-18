@@ -1667,7 +1667,7 @@
                 const origLoginLabel = loginBtn ? loginBtn.textContent : "Log in";
                 if (loginBtn) { loginBtn.disabled = true; loginBtn.textContent = "Checking..."; }
                 const adminCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-                const adminTimer = adminCtrl ? setTimeout(() => adminCtrl.abort(), 25000) : null;
+                const adminTimer = adminCtrl ? setTimeout(() => adminCtrl.abort(), 60000) : null;
                 let adminRes;
                 try {
                   adminRes = await apiFetch("/api/admin/login", {
@@ -1704,7 +1704,7 @@
                 }
               } catch (adminErr) {
                 const msg = (adminErr && adminErr.name === "AbortError")
-                  ? "Server took too long to respond (25s). Please try again or check Render logs."
+                  ? "Server took too long to respond (60s). Please try again or check Render logs."
                   : (adminErr.message || "");
                 if (!/Not an admin account/i.test(msg)) {
                   const box = document.getElementById("auth-inline-error");
