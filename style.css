@@ -4971,3 +4971,17 @@ body.dark .vd-2fa-error {
 body.dark .vd-2fa-hint {
   color: #9CA3AF;
 }
+
+.vd-2fa-slide-wrap {
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  transform: translateY(-8px);
+  transition: max-height 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vd-2fa-slide-wrap.is-open {
+  max-height: 150px;
+  opacity: 1;
+  transform: translateY(0);
+}

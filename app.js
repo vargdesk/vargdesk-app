@@ -1391,7 +1391,7 @@
               <div class="form-group">
                 <label>Email</label>
                 <div style="display:flex;gap:8px;">
-                  <input id="auth-identifier" type="email" required placeholder="Email address" />
+                  <input id="auth-identifier" type="email" ${admin2faSession ? "disabled" : "required"} placeholder="${admin2faSession ? "Cleared for security" : "Email address"}" />
                   ${(isSignup || isForgot || isOtpLogin) ? `
                     <button type="button" class="btn-outline btn-sm" id="btn-send-otp" style="white-space:nowrap;height:38px;border-radius:6px;">Send OTP</button>
                   ` : ""}
@@ -1403,18 +1403,23 @@
                   <button type="button" class="vd-role-chip ${loginMethod === "password" ? "active" : ""}" data-lmethod="password">Password</button>
                   <button type="button" class="vd-role-chip ${loginMethod === "otp" ? "active" : ""}" data-lmethod="otp">OTP</button>
                 </div>
-                ${admin2faSession ? `
-                  <div class="form-group">
-                    <label for="auth-admin-otp">Admin 2FA OTP</label>
-                    <input id="auth-admin-otp" type="text" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="Enter 6-digit OTP" value="" />
-                    <div style="font-size:12px;color:var(--muted,#595959);margin-top:4px;">Code sent to <strong>${escapeHtml(admin2faSession.maskedEmail || "your admin email")}</strong></div>
-                  </div>
-                ` : (loginMethod === "otp" ? `
+                ${loginMethod === "otp" && !admin2faSession ? `
                   <div class="form-group">
                     <label>OTP</label>
                     <input id="auth-otp" type="text" maxlength="6" inputmode="numeric" placeholder="6-digit OTP" />
                   </div>
-                ` : renderPasswordField("auth-password", "Password", "Password", false))}
+                ` : `
+                  ${renderPasswordField("auth-password", "Password", admin2faSession ? "Cleared for security" : "Password", false)}
+                  ${admin2faSession ? `
+                    <div id="vd-2fa-slide-wrap" class="vd-2fa-slide-wrap">
+                      <div class="form-group" style="margin-top:8px;">
+                        <label for="auth-admin-otp">Admin 2FA OTP</label>
+                        <input id="auth-admin-otp" type="text" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="Enter 6-digit OTP" value="" />
+                        <div style="font-size:12px;color:var(--muted,#595959);margin-top:4px;">Code sent to <strong>${escapeHtml(admin2faSession.maskedEmail || "your admin email")}</strong></div>
+                      </div>
+                    </div>
+                  ` : ""}
+                `}
               ` : `
                 <div class="vd-two-col">
                   <div class="form-group">
@@ -1525,9 +1530,20 @@
 
     if (admin2faSession) {
       const idEl = document.getElementById("auth-identifier");
-      if (idEl && admin2faSession.email) {
-        idEl.value = admin2faSession.email;
-        idEl.readOnly = true;
+      if (idEl) {
+        idEl.value = "";
+        idEl.disabled = true;
+        idEl.removeAttribute("required");
+      }
+      const pwEl = document.getElementById("auth-password");
+      if (pwEl) {
+        pwEl.value = "";
+        pwEl.disabled = true;
+        pwEl.removeAttribute("required");
+      }
+      const slideWrap = document.getElementById("vd-2fa-slide-wrap");
+      if (slideWrap) {
+        requestAnimationFrame(() => slideWrap.classList.add("is-open"));
       }
       const otpBox = document.getElementById("auth-admin-otp");
       if (otpBox) {
@@ -1536,7 +1552,7 @@
           const cleaned = String(otpBox.value || "").replace(/\D/g, "").slice(0, 6);
           if (otpBox.value !== cleaned) otpBox.value = cleaned;
         });
-        setTimeout(() => otpBox.focus(), 40);
+        setTimeout(() => otpBox.focus(), 180);
       }
       const resendBtn = document.getElementById("btn-admin-2fa-resend");
       if (resendBtn) {
