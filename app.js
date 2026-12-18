@@ -997,6 +997,53 @@
     }
   }
 
+  function promptAdmin2faOtp(maskedEmail) {
+    return new Promise((resolve) => {
+      const old = document.getElementById("vd-admin-2fa-modal");
+      if (old) old.remove();
+      const isDark = Boolean(state.dark);
+      const wrap = document.createElement("div");
+      wrap.id = "vd-admin-2fa-modal";
+      wrap.style.cssText = "position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,0.58);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;";
+      const cardBg = isDark ? "#1C2027" : "#FFFFFF";
+      const textCol = isDark ? "#F3F4F6" : "#111827";
+      const mutedCol = isDark ? "#9CA3AF" : "#595959";
+      const borderCol = isDark ? "rgba(255,255,255,0.14)" : "#D0D7DE";
+      wrap.innerHTML = `
+        <div style="width:100%;max-width:380px;background:${cardBg};color:${textCol};border:1px solid ${borderCol};border-radius:18px;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,0.32);display:grid;gap:12px;">
+          <div>
+            <h3 style="margin:0;font-size:17px;">Admin 2FA Verification</h3>
+            <p style="margin:4px 0 0;font-size:13px;color:${mutedCol};">Enter the 6-digit code sent to <strong>${escapeHtml(maskedEmail || "your admin email")}</strong>.</p>
+          </div>
+          <input id="vd-admin-2fa-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code" style="width:100%;padding:12px;font-size:20px;font-weight:700;letter-spacing:0.3em;text-align:center;border-radius:10px;border:1px solid ${borderCol};background:transparent;color:${textCol};box-sizing:border-box;" />
+          <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button type="button" id="vd-admin-2fa-cancel" style="padding:9px 14px;border-radius:10px;border:1px solid ${borderCol};background:transparent;color:${textCol};font-weight:600;cursor:pointer;">Cancel</button>
+            <button type="button" id="vd-admin-2fa-submit" style="padding:9px 16px;border-radius:10px;border:none;background:#0077C5;color:#FFFFFF;font-weight:600;cursor:pointer;">Verify &amp; Sign In</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(wrap);
+      const inp = wrap.querySelector("#vd-admin-2fa-input");
+      const close = (val) => { wrap.remove(); resolve(val); };
+      wrap.querySelector("#vd-admin-2fa-cancel").addEventListener("click", () => close(""));
+      wrap.querySelector("#vd-admin-2fa-submit").addEventListener("click", () => {
+        const v = String((inp && inp.value) || "").replace(/D/g, "").slice(0, 6);
+        if (v.length !== 6) {
+          if (inp) inp.focus();
+          return;
+        }
+        close(v);
+      });
+      if (inp) {
+        inp.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") wrap.querySelector("#vd-admin-2fa-submit").click();
+          if (e.key === "Escape") close("");
+        });
+        setTimeout(() => inp.focus(), 40);
+      }
+    });
+  }
+
   function showIntroSplash(onDone) {
     const existing = document.getElementById("vargdesk-intro-splash");
     if (existing) existing.remove();
@@ -1507,9 +1554,33 @@
                   method: "POST",
                   body: JSON.stringify({ email: identifier.toLowerCase(), password })
                 });
-                if (adminRes && adminRes.ok) {
+                if (adminRes && adminRes.requires2fa && adminRes.challengeId) {
+                  const otpInput = await promptAdmin2faOtp(adminRes.maskedEmail || identifier);
+                  if (!otpInput) {
+                    const box = document.getElementById("auth-inline-error");
+                    if (box) { box.textContent = "Admin 2FA cancelled."; box.classList.remove("hidden"); }
+                    return;
+                  }
+                  const verifyRes = await apiFetch("/api/admin/verify-2fa", {
+                    method: "POST",
+                    body: JSON.stringify({ challengeId: adminRes.challengeId, otp: otpInput })
+                  });
+                  if (verifyRes && verifyRes.ok && verifyRes.token) {
+                    state.user = verifyRes.user;
+                    state.adminToken = verifyRes.token;
+                    state.adminTab = state.adminTab || "dashboard";
+                    saveState();
+                    resetAdminInactivityTimer();
+                    await syncFromBackend();
+                    tourLoginFlag = true;
+                    goHome();
+                    return;
+                  }
+                  throw new Error((verifyRes && verifyRes.error) || "Admin verification failed.");
+                }
+                if (adminRes && adminRes.ok && adminRes.token) {
                   state.user = adminRes.user;
-                  state.adminToken = adminRes.token || "";
+                  state.adminToken = adminRes.token;
                   state.adminTab = state.adminTab || "dashboard";
                   saveState();
                   resetAdminInactivityTimer();
@@ -3318,37 +3389,85 @@
     }, ev, false, false);
   };
 
+  const MAX_PROFILE_PHOTO_BYTES = 5 * 1024 * 1024;
+  const ALLOWED_PROFILE_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+  function hasValidImageSignature(buffer) {
+    const bytes = new Uint8Array(buffer || []);
+    if (bytes.length < 12) return false;
+    const isJpeg = bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF;
+    const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47;
+    const isWebp =
+      bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+      bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+    return isJpeg || isPng || isWebp;
+  }
+
   window.handleProfilePhotoUpload = function (ev) {
-    const file = ev.target.files && ev.target.files[0];
+    const inputEl = ev && ev.target;
+    const file = inputEl && inputEl.files && inputEl.files[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const size = 240;
-        const c = document.createElement("canvas");
-        c.width = size;
-        c.height = size;
-        const ctx = c.getContext("2d");
-        const minSide = Math.min(img.width, img.height);
-        const sx = (img.width - minSide) / 2;
-        const sy = (img.height - minSide) / 2;
-        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-        const compressed = c.toDataURL("image/jpeg", 0.78);
-        setProfilePhoto(compressed);
-        updateHeader();
-        renderSettingsContent();
-        if (socket && state.live.open) {
-          socket.emit("wb-sync", { type: "profile-photo", socketId: socket.id, photo: compressed });
-          if (state.user?.role === "teacher") teacherPhoto = compressed;
-          renderStageCameraOffOverlay();
-          renderLiveRoster();
-        }
-        showToast("Profile photo updated.");
-      };
-      img.src = reader.result;
+    const resetInput = () => { if (inputEl) inputEl.value = ""; };
+    if (!ALLOWED_PROFILE_MIME.has(String(file.type || "").toLowerCase())) {
+      resetInput();
+      showToast("Only JPEG, PNG, or WebP images are allowed.");
+      return;
+    }
+    if (file.size <= 0 || file.size > MAX_PROFILE_PHOTO_BYTES) {
+      resetInput();
+      showToast("Profile photo must be 5 MB or smaller.");
+      return;
+    }
+    const sigReader = new FileReader();
+    sigReader.onerror = () => {
+      resetInput();
+      showToast("Could not read image file.");
     };
-    reader.readAsDataURL(file);
+    sigReader.onload = () => {
+      if (!hasValidImageSignature(sigReader.result)) {
+        resetInput();
+        showToast("Invalid image file. Upload a real JPEG, PNG, or WebP photo.");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => {
+        resetInput();
+        showToast("Could not load image file.");
+      };
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => {
+          resetInput();
+          showToast("Corrupted or unsupported image file.");
+        };
+        img.onload = () => {
+          const size = 240;
+          const c = document.createElement("canvas");
+          c.width = size;
+          c.height = size;
+          const ctx = c.getContext("2d");
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          const compressed = c.toDataURL("image/jpeg", 0.78);
+          setProfilePhoto(compressed);
+          updateHeader();
+          renderSettingsContent();
+          if (socket && state.live.open) {
+            socket.emit("wb-sync", { type: "profile-photo", socketId: socket.id, photo: compressed });
+            if (state.user?.role === "teacher") teacherPhoto = compressed;
+            renderStageCameraOffOverlay();
+            renderLiveRoster();
+          }
+          resetInput();
+          showToast("Profile photo updated.");
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    };
+    sigReader.readAsArrayBuffer(file.slice(0, 16));
   };
 
   window.removeProfilePhoto = function () {
@@ -3551,7 +3670,7 @@
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <label class="btn-outline btn-sm" style="cursor:pointer;display:inline-flex;align-items:center;">
               ${photo ? "Change Photo" : "Add Profile Pic"}
-              <input type="file" accept="image/*" style="display:none;" onchange="handleProfilePhotoUpload(event)" />
+              <input type="file" accept="image/jpeg,image/png,image/webp" style="display:none;" onchange="handleProfilePhotoUpload(event)" />
             </label>
             ${photo ? `<button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="removeProfilePhoto()">Remove</button>` : ""}
           </div>
