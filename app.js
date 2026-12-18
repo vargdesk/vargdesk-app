@@ -1663,10 +1663,22 @@
           if (state.authMode === "login") {
             if (loginMethod === "password" && contactChannel === "email") {
               try {
-                const adminRes = await apiFetch("/api/admin/login", {
-                  method: "POST",
-                  body: JSON.stringify({ email: identifier.toLowerCase(), password })
-                });
+                const loginBtn = document.getElementById("auth-submit-btn");
+                const origLoginLabel = loginBtn ? loginBtn.textContent : "Log in";
+                if (loginBtn) { loginBtn.disabled = true; loginBtn.textContent = "Checking..."; }
+                const adminCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+                const adminTimer = adminCtrl ? setTimeout(() => adminCtrl.abort(), 25000) : null;
+                let adminRes;
+                try {
+                  adminRes = await apiFetch("/api/admin/login", {
+                    method: "POST",
+                    signal: adminCtrl ? adminCtrl.signal : undefined,
+                    body: JSON.stringify({ email: identifier.toLowerCase(), password })
+                  });
+                } finally {
+                  if (adminTimer) clearTimeout(adminTimer);
+                  if (loginBtn) { loginBtn.disabled = false; loginBtn.textContent = origLoginLabel; }
+                }
                 if (adminRes && adminRes.requires2fa && adminRes.challengeId) {
                   admin2faSession = {
                     challengeId: adminRes.challengeId,
@@ -1691,7 +1703,9 @@
                   return;
                 }
               } catch (adminErr) {
-                const msg = adminErr.message || "";
+                const msg = (adminErr && adminErr.name === "AbortError")
+                  ? "Server took too long to respond (25s). Please try again or check Render logs."
+                  : (adminErr.message || "");
                 if (!/Not an admin account/i.test(msg)) {
                   const box = document.getElementById("auth-inline-error");
                   if (box) { box.textContent = msg; box.classList.remove("hidden"); }
