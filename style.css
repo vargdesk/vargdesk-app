@@ -4142,20 +4142,6 @@ body.dark .vd-ig-link {
     letter-spacing: -0.01em;
 }
 
-.cookie-pill-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-    color: #046C4E;
-    background: #E6F7F0;
-    border: 1px solid rgba(4, 108, 78, 0.16);
-}
-
 .cookie-banner-copy p {
     margin: 0;
     color: #595959;
