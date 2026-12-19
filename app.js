@@ -501,20 +501,79 @@
     finally { isAdminLoading = false; }
   }
 
+  function cleanAssetUrl(url) {
+    return String(url || "").replace(/([?&])(vdr|vdp)=\d+&?/g, "$1").replace(/[?&]$/, "");
+  }
+
+  function verifyAssetBroken(url) {
+    return new Promise((resolve) => {
+      if (!navigator.onLine) return resolve({ broken: false });
+      let sameOrigin = false;
+      try { sameOrigin = new URL(url, location.href).origin === location.origin; } catch (e) { }
+      if (!sameOrigin) return resolve({ broken: false });
+      const probe = url + (url.includes("?") ? "&" : "?") + "vdp=" + Date.now();
+      const timer = setTimeout(() => resolve({ broken: false }), 8000);
+      fetch(probe, { method: "GET", cache: "no-store" })
+        .then((r) => {
+          clearTimeout(timer);
+          if (r.ok) return resolve({ broken: false });
+          resolve({ broken: true, missing: r.status === 404 || r.status === 410, status: r.status });
+        })
+        .catch(() => { clearTimeout(timer); resolve({ broken: false }); });
+    });
+  }
+
+  function handleAssetFailure(el) {
+    const tag = String(el.tagName || "").toUpperCase();
+    if (tag === "IMG" && !el.getAttribute("src")) return;
+    const url = el.currentSrc || el.src || el.href || "";
+    if (!url || /^(data|blob):/i.test(url)) return;
+    if (tag === "IMG" && !el.dataset.vdRetried) {
+      el.dataset.vdRetried = "1";
+      setTimeout(() => {
+        const base = cleanAssetUrl(el.getAttribute("src") || "");
+        el.src = base + (base.includes("?") ? "&" : "?") + "vdr=" + Date.now();
+      }, 2500);
+      return;
+    }
+    verifyAssetBroken(url).then((verdict) => {
+      if (!verdict.broken) return;
+      reportAutoBug({
+        source: "frontend",
+        severity: verdict.missing ? "critical" : "warning",
+        title: `Asset Load Failed (${tag})`,
+        message: `Failed to load resource: ${cleanAssetUrl(url)} (HTTP ${verdict.status})`,
+        route: window.location.pathname
+      });
+    });
+  }
+
   function initAutoBugDetector() {
     window.addEventListener("error", (ev) => {
       if (!ev) return;
-      if (ev.target && ev.target.tagName === "IMG" && !ev.target.getAttribute("src")) return;
-      const msg = ev.message || (ev.target && ev.target.src ? `Failed to load resource: ${ev.target.src}` : "Script error");
+      if (ev.target && ev.target !== window && ev.target.tagName) {
+        handleAssetFailure(ev.target);
+        return;
+      }
       reportAutoBug({
         source: "frontend",
         severity: "critical",
-        title: ev.target && ev.target.tagName ? `Asset Load Failed (${ev.target.tagName})` : "Uncaught JS Error",
-        message: msg,
+        title: "Uncaught JS Error",
+        message: ev.message || "Script error",
         route: ev.filename ? `${ev.filename}:${ev.lineno || 0}` : window.location.pathname,
         stack: ev.error && ev.error.stack ? ev.error.stack : ""
       });
     }, true);
+
+    const recheckBrokenImages = () => {
+      document.querySelectorAll("img[src]").forEach((img) => {
+        const src = img.getAttribute("src") || "";
+        if (/\.svg(\?|$)/i.test(src)) return;
+        if (img.complete && img.naturalWidth === 0 && !img.dataset.vdRetried) handleAssetFailure(img);
+      });
+    };
+    if (document.readyState === "complete") recheckBrokenImages();
+    else window.addEventListener("load", recheckBrokenImages);
 
     window.addEventListener("unhandledrejection", (ev) => {
       const reason = ev && ev.reason;

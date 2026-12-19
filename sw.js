@@ -1,16 +1,18 @@
-const CACHE_NAME = "vargdesk-shell-v12";
+const CACHE_NAME = "vargdesk-shell-v13";
 const SHELL_ASSETS = [
     "./",
     "./index.html",
     "./style.css?v=24",
-    "./app.js?v=29",
+    "./app.js?v=30",
     "./nanotransition.js",
     "./logo.png"
 ];
 
 self.addEventListener("install", (event) => {
     event.waitUntil(
-        caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)).catch(() => { })
+        caches.open(CACHE_NAME)
+            .then((cache) => Promise.allSettled(SHELL_ASSETS.map((asset) => cache.add(asset))))
+            .catch(() => { })
     );
     self.skipWaiting();
 });
@@ -30,6 +32,7 @@ self.addEventListener("fetch", (event) => {
     const url = new URL(req.url);
     if (url.origin !== self.location.origin) return;
     if (url.pathname.startsWith("/api/")) return;
+    if (url.searchParams.has("vdp")) return;
 
     if (req.mode === "navigate" || url.pathname.endsWith(".html")) {
         event.respondWith(
@@ -39,7 +42,7 @@ self.addEventListener("fetch", (event) => {
                     caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => { });
                     return res;
                 })
-                .catch(() => caches.match(req))
+                .catch(async () => (await caches.match(req)) || (await caches.match("./index.html")) || Response.error())
         );
         return;
     }
@@ -54,7 +57,14 @@ self.addEventListener("fetch", (event) => {
                     }
                     return res;
                 })
-                .catch(() => cached);
+                .catch(async () => {
+                    if (cached) return cached;
+                    if (req.destination === "image") {
+                        const logo = await caches.match("./logo.png");
+                        if (logo) return logo;
+                    }
+                    return Response.error();
+                });
             return cached || net;
         })
     );
