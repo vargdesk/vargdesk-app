@@ -5296,3 +5296,106 @@ body.dark .vd-valid-tick {
     transform: translateX(350%);
   }
 }
+
+.vd-btn-sent {
+  background: #16A34A !important;
+  border-color: #16A34A !important;
+  color: #FFFFFF !important;
+}
+
+body.dark .vd-btn-sent {
+  background: #22C55E !important;
+  border-color: #22C55E !important;
+  color: #052E16 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled):active,
+  .vd-ig-btn:not(:disabled):active,
+  .btn-outline:not(:disabled):active,
+  .btn-primary:not(:disabled):active,
+  .dock-nav-item:active,
+  .vd-role-chip:not(:disabled):active {
+    transform: none;
+  }
+
+  .vd-valid-tick {
+    transition: none;
+  }
+
+  .vd-btn-progress::after {
+    animation: none;
+    width: 100%;
+    left: 0;
+  }
+}
+
+.vd-top-notif-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text, #1F2937);
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.vd-top-notif-btn:hover {
+  background: var(--bg-subtle, rgba(0, 0, 0, 0.05));
+}
+
+body.dark .vd-top-notif-btn {
+  background: transparent;
+  border: none;
+  color: #E5E7EB;
+}
+
+body.dark .vd-top-notif-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.vd-top-notif-btn .vd-notif-icon-wrap svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+.vd-top-notif-btn .vd-notif-badge {
+  top: -5px;
+  right: -6px;
+}
+
+@media (max-width: 768px) {
+  .vd-top-notif-btn {
+    display: inline-flex;
+  }
+
+  #nav-btn-notifs {
+    display: none !important;
+  }
+}
+
+@media (min-width: 769px) {
+  .vd-top-notif-btn {
+    display: none !important;
+  }
+
+  .dock-nav-links {
+    width: min(620px, calc(100% - 32px));
+    padding: 8px 12px;
+    gap: 8px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .dock-nav-links {
+    width: min(660px, calc(100% - 32px));
+  }
+}
