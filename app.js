@@ -778,16 +778,27 @@
     }, { passive: true });
   });
 
+  let lastNotifFetchError = "";
+
   async function loadPublicPlatformConfig() {
     try {
       const res = await apiFetch(`/api/platform/public-config?t=${Date.now()}`, {
         cache: "no-store"
       });
-      if (res && res.ok) {
-        platformPublicConfig = res;
+      if (res && (res.ok || Array.isArray(res.notifications) || (res.config && Array.isArray(res.config.notifications)))) {
+        const normalized = Object.assign({}, res);
+        if (!Array.isArray(normalized.notifications) && normalized.config && Array.isArray(normalized.config.notifications)) {
+          normalized.notifications = normalized.config.notifications;
+        }
+        platformPublicConfig = normalized;
+        lastNotifFetchError = "";
         updateNotifBadge();
+        const modal = document.getElementById("vd-notif-modal");
+        if (modal && !modal.classList.contains("hidden")) renderNotificationCenter();
       }
-    } catch (e) {}
+    } catch (e) {
+      lastNotifFetchError = (e && e.message) ? String(e.message) : "Unable to load notifications";
+    }
   }
 
   let adminConfig = null;
@@ -1193,14 +1204,24 @@
   }
 
   function getUserNotifications() {
-    const role = (state.user && state.user.role) || "student";
-    const list = (platformPublicConfig && Array.isArray(platformPublicConfig.notifications))
+    const role = String((state.user && state.user.role) || "student").toLowerCase();
+    const pubList = (platformPublicConfig && Array.isArray(platformPublicConfig.notifications))
       ? platformPublicConfig.notifications
       : [];
+    const adminList = (role === "admin" && adminDataCache && Array.isArray(adminDataCache.notifications))
+      ? adminDataCache.notifications
+      : [];
+    const list = pubList.length ? pubList : adminList;
     if (role === "admin") return list;
     return list.filter((n) => {
-      const t = String((n && n.target) || "all").toLowerCase();
-      return t === "all" || t === "announcement" || t === role;
+      if (!n) return false;
+      const t = String(n.target || "all").trim().toLowerCase();
+      if (t === "all" || t === "all_users" || t === "all users" || t === "announcement" || t === "announcements" || t === "platform") {
+        return true;
+      }
+      if (role === "teacher") return t === "teacher" || t === "teachers";
+      if (role === "student") return t === "student" || t === "students";
+      return t === role;
     });
   }
 
@@ -1292,7 +1313,10 @@
     const unreadCount = items.filter((n) => n && n.id && !readIds.has(String(n.id))).length;
     if (markAllBtn) markAllBtn.disabled = unreadCount === 0;
     if (!items.length) {
-      listEl.innerHTML = `<div class="vd-notif-empty">No notifications yet.</div>`;
+      const emptyMsg = lastNotifFetchError
+        ? `Could not load notifications (${escapeHtml(lastNotifFetchError)}).`
+        : "No notifications yet.";
+      listEl.innerHTML = `<div class="vd-notif-empty">${emptyMsg}</div>`;
       return;
     }
     listEl.innerHTML = items.map((n) => {
@@ -2504,7 +2528,7 @@
       if (msgEl) msgEl.value = "";
       if (schedEl) schedEl.value = "";
       setButtonSendState(btn, "sent", "Sent ✓");
-      await loadAdminTabData("notifications");
+      await Promise.all([loadAdminTabData("notifications"), loadPublicPlatformConfig()]);
       setTimeout(() => renderHomeContent(), 750);
     } catch (e) {
       setButtonSendState(btn, "reset");

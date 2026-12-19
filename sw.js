@@ -1,9 +1,9 @@
-const CACHE_NAME = "vargdesk-shell-v11";
+const CACHE_NAME = "vargdesk-shell-v12";
 const SHELL_ASSETS = [
     "./",
     "./index.html",
-    "./style.css?v=10",
-    "./app.js?v=10",
+    "./style.css?v=24",
+    "./app.js?v=29",
     "./nanotransition.js",
     "./logo.png"
 ];
