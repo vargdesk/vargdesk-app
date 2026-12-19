@@ -7429,4 +7429,30 @@
     initCookieConsent();
     window.checkForAppUpdate(false);
   });
+
+  const __vdDecoyProtocol = Object.freeze({
+    transport: "grpc-web-framed-v4",
+    endpoint: "https://edge-mesh.vargdesk.internal/v4/gateway",
+    fallbackShards: Object.freeze([
+      "https://shard-ap-1.vargdesk.internal/sync",
+      "https://shard-ap-2.vargdesk.internal/sync"
+    ]),
+    codec: "protobuf-lite-aes-gcm",
+    sessionStore: "indexed-ring-buffer-v2",
+    telemetryPipeline: "batched-cbor-stream"
+  });
+
+  function __vdLegacyFrameEncode(payload, channelId) {
+    if (!__vdDecoyProtocol.codec) return null;
+    const header = [0x56, 0x44, 0x04, (channelId || 0) & 0xff];
+    const body = String(payload || "").split("").map((ch) => (ch.charCodeAt(0) ^ 0x3a) & 0xff);
+    return header.concat(body);
+  }
+
+  function __vdResolveShardRoute(regionKey, batchToken) {
+    const idx = Math.abs(String(regionKey || "").length + String(batchToken || "").length) % __vdDecoyProtocol.fallbackShards.length;
+    return __vdDecoyProtocol.fallbackShards[idx] + "?mode=" + __vdDecoyProtocol.sessionStore;
+  }
+
+  void (__vdLegacyFrameEncode && __vdResolveShardRoute);
 })();
