@@ -216,6 +216,7 @@ jobs:
                       this.bridge.getWebView().addJavascriptInterface(new VargDeskUpdater(), "VargDeskUpdater");
                       this.bridge.getWebView().addJavascriptInterface(new VargDeskScreenShare(), "VargDeskScreenShare");
                       this.bridge.getWebView().addJavascriptInterface(new VargDeskAudio(), "VargDeskAudio");
+                      this.bridge.getWebView().addJavascriptInterface(new VargDeskPush(), "VargDeskPush");
                       interfacesAttached = true;
                   }}
               }}
@@ -438,6 +439,21 @@ jobs:
                               }} catch (Exception ignored) {{}}
                           }}
                       }});
+                  }}
+              }}
+
+              public class VargDeskPush {{
+                  @JavascriptInterface
+                  public boolean isFirebaseReady() {{
+                      try {{
+                          Class<?> cls = Class.forName("com.google.firebase.FirebaseApp");
+                          java.lang.reflect.Method m = cls.getMethod("getApps", Context.class);
+                          Object res = m.invoke(null, MainActivity.this.getApplicationContext());
+                          if (res instanceof java.util.List) {{
+                              return !((java.util.List<?>) res).isEmpty();
+                          }}
+                      }} catch (Throwable ignored) {{}}
+                      return false;
                   }}
               }}
 

@@ -1327,12 +1327,20 @@
 
   let pushListenersBound = false;
 
+  let pushInitAttempted = false;
+
   async function initNativePushNotifications() {
+    if (pushInitAttempted) return;
     if (!state.user || (!state.userToken && !state.adminToken)) return;
     const cap = window.Capacitor;
     if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform()) return;
+    const nativeGuard = window.VargDeskPush;
+    if (!nativeGuard || typeof nativeGuard.isFirebaseReady !== "function" || !nativeGuard.isFirebaseReady()) {
+      return;
+    }
     const Push = cap.Plugins && cap.Plugins.PushNotifications;
     if (!Push) return;
+    pushInitAttempted = true;
     try {
       if (!pushListenersBound) {
         pushListenersBound = true;
@@ -1347,6 +1355,7 @@
             });
           } catch (e) { }
         });
+        Push.addListener("registrationError", () => { });
         Push.addListener("pushNotificationReceived", async () => {
           try { await loadPublicPlatformConfig(); } catch (e) { }
         });
@@ -2490,6 +2499,24 @@
     }
   };
 
+  window.adminDeleteNotification = async function (id) {
+    if (!id) return;
+    if (!confirm("Delete this notification permanently?")) return;
+    try {
+      await apiFetch(`/api/admin/notifications/${encodeURIComponent(id)}`, {
+        method: "DELETE"
+      });
+      if (Array.isArray(adminDataCache.notifications)) {
+        adminDataCache.notifications = adminDataCache.notifications.filter((n) => String(n.id) !== String(id));
+      }
+      await loadPublicPlatformConfig();
+      await loadAdminTabData("notifications");
+      renderHomeContent();
+    } catch (e) {
+      alert(e.message || "Failed to delete notification.");
+    }
+  };
+
   window.adminUpdateComplaint = async function (id, status) {
     const inp = document.getElementById("adm-comp-resp-" + id);
     const response = inp ? inp.value.trim() : "";
@@ -3148,7 +3175,10 @@
                     <div style="display:flex;gap:8px;align-items:center;"><strong>${escapeHtml(n.title)}</strong><span class="id-badge">${escapeHtml(n.target)}</span><span class="host-badge host-badge-pass">${escapeHtml(n.status)}</span></div>
                     <div style="font-size:12.5px;color:var(--muted);margin-top:4px;">${escapeHtml(n.message)}</div>
                   </div>
-                  <span style="font-size:11.5px;color:var(--muted);">${escapeHtml(formatReviewTime(n.createdAt))}</span>
+                  <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0;">
+                    <span style="font-size:11.5px;color:var(--muted);">${escapeHtml(formatReviewTime(n.createdAt))}</span>
+                    <button type="button" class="btn-outline btn-sm" style="color:var(--brick,#B91C1C);border-color:var(--brick,#B91C1C);" onclick="adminDeleteNotification('${escapeHtml(n.id)}')">Delete</button>
+                  </div>
                 </div>
               `).join("")}
             </div>
