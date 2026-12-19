@@ -777,6 +777,7 @@
       const res = await apiFetch("/api/platform/public-config");
       if (res && res.ok) {
         platformPublicConfig = res;
+        updateNotifBadge();
       }
     } catch (e) {}
   }
@@ -1160,7 +1161,229 @@
     const navAtt = document.getElementById("nav-btn-attendance");
     if (navRec) navRec.classList.toggle("hidden", isAdmin);
     if (navAtt) navAtt.classList.toggle("hidden", state.user.role !== "teacher");
+    updateNotifBadge();
   }
+
+  function getNotifReadStorageKey() {
+    const uid = state.user && (state.user.id || state.user.email || state.user.role) || "guest";
+    return "vargdesk_read_notifs_" + String(uid);
+  }
+
+  function getReadNotifIds() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(getNotifReadStorageKey()) || "[]");
+      return Array.isArray(raw) ? new Set(raw.map(String)) : new Set();
+    } catch (e) {
+      return new Set();
+    }
+  }
+
+  function saveReadNotifIds(idSet) {
+    try {
+      localStorage.setItem(getNotifReadStorageKey(), JSON.stringify(Array.from(idSet).slice(-100)));
+    } catch (e) { }
+  }
+
+  function getUserNotifications() {
+    const role = (state.user && state.user.role) || "student";
+    const list = (platformPublicConfig && Array.isArray(platformPublicConfig.notifications))
+      ? platformPublicConfig.notifications
+      : [];
+    if (role === "admin") return list;
+    return list.filter((n) => {
+      const t = String((n && n.target) || "all").toLowerCase();
+      return t === "all" || t === "announcement" || t === role;
+    });
+  }
+
+  function formatNotifTime(iso) {
+    if (!iso) return "";
+    try {
+      return new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    } catch (e) {
+      return "";
+    }
+  }
+
+
+  function bindInstantValidTick(inputEl, validatorFn) {
+    if (!inputEl) return;
+    const wrap = inputEl.closest(".vd-valid-wrap");
+    if (!wrap) return;
+    const sync = () => {
+      const ok = !inputEl.disabled && Boolean(validatorFn(String(inputEl.value || "").trim()));
+      wrap.classList.toggle("is-valid", ok);
+    };
+    inputEl.addEventListener("input", sync);
+    inputEl.addEventListener("change", sync);
+    sync();
+  }
+
+  function setButtonSendState(btn, status, labelText) {
+    if (!btn) return;
+    if (!btn.dataset.origLabel) btn.dataset.origLabel = btn.textContent.trim();
+    if (btn._vdResetTimer) {
+      clearTimeout(btn._vdResetTimer);
+      btn._vdResetTimer = null;
+    }
+    if (status === "sending") {
+      btn.disabled = true;
+      btn.classList.remove("vd-btn-sent");
+      btn.classList.add("vd-btn-progress");
+      btn.textContent = labelText || "Sending...";
+      return;
+    }
+    if (status === "sent") {
+      btn.disabled = true;
+      btn.classList.remove("vd-btn-progress");
+      btn.classList.add("vd-btn-sent");
+      btn.textContent = labelText || "Sent ✓";
+      btn._vdResetTimer = setTimeout(() => {
+        if (!btn.isConnected) return;
+        btn.classList.remove("vd-btn-sent");
+        btn.disabled = false;
+        btn.textContent = btn.dataset.origLabel || "Send";
+      }, 1800);
+      return;
+    }
+    btn.classList.remove("vd-btn-progress", "vd-btn-sent");
+    btn.disabled = false;
+    btn.textContent = btn.dataset.origLabel || labelText || "Send";
+  }
+
+  function updateNotifBadge() {
+    const badge = document.getElementById("notif-badge");
+    if (!badge) return;
+    if (!state.user) {
+      badge.classList.add("hidden");
+      return;
+    }
+    const items = getUserNotifications();
+    const readIds = getReadNotifIds();
+    const unread = items.filter((n) => n && n.id && !readIds.has(String(n.id))).length;
+    if (unread > 0) {
+      badge.textContent = unread > 9 ? "9+" : String(unread);
+      badge.classList.remove("hidden");
+    } else {
+      badge.textContent = "0";
+      badge.classList.add("hidden");
+    }
+  }
+
+  function renderNotificationCenter() {
+    const listEl = document.getElementById("vd-notif-list");
+    const markAllBtn = document.getElementById("vd-notif-mark-all");
+    if (!listEl) return;
+    const items = getUserNotifications();
+    const readIds = getReadNotifIds();
+    const unreadCount = items.filter((n) => n && n.id && !readIds.has(String(n.id))).length;
+    if (markAllBtn) markAllBtn.disabled = unreadCount === 0;
+    if (!items.length) {
+      listEl.innerHTML = `<div class="vd-notif-empty">No notifications yet.</div>`;
+      return;
+    }
+    listEl.innerHTML = items.map((n) => {
+      const id = String(n.id || "");
+      const isUnread = id && !readIds.has(id);
+      const targetLabel = n.target === "teacher" ? "Teachers" : (n.target === "student" ? "Students" : "Announcement");
+      return `
+        <button type="button" class="vd-notif-item ${isUnread ? "unread" : ""}" onclick="markNotifRead('${escapeHtml(id)}')">
+          <div class="vd-notif-item-top">
+            <span class="vd-notif-item-title">${escapeHtml(n.title || "Notification")}</span>
+            ${isUnread ? `<span class="vd-notif-unread-dot" aria-label="Unread"></span>` : ""}
+          </div>
+          <div class="vd-notif-item-body">${escapeHtml(n.message || "")}</div>
+          <div class="vd-notif-item-meta">${escapeHtml(targetLabel)}${n.createdAt ? " · " + escapeHtml(formatNotifTime(n.createdAt)) : ""}</div>
+        </button>
+      `;
+    }).join("");
+  }
+
+  window.openNotificationCenter = async function (ev) {
+    if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+    const modal = document.getElementById("vd-notif-modal");
+    if (!modal) return;
+    renderNotificationCenter();
+    modal.classList.remove("hidden");
+    try {
+      await loadPublicPlatformConfig();
+      renderNotificationCenter();
+    } catch (e) { }
+  };
+
+  window.closeNotificationCenter = function () {
+    const modal = document.getElementById("vd-notif-modal");
+    if (modal) modal.classList.add("hidden");
+  };
+
+  window.markNotifRead = function (id) {
+    if (!id) return;
+    const readIds = getReadNotifIds();
+    readIds.add(String(id));
+    saveReadNotifIds(readIds);
+    updateNotifBadge();
+    renderNotificationCenter();
+  };
+
+  let pushListenersBound = false;
+
+  async function initNativePushNotifications() {
+    if (!state.user || (!state.userToken && !state.adminToken)) return;
+    const cap = window.Capacitor;
+    if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform()) return;
+    const Push = cap.Plugins && cap.Plugins.PushNotifications;
+    if (!Push) return;
+    try {
+      if (!pushListenersBound) {
+        pushListenersBound = true;
+        Push.addListener("registration", async (tokenObj) => {
+          const token = tokenObj && tokenObj.value ? String(tokenObj.value).trim() : "";
+          if (!token) return;
+          try { localStorage.setItem("vargdesk_fcm_token", token); } catch (e) { }
+          try {
+            await apiFetch("/api/notifications/register-token", {
+              method: "POST",
+              body: JSON.stringify({ token })
+            });
+          } catch (e) { }
+        });
+        Push.addListener("pushNotificationReceived", async () => {
+          try { await loadPublicPlatformConfig(); } catch (e) { }
+        });
+        Push.addListener("pushNotificationActionPerformed", async () => {
+          try {
+            if (typeof window.openNotificationCenter === "function") {
+              await window.openNotificationCenter();
+            }
+          } catch (e) { }
+        });
+      }
+      let perm = await Push.checkPermissions();
+      if (perm && perm.receive !== "granted") {
+        perm = await Push.requestPermissions();
+      }
+      if (perm && perm.receive === "granted") {
+        await Push.register();
+      }
+      const savedToken = localStorage.getItem("vargdesk_fcm_token") || "";
+      if (savedToken) {
+        apiFetch("/api/notifications/register-token", {
+          method: "POST",
+          body: JSON.stringify({ token: savedToken })
+        }).catch(() => { });
+      }
+    } catch (e) { }
+  }
+
+  window.markAllNotifsRead = function () {
+    const readIds = getReadNotifIds();
+    getUserNotifications().forEach((n) => {
+      if (n && n.id) readIds.add(String(n.id));
+    });
+    saveReadNotifIds(readIds);
+    updateNotifBadge();
+    renderNotificationCenter();
+  };
 
   function setActiveDock(id) {
     document.querySelectorAll(".dock-nav-item").forEach((b) => b.classList.remove("active"));
@@ -1289,6 +1512,7 @@
       state.attendanceLogs = attRes.logs || [];
       state.feedbackList = fbRes.feedback || [];
       await loadPublicPlatformConfig();
+      initNativePushNotifications();
       if (state.user && state.user.role === "admin") {
         await loadAdminDashboardData();
       }
@@ -1391,7 +1615,7 @@
               <div class="form-group">
                 <label>Email</label>
                 <div style="display:flex;gap:8px;">
-                  <input id="auth-identifier" type="email" ${admin2faSession ? "disabled" : "required"} placeholder="${admin2faSession ? "Cleared for security" : "Email address"}" />
+                  <div class="vd-valid-wrap"><input id="auth-identifier" type="email" ${admin2faSession ? "disabled" : "required"} placeholder="${admin2faSession ? "Cleared for security" : "Email address"}" /><span class="vd-valid-tick" aria-hidden="true">&#10003;</span></div>
                   ${(isSignup || isForgot || isOtpLogin) ? `
                     <button type="button" class="btn-outline btn-sm" id="btn-send-otp" style="white-space:nowrap;height:38px;border-radius:6px;">Send OTP</button>
                   ` : ""}
@@ -1406,7 +1630,7 @@
                 ${loginMethod === "otp" && !admin2faSession ? `
                   <div class="form-group">
                     <label>OTP</label>
-                    <input id="auth-otp" type="text" maxlength="6" inputmode="numeric" placeholder="6-digit OTP" />
+                    <div class="vd-valid-wrap"><input id="auth-otp" type="text" maxlength="6" inputmode="numeric" placeholder="6-digit OTP" /><span class="vd-valid-tick" aria-hidden="true">&#10003;</span></div>
                   </div>
                 ` : `
                   ${renderPasswordField("auth-password", "Password", admin2faSession ? "Cleared for security" : "Password", false)}
@@ -1414,7 +1638,7 @@
                     <div id="vd-2fa-slide-wrap" class="vd-2fa-slide-wrap">
                       <div class="form-group" style="margin-top:8px;">
                         <label for="auth-admin-otp">Admin 2FA OTP</label>
-                        <input id="auth-admin-otp" type="text" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="Enter 6-digit OTP" value="" />
+                        <div class="vd-valid-wrap"><input id="auth-admin-otp" type="text" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="Enter 6-digit OTP" value="" /><span class="vd-valid-tick" aria-hidden="true">&#10003;</span></div>
                         <div style="font-size:12px;color:var(--muted,#595959);margin-top:4px;">Code sent to <strong>${escapeHtml(admin2faSession.maskedEmail || "your admin email")}</strong></div>
                       </div>
                     </div>
@@ -1424,7 +1648,7 @@
                 <div class="vd-two-col">
                   <div class="form-group">
                     <label>OTP</label>
-                    <input id="auth-otp" type="text" maxlength="6" inputmode="numeric" placeholder="6-digit OTP" />
+                    <div class="vd-valid-wrap"><input id="auth-otp" type="text" maxlength="6" inputmode="numeric" placeholder="6-digit OTP" /><span class="vd-valid-tick" aria-hidden="true">&#10003;</span></div>
                   </div>
                   ${isForgot
           ? renderPasswordField("auth-password", "New Password", "Min 6 chars", false)
@@ -1509,6 +1733,19 @@
       };
     }
 
+    bindInstantValidTick(
+      document.getElementById("auth-identifier"),
+      (v) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)
+    );
+    bindInstantValidTick(
+      document.getElementById("auth-otp"),
+      (v) => /^\d{6}$/.test(v)
+    );
+    bindInstantValidTick(
+      document.getElementById("auth-admin-otp"),
+      (v) => /^\d{6}$/.test(v)
+    );
+
     const sendOtpBtn = document.getElementById("btn-send-otp");
     if (sendOtpBtn) {
       sendOtpBtn.onclick = async () => {
@@ -1516,13 +1753,16 @@
         const identifier = (document.getElementById("auth-identifier")?.value || "").trim();
         const hp = document.getElementById("auth-hp-website")?.value || "";
         if (!identifier) { showToast("Enter your email address first."); return; }
+        setButtonSendState(sendOtpBtn, "sending", "Sending...");
         try {
           const res = await apiFetch("/api/auth/send-otp", {
             method: "POST",
             body: JSON.stringify({ identifier, channel: contactChannel, purpose: state.authMode, website: hp })
           });
+          setButtonSendState(sendOtpBtn, "sent", "OTP Sent ✓");
           showToast(res.devOtp ? `OTP sent (Test OTP: ${res.devOtp})` : "OTP sent.");
         } catch (err) {
+          setButtonSendState(sendOtpBtn, "reset");
           showToast(err.message);
         }
       };
@@ -2224,18 +2464,30 @@
 
   window.adminSendNotification = async function () {
     const target = document.getElementById("adm-notif-target")?.value || "all";
-    const title = (document.getElementById("adm-notif-title")?.value || "").trim();
-    const message = (document.getElementById("adm-notif-msg")?.value || "").trim();
-    const scheduledFor = document.getElementById("adm-notif-schedule")?.value || "";
+    const titleEl = document.getElementById("adm-notif-title");
+    const msgEl = document.getElementById("adm-notif-msg");
+    const schedEl = document.getElementById("adm-notif-schedule");
+    const btn = document.getElementById("adm-notif-send-btn");
+    const title = (titleEl?.value || "").trim();
+    const message = (msgEl?.value || "").trim();
+    const scheduledFor = schedEl?.value || "";
     if (!title || !message) { alert("Enter notification title and message."); return; }
+    setButtonSendState(btn, "sending", "Sending...");
     try {
       await apiFetch("/api/admin/notifications", {
         method: "POST",
         body: JSON.stringify({ target, title, message, scheduledFor: scheduledFor || null })
       });
+      if (titleEl) titleEl.value = "";
+      if (msgEl) msgEl.value = "";
+      if (schedEl) schedEl.value = "";
+      setButtonSendState(btn, "sent", "Sent ✓");
       await loadAdminTabData("notifications");
-      renderHomeContent();
-    } catch (e) { alert(e.message); }
+      setTimeout(() => renderHomeContent(), 750);
+    } catch (e) {
+      setButtonSendState(btn, "reset");
+      alert(e.message);
+    }
   };
 
   window.adminUpdateComplaint = async function (id, status) {
@@ -2887,7 +3139,7 @@
             <div class="form-group"><label>Title</label><input id="adm-notif-title" type="text" placeholder="Announcement title" /></div>
             <div class="form-group"><label>Message</label><textarea id="adm-notif-msg" rows="3" placeholder="Notification message..." style="padding:9px;border:1px solid var(--border);border-radius:8px;background:var(--bg-page);color:var(--text);"></textarea></div>
             <div class="form-group"><label>Schedule (optional)</label><input id="adm-notif-schedule" type="datetime-local" /></div>
-            <div><button type="button" class="btn-primary btn-sm" onclick="adminSendNotification()">Send Notification</button></div>
+            <div><button type="button" id="adm-notif-send-btn" class="btn-primary btn-sm" onclick="adminSendNotification()">Send Notification</button></div>
             <h4 style="margin-top:8px;">History (${list.length})</h4>
             <div class="card">
               ${list.length === 0 ? `<div class="admin-row-card" style="color:var(--muted);">No notifications sent yet.</div>` : list.map((n) => `
@@ -3922,6 +4174,13 @@
     showToast("Consent withdrawn and local data cleared.");
   };
   window.signOutUser = function () {
+    const fcmTok = (() => { try { return localStorage.getItem("vargdesk_fcm_token") || ""; } catch (e) { return ""; } })();
+    if (fcmTok && (state.userToken || state.adminToken)) {
+      apiFetch("/api/notifications/unregister-token", {
+        method: "POST",
+        body: JSON.stringify({ token: fcmTok })
+      }).catch(() => { });
+    }
     sessionPhotoUrls.forEach((u) => URL.revokeObjectURL(u));
     sessionPhotoUrls = [];
     profilePassBoxOpen = false;

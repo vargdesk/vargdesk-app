@@ -42,8 +42,19 @@ jobs:
       - name: Install Capacitor & Add Android
         run: |
           npm install
-          npm install @capacitor-community/text-to-speech@^4.1.0
+          npm install @capacitor-community/text-to-speech@^4.1.0 @capacitor/push-notifications@^6.0.0
           npx cap add android
+
+      - name: Configure Firebase (google-services.json)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "google-services.json written to android/app/google-services.json"
+          else
+            echo "WARNING: GOOGLE_SERVICES_JSON secret not set; skipping FCM config"
+          fi
           npx cap sync android
 
       - name: Set App Icon from logo.png
@@ -82,11 +93,12 @@ jobs:
             '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n'
             '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n'
             '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />\n'
+            '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
           )
           if "android.permission.CAMERA" not in s:
               s = s.replace("<application", perms + "<application", 1)
           else:
-              for perm_name in ("REQUEST_INSTALL_PACKAGES", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PROJECTION", "BLUETOOTH", "BLUETOOTH_CONNECT"):
+              for perm_name in ("REQUEST_INSTALL_PACKAGES", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PROJECTION", "BLUETOOTH", "BLUETOOTH_CONNECT", "POST_NOTIFICATIONS"):
                   if perm_name not in s:
                       s = s.replace("<application", f'    <uses-permission android:name="android.permission.{perm_name}" />\n<application', 1)
           if "resizeableActivity" not in s:

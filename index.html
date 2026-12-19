@@ -21,7 +21,7 @@
     <link rel="icon" type="image/png" sizes="48x48" href="/logo.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/logo.png" />
     <link rel="apple-touch-icon" href="/logo.png" />
-    <link rel="stylesheet" href="style.css?v=19" />
+    <link rel="stylesheet" href="style.css?v=21" />
 </head>
 
 <body>
@@ -66,6 +66,19 @@
                         <path d="m9 14 2 2 4-4" />
                     </svg>
                     <span>Attendance</span>
+                </button>
+
+                <button id="nav-btn-notifs" type="button" class="dock-nav-item" onclick="openNotificationCenter(event)"
+                    title="Notifications" aria-label="Notifications">
+                    <span class="vd-notif-icon-wrap">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                        </svg>
+                        <span id="notif-badge" class="vd-notif-badge hidden">0</span>
+                    </span>
+                    <span>Alerts</span>
                 </button>
 
                 <button id="nav-btn-settings" type="button" class="dock-nav-item" onclick="openSettings(event)"
@@ -685,10 +698,23 @@
         </div>
     </div>
 
-    <div id="toast" class="toast hidden"></div>
+    <div id="vd-notif-modal" class="vd-notif-overlay hidden" onclick="if(event.target===this)closeNotificationCenter()">
+    <div class="vd-notif-panel" role="dialog" aria-modal="true" aria-labelledby="vd-notif-heading">
+        <div class="vd-notif-header">
+            <h2 id="vd-notif-heading">Notifications</h2>
+            <div class="vd-notif-header-actions">
+                <button type="button" id="vd-notif-mark-all" class="vd-notif-text-btn" onclick="markAllNotifsRead()">Mark all read</button>
+                <button type="button" class="vd-notif-close-btn" onclick="closeNotificationCenter()" aria-label="Close notifications">&times;</button>
+            </div>
+        </div>
+        <div id="vd-notif-list" class="vd-notif-list"></div>
+    </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
 
     <script src="nanotransition.js"></script>
-    <script src="app.js?v=23"></script>
+    <script src="app.js?v=26"></script>
 </body>
 
 </html>
