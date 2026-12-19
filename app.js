@@ -569,6 +569,12 @@
         verifyNetworkAndRecover(false);
       }
     }, 10000);
+
+    setInterval(() => {
+      if (!isAppOffline && document.visibilityState === "visible" && state.user) {
+        loadPublicPlatformConfig();
+      }
+    }, 30000);
   }
 
   async function apiFetch(path, options) {
@@ -774,7 +780,9 @@
 
   async function loadPublicPlatformConfig() {
     try {
-      const res = await apiFetch("/api/platform/public-config");
+      const res = await apiFetch(`/api/platform/public-config?t=${Date.now()}`, {
+        cache: "no-store"
+      });
       if (res && res.ok) {
         platformPublicConfig = res;
         updateNotifBadge();
@@ -1252,22 +1260,27 @@
   }
 
   function updateNotifBadge() {
-    const badge = document.getElementById("notif-badge");
-    if (!badge) return;
+    const badges = [
+      document.getElementById("notif-badge"),
+      document.getElementById("notif-badge-top")
+    ].filter(Boolean);
+    if (!badges.length) return;
     if (!state.user) {
-      badge.classList.add("hidden");
+      badges.forEach((b) => b.classList.add("hidden"));
       return;
     }
     const items = getUserNotifications();
     const readIds = getReadNotifIds();
     const unread = items.filter((n) => n && n.id && !readIds.has(String(n.id))).length;
-    if (unread > 0) {
-      badge.textContent = unread > 9 ? "9+" : String(unread);
-      badge.classList.remove("hidden");
-    } else {
-      badge.textContent = "0";
-      badge.classList.add("hidden");
-    }
+    badges.forEach((b) => {
+      if (unread > 0) {
+        b.textContent = unread > 9 ? "9+" : String(unread);
+        b.classList.remove("hidden");
+      } else {
+        b.textContent = "0";
+        b.classList.add("hidden");
+      }
+    });
   }
 
   function renderNotificationCenter() {
