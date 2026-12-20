@@ -1113,95 +1113,148 @@
     }, 1000);
   }
 
+  function vdWaveSvg() {
+    return '<svg viewBox="0 0 400 400" preserveAspectRatio="xMidYMin slice" aria-hidden="true" focusable="false">' +
+      '<path class="wv wv0" fill="#142336" d="M-1500 -30C-300 -70 300 20 1500 -30V1500H-1500Z"/>' +
+      '<path class="wv wv1" fill="#1B2F49" d="M-1500 135C-1300 135 -1100 125 -900 125C-300 125 -120 130 60 105S170 175 280 130S420 50 1500 60V1500H-1500Z"/>' +
+      '<path class="wv wv2" fill="#233B59" d="M-1500 195C-1200 195 -300 190 -120 185C50 170 160 245 270 195S400 115 1500 130V1500H-1500Z"/>' +
+      '<path class="wv wv3" fill="#2C4A6E" d="M-1500 255C-1200 255 -300 250 -120 245C60 225 170 305 280 255S410 180 1500 193V1500H-1500Z"/>' +
+      '<path class="wv wv4" fill="#3B5B78" d="M-1500 295C-1200 295 -300 290 -120 288C60 268 175 345 285 298S415 228 1500 238V1500H-1500Z"/>' +
+      '<path class="wv wv5" fill="#527290" d="M-1500 330C-1200 330 -300 325 -120 322C65 305 180 372 290 332S420 270 1500 277V1500H-1500Z"/>' +
+      '<path class="wv wv6" fill="#C58B2A" d="M-1500 358C-1200 358 -300 352 -120 350C70 335 185 395 295 362S425 310 1500 315V1500H-1500Z"/>' +
+      '</svg>';
+  }
+
+  function vdEnsureWaves() {
+    let w = document.getElementById("vd-wave-bg");
+    if (!w) {
+      w = document.createElement("div");
+      w.id = "vd-wave-bg";
+      w.setAttribute("aria-hidden", "true");
+      w.innerHTML = vdWaveSvg();
+      document.body.appendChild(w);
+    }
+    return w;
+  }
+
+  function vdOnAuthScreen(on) {
+    document.body.classList.toggle("vd-on-auth", on);
+    if (!on) document.body.classList.remove("vd-auth-ready");
+    const w = on ? vdEnsureWaves() : document.getElementById("vd-wave-bg");
+    if (w) w.classList.toggle("hidden", !on);
+  }
+
+  function vdSyncWaves(mode, intro) {
+    const w = vdEnsureWaves();
+    ["login", "signup", "forgot"].forEach((m) => w.classList.toggle("m-" + m, m === mode));
+    w.classList.toggle("vd-wave-intro", Boolean(intro));
+    if (!intro) document.body.classList.add("vd-auth-ready");
+  }
+
   function showIntroSplash(onDone) {
     const existing = document.getElementById("vargdesk-intro-splash");
     if (existing) existing.remove();
 
-    const isDark = Boolean(state.dark);
-    const bg = isDark ? "#0B0D11" : "#E9ECEF";
-    const titleGrad = isDark
-      ? "linear-gradient(90deg,#FFFFFF 0%,#60B5F5 100%)"
-      : "linear-gradient(90deg,#111827 0%,#0077C5 100%)";
+    const reduced = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const loggedIn = Boolean(state.user);
 
     const splash = document.createElement("div");
     splash.id = "vargdesk-intro-splash";
-    splash.className = "vd-hero-splash" + (isDark ? " is-dark" : "");
+    splash.className = "vi-splash";
     splash.setAttribute("aria-label", "Loading VargDesk");
-    splash.style.cssText =
-      "position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;" +
-      "background:" + bg + ";overflow:hidden;cursor:pointer;" +
-      "transition:opacity 0.55s cubic-bezier(0.22,1,0.36,1),visibility 0.55s ease;";
-
-    splash.innerHTML = `
-      <div class="vd-hero-lockup" style="display:flex;align-items:center;justify-content:center;transition:transform 0.6s cubic-bezier(0.22,1,0.36,1),opacity 0.5s ease;">
-        <div class="vd-hero-logo-box" style="width:76px;height:76px;border-radius:22px;padding:3.5px;background:linear-gradient(45deg,#F09433 0%,#E6683C 25%,#DC2743 50%,#CC2366 75%,#BC1888 100%);box-shadow:0 16px 38px rgba(220,39,67,0.28);display:flex;align-items:center;justify-content:center;flex-shrink:0;transform:scale(0.75);opacity:0;transition:transform 0.5s cubic-bezier(0.22,1,0.36,1),opacity 0.45s ease;">
-          <div class="vd-hero-logo-inner" style="width:100%;height:100%;border-radius:19px;background:${bg};display:flex;align-items:center;justify-content:center;">
-            <img src="logo.png" alt="VargDesk" width="46" height="46" style="width:46px;height:46px;object-fit:contain;display:block;" />
-          </div>
-        </div>
-        <div class="vd-hero-wordmark" style="overflow:hidden;max-width:0;opacity:0;margin-left:0;transform:translateX(-12px);display:flex;align-items:center;white-space:nowrap;transition:max-width 0.55s cubic-bezier(0.22,1,0.36,1),opacity 0.45s ease 0.06s,transform 0.55s cubic-bezier(0.22,1,0.36,1),margin-left 0.55s cubic-bezier(0.22,1,0.36,1);">
-          <span class="vd-hero-title" style="font-size:34px;font-weight:800;line-height:1.1;letter-spacing:-0.03em;background:${titleGrad};-webkit-background-clip:text;-webkit-text-fill-color:transparent;">VargDesk</span>
-        </div>
-      </div>
-    `;
+    const wordHtml = "VargDesk".split("").map((ch, i) =>
+      '<span class="vi-ch" style="--i:' + i + '">' + ch + '</span>'
+    ).join("");
+    splash.innerHTML =
+      '<div class="vi-orb vi-orb-a" aria-hidden="true"></div>' +
+      '<div class="vi-orb vi-orb-b" aria-hidden="true"></div>' +
+      '<div class="vi-lockup">' +
+      '<div class="vi-logo-wrap">' +
+      '<span class="vi-ring vi-ring-1" aria-hidden="true"></span>' +
+      '<span class="vi-ring vi-ring-2" aria-hidden="true"></span>' +
+      '<div class="vi-logo"><img src="logo.png" alt="VargDesk"></div>' +
+      '</div>' +
+      '<div class="vi-word-wrap">' +
+      '<div class="vi-word">' + wordHtml + '</div>' +
+      '<div class="vi-bar" aria-hidden="true"></div>' +
+      '<div class="vi-tag">Smart Classroom</div>' +
+      '</div>' +
+      '</div>';
     document.body.appendChild(splash);
 
-    const logoBox = splash.querySelector(".vd-hero-logo-box");
-    const wordmark = splash.querySelector(".vd-hero-wordmark");
-    const lockup = splash.querySelector(".vd-hero-lockup");
-
+    const lockup = splash.querySelector(".vi-lockup");
+    const timers = [];
+    const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
+    let handedOff = false;
     let finished = false;
-    let tPop = null;
-    let tReveal = null;
-    let tExpand = null;
-    let tRemove = null;
 
-    const finishSplash = () => {
+    const finishPlain = () => {
       if (finished) return;
       finished = true;
-      if (tPop) clearTimeout(tPop);
-      if (tReveal) clearTimeout(tReveal);
-      if (tExpand) clearTimeout(tExpand);
-      if (tRemove) clearTimeout(tRemove);
-      if (onDone) onDone();
-      if (lockup) {
-        lockup.style.transform = "scale(1.65)";
-        lockup.style.opacity = "0";
-      }
-      splash.style.opacity = "0";
-      splash.style.pointerEvents = "none";
-      splash.classList.add("phase-expand");
-      tRemove = setTimeout(() => splash.remove(), 580);
+      timers.forEach(clearTimeout);
+      if (!handedOff) { handedOff = true; onDone && onDone(); }
+      splash.classList.add("s-out");
+      setTimeout(() => splash.remove(), 600);
     };
 
-    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    splash.addEventListener("click", finishSplash, { once: true });
+    const handoffAuth = (instant) => {
+      if (handedOff) return;
+      handedOff = true;
+      window.__vdIntroPending = !instant;
+      onDone && onDone();
+      window.__vdIntroPending = false;
+
+      const shell = document.querySelector(".vd-auth-shell");
+      const wave = document.getElementById("vd-wave-bg");
+      const row = document.querySelector(".vd-auth-brand-row");
+      const ring = document.querySelector(".vd-auth-hero .vd-ig-ring");
+      if (instant || !shell || !wave || !row || !ring) {
+        if (shell) shell.classList.remove("vd-auth-intro", "vd-auth-lockwait");
+        if (wave) wave.classList.remove("vd-wave-intro");
+        document.body.classList.add("vd-auth-ready");
+        finished = true;
+        splash.remove();
+        return;
+      }
+
+      void shell.offsetWidth;
+      const from = lockup.getBoundingClientRect();
+      const to = row.getBoundingClientRect();
+      const s = ring.getBoundingClientRect().width / 78;
+      const dx = to.left - from.left;
+      const dy = to.top - from.top;
+
+      requestAnimationFrame(() => {
+        splash.classList.add("s3");
+        lockup.style.transform = "translate(" + dx + "px," + dy + "px) scale(" + s + ")";
+        wave.classList.remove("vd-wave-intro");
+        shell.classList.remove("vd-auth-intro");
+        later(() => document.body.classList.add("vd-auth-ready"), 650);
+        later(() => {
+          finished = true;
+          shell.classList.remove("vd-auth-lockwait");
+          splash.remove();
+        }, 1000);
+      });
+    };
+
+    splash.addEventListener("click", () => {
+      if (finished) return;
+      if (loggedIn || reduced) finishPlain();
+      else { timers.forEach(clearTimeout); handoffAuth(true); }
+    }, { once: true });
 
     if (reduced) {
-      if (logoBox) { logoBox.style.transform = "scale(1)"; logoBox.style.opacity = "1"; }
-      if (wordmark) { wordmark.style.maxWidth = "220px"; wordmark.style.opacity = "1"; wordmark.style.marginLeft = "15px"; wordmark.style.transform = "translateX(0)"; }
-      tExpand = setTimeout(finishSplash, 250);
+      splash.classList.add("s1", "s2", "s2b", "vi-static");
+      later(finishPlain, 250);
       return;
     }
 
-    tPop = setTimeout(() => {
-      if (logoBox) {
-        logoBox.style.transform = "scale(1)";
-        logoBox.style.opacity = "1";
-      }
-    }, 30);
-
-    tReveal = setTimeout(() => {
-      splash.classList.add("phase-reveal");
-      if (wordmark) {
-        wordmark.style.maxWidth = "240px";
-        wordmark.style.opacity = "1";
-        wordmark.style.marginLeft = "16px";
-        wordmark.style.transform = "translateX(0)";
-      }
-    }, 520);
-
-    tExpand = setTimeout(finishSplash, 1450);
+    later(() => splash.classList.add("s1"), 40);
+    later(() => splash.classList.add("s2"), 620);
+    later(() => splash.classList.add("s2b"), 1180);
+    if (loggedIn) later(finishPlain, 1780);
+    else later(() => handoffAuth(false), 2050);
   }
 
   function showToast() {
@@ -1501,6 +1554,7 @@
       const el = document.getElementById(id);
       if (el) el.classList.toggle("hidden", id !== screenId);
     });
+    vdOnAuthScreen(screenId === "screen-auth");
   }
 
   let liveBatchesSet = new Set();
@@ -1658,6 +1712,9 @@
     `;
   }
 
+  let authSplashPlayed = false;
+  let lastAuthMode = null;
+
   function renderAuthScreen() {
     updateHeader();
     showOnlyScreen("screen-auth");
@@ -1669,25 +1726,43 @@
     const isForgot = state.authMode === "forgot";
     const isOtpLogin = !isSignup && !isForgot && loginMethod === "otp";
 
+    const introNow = Boolean(window.__vdIntroPending);
+    window.__vdIntroPending = false;
+    const playSplash = false;
+    const modeChanged = lastAuthMode !== null && lastAuthMode !== state.authMode;
+    authSplashPlayed = true;
+    lastAuthMode = state.authMode;
+    const shellCls = `vd-auth-shell${playSplash ? " vd-auth-splash" : ""}${modeChanged ? " vd-auth-morph" : ""}${introNow ? " vd-auth-intro vd-auth-lockwait" : ""} mode-${escapeHtml(state.authMode)}`;
+    const heroHeading = isForgot ? "Reset Password" : isSignup ? "Create Your Account" : "Welcome Back";
+    const heroSub = isForgot
+      ? "Enter your email &amp; OTP to set a new password."
+      : isSignup
+        ? "Sign up to join live classes &amp; notes."
+        : "Pick up right where you left off.";
+
     el.innerHTML = `
-      <div class="vd-auth-shell">
+      <div class="${shellCls}">
         <div class="vd-ig-stack">
-          <div class="vd-auth-card">
-            <div class="vd-ig-header">
-              <div class="vd-ig-ring">
-                <div class="vd-ig-ring-inner">
-                  <img src="logo.png" alt="VargDesk" />
+          <div class="vd-auth-card vd-auth-motion-card">
+            <div class="vd-ig-header vd-auth-hero">
+              ${(isForgot || isSignup) ? `
+                <button type="button" class="vd-auth-back-icon" id="btn-back-login-top" aria-label="Back to Log in">&larr;</button>
+              ` : ""}
+              <div class="vd-auth-brand-row">
+                <div class="vd-ig-ring">
+                  <div class="vd-ig-ring-inner">
+                    <img src="logo.png" alt="VargDesk">
+                  </div>
                 </div>
+                <div class="vd-ig-wordmark">VargDesk</div>
               </div>
-              <div class="vd-ig-wordmark">VargDesk</div>
-              <div class="vd-ig-sub">${isForgot ? "Trouble logging in?" : isSignup ? "Sign up to join live classes &amp; notes." : "Live classes, notes &amp; attendance"}</div>
+              <h2 class="vd-auth-hero-title">${heroHeading}</h2>
+              <div class="vd-ig-sub">${heroSub}</div>
             </div>
 
-            <form id="vargdesk-auth-form" class="vd-auth-form-panel" autocomplete="off">
+            <form id="vargdesk-auth-form" class="vd-auth-form-panel vd-auth-sheet" autocomplete="off">
               <input id="auth-hp-website" name="website" type="text" class="vd-hp-field" tabindex="-1" autocomplete="off" aria-hidden="true" />
-              ${isForgot ? `
-                <button type="button" class="btn-outline btn-sm" id="btn-back-login" style="width:fit-content;margin-bottom:4px;">&larr; Back to Log in</button>
-              ` : ""}
+
 
               ${isSignup ? `
                 <div class="vd-role-row">
@@ -1804,9 +1879,12 @@
       </div>
     `;
 
+    vdSyncWaves(state.authMode, introNow);
+
     document.getElementById("auth-tab-login")?.addEventListener("click", () => { state.authMode = "login"; renderAuthScreen(); });
     document.getElementById("auth-tab-signup")?.addEventListener("click", () => { state.authMode = "signup"; renderAuthScreen(); });
     document.getElementById("btn-back-login")?.addEventListener("click", () => { state.authMode = "login"; renderAuthScreen(); });
+    document.getElementById("btn-back-login-top")?.addEventListener("click", () => { state.authMode = "login"; renderAuthScreen(); });
     document.getElementById("btn-forgot-pass")?.addEventListener("click", () => { state.authMode = "forgot"; renderAuthScreen(); });
     document.getElementById("btn-open-legal")?.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); openLegalModal(); });
     document.getElementById("btn-watch-guide-auth")?.addEventListener("click", () => window.openVideoGuide());
