@@ -22,6 +22,7 @@ jobs:
         with:
           distribution: "temurin"
           java-version: "17"
+          cache: "gradle"
 
       - name: Prepare web assets & inject build number
         env:
@@ -569,13 +570,62 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
+          python3 -c "
+          content = '''def rewriteRepo = { repo ->
+            if (repo instanceof MavenArtifactRepository) {
+              def url = repo.url.toString()
+              if (url.startsWith('https://repo.maven.apache.org/maven2') || url.startsWith('https://repo1.maven.org/maven2')) {
+                repo.url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+              }
+            }
+          }
+          allprojects {
+            buildscript {
+              repositories {
+                all rewriteRepo
+                maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+              }
+            }
+            repositories {
+              all rewriteRepo
+              maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+            }
+          }
+          settingsEvaluated { settings ->
+            settings.pluginManagement {
+              repositories {
+                all rewriteRepo
+                maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+              }
+            }
+            settings.dependencyResolutionManagement {
+              repositories {
+                all rewriteRepo
+                maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+              }
+            }
+          }
+          '''
+          open('init-mirror.gradle', 'w').write(content)
+          "
+          run_gradle() {
+            local task="$1"
+            for attempt in 1 2 3; do
+              if ./gradlew "$task" --init-script init-mirror.gradle --no-daemon; then
+                return 0
+              fi
+              echo "Gradle attempt $attempt failed, retrying in 15s..."
+              sleep 15
+            done
+            return 1
+          }
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/vargdesk-release.jks
-            ./gradlew assembleRelease
+            run_gradle assembleRelease
             APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
             "$APKSIGNER" sign --ks app/vargdesk-release.jks --ks-pass "pass:$KEYSTORE_PASS" --ks-key-alias "$KEY_ALIAS" --key-pass "pass:$KEY_PASS" --out ../vargdesk.apk app/build/outputs/apk/release/app-release-unsigned.apk
           else
-            ./gradlew assembleDebug
+            run_gradle assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk ../vargdesk.apk
           fi
 
