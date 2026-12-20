@@ -2161,10 +2161,34 @@
     const sendOtpBtn = document.getElementById("btn-send-otp");
     if (sendOtpBtn) {
       sendOtpBtn.onclick = async () => {
-        if (!checkRateLimit("sending OTP")) return;
-        const identifier = (document.getElementById("auth-identifier")?.value || "").trim();
+        const inlineErr = document.getElementById("auth-inline-error");
+        const showOtpErr = (msg) => {
+          if (inlineErr) {
+            inlineErr.textContent = msg;
+            inlineErr.classList.remove("hidden");
+          }
+          showToast(msg);
+        };
+        if (inlineErr) {
+          inlineErr.textContent = "";
+          inlineErr.classList.add("hidden");
+        }
+        if (!checkRateLimit("sending OTP")) {
+          showOtpErr("Too many OTP attempts. Please wait a moment.");
+          return;
+        }
+        const idEl = document.getElementById("auth-identifier");
+        const identifier = vdCleanLowerEmail(idEl?.value || "");
+        if (idEl && idEl.value !== identifier) idEl.value = identifier;
         const hp = document.getElementById("auth-hp-website")?.value || "";
-        if (!identifier) { showToast("Enter your email address first."); return; }
+        if (!identifier) {
+          showOtpErr("Enter your email address first.");
+          return;
+        }
+        if (!vdIsStrictLowerEmail(identifier)) {
+          showOtpErr("Enter a valid lowercase email address only.");
+          return;
+        }
         setButtonSendState(sendOtpBtn, "sending", "Sending...");
         try {
           const res = await apiFetch("/api/auth/send-otp", {
@@ -2175,7 +2199,7 @@
           showToast(res.devOtp ? `OTP sent (Test OTP: ${res.devOtp})` : "OTP sent.");
         } catch (err) {
           setButtonSendState(sendOtpBtn, "reset");
-          showToast(err.message);
+          showOtpErr(err?.message || "Could not send OTP. Please try again.");
         }
       };
     }
