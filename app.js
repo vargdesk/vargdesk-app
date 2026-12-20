@@ -1370,6 +1370,253 @@
     }, 1180);
   }
 
+
+  function openOtpVerifyScreen(email, hp, viaNano = false) {
+    const existing = document.getElementById("vd-otp-screen");
+    if (existing) existing.remove();
+
+    let resendTimer = null;
+    let resendLeft = 30;
+    let verifying = false;
+    let closed = false;
+
+    const screen = document.createElement("div");
+    screen.id = "vd-otp-screen";
+    screen.className = "vd-otp-screen";
+    screen.setAttribute("role", "dialog");
+    screen.setAttribute("aria-modal", "true");
+    screen.setAttribute("aria-label", "Verify OTP");
+
+    const boxesHtml = Array.from({ length: 6 }, (_, i) =>
+      '<input class="vd-otp-box" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="one-time-code" data-idx="' + i + '" style="--i:' + i + '" aria-label="Digit ' + (i + 1) + '">'
+    ).join("");
+
+    const petalsHtml = Array.from({ length: 6 }, (_, i) =>
+      '<span class="vd-petal" style="--p:' + i + '"></span>'
+    ).join("");
+
+    screen.innerHTML =
+      '<div class="vd-otp-topbar">' +
+      '<button type="button" class="vd-otp-back" id="vd-otp-back-btn">' +
+      '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>' +
+      '<span>Back</span></button>' +
+      '</div>' +
+      '<div class="vd-otp-body">' +
+      '<div class="vd-otp-mail-wrap" aria-hidden="true">' +
+      '<div class="vd-otp-mail-circle">' +
+      '<svg class="vd-otp-mail-svg" viewBox="0 0 48 48" width="46" height="46" fill="none">' +
+      '<rect x="6" y="12" width="36" height="24" rx="5" fill="#2C4A6E"/>' +
+      '<path d="M7.5 14.5 24 26.5 40.5 14.5" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '</svg>' +
+      '<span class="vd-otp-mail-dot"></span>' +
+      '</div>' +
+      '</div>' +
+      '<h2 class="vd-otp-title" id="vd-otp-title">Check your email</h2>' +
+      '<p class="vd-otp-sub" id="vd-otp-sub">Enter the code sent to <strong>' + escapeHtml(email) + '</strong></p>' +
+      '<div class="vd-otp-stage" id="vd-otp-stage">' +
+      '<div class="vd-otp-boxes" id="vd-otp-boxes">' + boxesHtml + '</div>' +
+      '<div class="vd-otp-spinner" id="vd-otp-spinner" aria-hidden="true">' + petalsHtml + '</div>' +
+      '<div class="vd-otp-success" id="vd-otp-success" aria-hidden="true">' +
+      '<div class="vd-otp-badge">' +
+      '<svg viewBox="0 0 52 52" width="54" height="54" fill="none">' +
+      '<path class="vd-otp-check-path" d="M14 27.5 22.5 36 38.5 18" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '</svg>' +
+      '</div>' +
+      '</div>' +
+      '</div>' +
+      '<div class="vd-otp-footer" id="vd-otp-footer">' +
+      '<span id="vd-otp-resend-text">Resend code in 30s</span>' +
+      '<button type="button" class="vd-otp-resend-btn hidden" id="vd-otp-resend-btn">Resend code</button>' +
+      '</div>' +
+      '<button type="button" class="vd-otp-done-btn hidden" id="vd-otp-done-btn">Continue to VargDesk</button>' +
+      '</div>';
+
+    if (viaNano) screen.classList.add("is-nano-instant");
+    document.body.appendChild(screen);
+    requestAnimationFrame(() => screen.classList.add("is-open"));
+
+    const titleEl = screen.querySelector("#vd-otp-title");
+    const subEl = screen.querySelector("#vd-otp-sub");
+    const boxes = Array.from(screen.querySelectorAll(".vd-otp-box"));
+    const resendText = screen.querySelector("#vd-otp-resend-text");
+    const resendBtn = screen.querySelector("#vd-otp-resend-btn");
+    const doneBtn = screen.querySelector("#vd-otp-done-btn");
+    const backBtn = screen.querySelector("#vd-otp-back-btn");
+
+    const closeScreen = () => {
+      if (closed) return;
+      closed = true;
+      clearInterval(resendTimer);
+      screen.classList.remove("is-open");
+      setTimeout(() => screen.remove(), 340);
+    };
+
+    const startResendCountdown = () => {
+      clearInterval(resendTimer);
+      resendLeft = 30;
+      resendText.classList.remove("hidden");
+      resendBtn.classList.add("hidden");
+      resendText.textContent = "Resend code in " + resendLeft + "s";
+      resendTimer = setInterval(() => {
+        resendLeft -= 1;
+        if (resendLeft <= 0) {
+          clearInterval(resendTimer);
+          resendText.classList.add("hidden");
+          resendBtn.classList.remove("hidden");
+        } else {
+          resendText.textContent = "Resend code in " + resendLeft + "s";
+        }
+      }, 1000);
+    };
+
+    startResendCountdown();
+    setTimeout(() => boxes[0]?.focus(), 380);
+
+    backBtn.onclick = () => {
+      if (state.nanoEnabled !== false && typeof window.triggerNano === "function") {
+        const r = backBtn.getBoundingClientRect();
+        window.triggerNano(
+          { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 },
+          closeScreen,
+          Boolean(state.dark),
+          true
+        );
+      } else {
+        closeScreen();
+      }
+    };
+
+    resendBtn.onclick = async () => {
+      resendBtn.disabled = true;
+      resendBtn.textContent = "Sending...";
+      try {
+        await apiFetch("/api/auth/send-otp", {
+          method: "POST",
+          body: JSON.stringify({ identifier: email, channel: "email", purpose: "login", website: hp || "" })
+        });
+        screen.classList.remove("is-error");
+        titleEl.textContent = "Check your email";
+        subEl.innerHTML = "New code sent to <strong>" + escapeHtml(email) + "</strong>";
+        boxes.forEach((b) => { b.value = ""; b.classList.remove("is-filled"); });
+        boxes[0]?.focus();
+        startResendCountdown();
+      } catch (err) {
+        subEl.textContent = err?.message || "Could not resend code.";
+      } finally {
+        resendBtn.disabled = false;
+        resendBtn.textContent = "Resend code";
+      }
+    };
+
+    const enterDashboard = () => {
+      closeScreen();
+      tourLoginFlag = true;
+      goHome();
+      if (state.needsCoachingSetup) openCoachingSetupModal();
+    };
+
+    doneBtn.onclick = enterDashboard;
+
+    const verifyCode = async () => {
+      const code = boxes.map((b) => b.value).join("");
+      if (code.length !== 6 || verifying || closed) return;
+      verifying = true;
+      screen.classList.remove("is-error");
+      screen.classList.add("is-checking");
+      titleEl.textContent = "Checking your code";
+      subEl.innerHTML = "Verifying <strong>" + escapeHtml(email) + "</strong>";
+      boxes.forEach((b) => b.blur());
+
+      const minSpin = new Promise((r) => setTimeout(r, 920));
+      try {
+        const [res] = await Promise.all([
+          apiFetch("/api/auth/login", {
+            method: "POST",
+            body: JSON.stringify({
+              identifier: email,
+              password: "",
+              otp: code,
+              loginMethod: "otp",
+              website: hp || ""
+            })
+          }),
+          minSpin
+        ]);
+        if (closed) return;
+        state.user = res.user;
+        state.userToken = res.token || "";
+        if (res.user?.role === "teacher" && !state.coaching?.name) state.needsCoachingSetup = true;
+        saveState();
+        syncFromBackend().catch(() => {});
+
+        clearInterval(resendTimer);
+        screen.classList.remove("is-checking");
+        screen.classList.add("is-verified");
+        titleEl.textContent = "You're verified";
+        subEl.textContent = "Your email is confirmed.";
+        doneBtn.classList.remove("hidden");
+        backBtn.classList.add("hidden");
+        setTimeout(() => {
+          if (!closed) enterDashboard();
+        }, 1250);
+      } catch (err) {
+        await minSpin;
+        if (closed) return;
+        verifying = false;
+        screen.classList.remove("is-checking");
+        screen.classList.add("is-error");
+        titleEl.textContent = "Let's try again";
+        subEl.textContent = err?.message || "That code isn't right";
+        boxes.forEach((b) => { b.value = ""; b.classList.remove("is-filled"); });
+        setTimeout(() => {
+          boxes[0]?.focus();
+        }, 280);
+      }
+    };
+
+    boxes.forEach((box, idx) => {
+      box.addEventListener("input", () => {
+        const digit = String(box.value || "").replace(/\D/g, "").slice(-1);
+        box.value = digit;
+        box.classList.toggle("is-filled", Boolean(digit));
+        screen.classList.remove("is-error");
+        if (digit && idx < boxes.length - 1) {
+          boxes[idx + 1].focus();
+        }
+        if (boxes.every((b) => b.value.length === 1)) {
+          verifyCode();
+        }
+      });
+
+      box.addEventListener("keydown", (e) => {
+        if (e.key === "Backspace" && !box.value && idx > 0) {
+          boxes[idx - 1].focus();
+          boxes[idx - 1].value = "";
+          boxes[idx - 1].classList.remove("is-filled");
+        } else if (e.key === "ArrowLeft" && idx > 0) {
+          boxes[idx - 1].focus();
+        } else if (e.key === "ArrowRight" && idx < boxes.length - 1) {
+          boxes[idx + 1].focus();
+        }
+      });
+
+      box.addEventListener("paste", (e) => {
+        e.preventDefault();
+        const text = String((e.clipboardData || window.clipboardData)?.getData("text") || "").replace(/\D/g, "").slice(0, 6);
+        if (!text) return;
+        text.split("").forEach((ch, k) => {
+          if (boxes[k]) {
+            boxes[k].value = ch;
+            boxes[k].classList.add("is-filled");
+          }
+        });
+        const focusIdx = Math.min(text.length, 5);
+        boxes[focusIdx]?.focus();
+        if (text.length === 6) verifyCode();
+      });
+    });
+  }
+
   function vdSyncWaves(mode, intro) {
     const w = vdEnsureWaves();
     ["login", "signup", "forgot"].forEach((m) => w.classList.toggle("m-" + m, m === mode));
@@ -2022,7 +2269,7 @@
                 <label>Email</label>
                 <div style="display:flex;gap:8px;">
                   <div class="vd-valid-wrap"><input id="auth-identifier" type="email" ${admin2faSession ? "disabled" : "required"} placeholder="${admin2faSession ? "Cleared for security" : "Email address"}" /><span class="vd-valid-tick" aria-hidden="true">&#10003;</span></div>
-                  ${(isSignup || isForgot || isOtpLogin) ? `
+                  ${(isSignup || isForgot) ? `
                     <button type="button" class="btn-outline btn-sm" id="btn-send-otp" style="white-space:nowrap;height:38px;border-radius:6px;">Send OTP</button>
                   ` : ""}
                 </div>
@@ -2033,12 +2280,7 @@
                   <button type="button" class="vd-role-chip ${loginMethod === "password" ? "active" : ""}" data-lmethod="password">Password</button>
                   <button type="button" class="vd-role-chip ${loginMethod === "otp" ? "active" : ""}" data-lmethod="otp">OTP</button>
                 </div>
-                ${loginMethod === "otp" && !admin2faSession ? `
-                  <div class="form-group">
-                    <label>OTP</label>
-                    <div class="vd-valid-wrap"><input id="auth-otp" type="text" maxlength="6" inputmode="numeric" placeholder="6-digit OTP" /><span class="vd-valid-tick" aria-hidden="true">&#10003;</span></div>
-                  </div>
-                ` : `
+                ${loginMethod === "otp" && !admin2faSession ? `` : `
                   ${renderPasswordField("auth-password", "Password", admin2faSession ? "Cleared for security" : "Password", false)}
                   ${admin2faSession ? `
                     <div id="vd-2fa-slide-wrap" class="vd-2fa-slide-wrap">
@@ -2071,7 +2313,7 @@
 
               <div id="auth-inline-error" class="hidden" style="font-size:12.5px;color:var(--brick);background:var(--brick-soft);padding:8px 10px;border-radius:6px;text-align:center;"></div>
               <button type="submit" id="auth-submit-btn" class="vd-ig-btn vd-ig-btn-launch">
-                <span class="vd-btn-label">${admin2faSession ? "Verify & Sign In" : (isForgot ? "Reset Password" : isSignup ? "Sign up" : "Log in")}</span>
+                <span class="vd-btn-label">${admin2faSession ? "Verify & Sign In" : (isForgot ? "Reset Password" : isSignup ? "Sign up" : (isOtpLogin ? "Send OTP" : "Log in"))}</span>
                 <span class="vd-btn-arrow" aria-hidden="true">
                   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
                 </span>
@@ -2110,11 +2352,22 @@
 
     vdSyncWaves(state.authMode, introNow);
 
-    document.getElementById("auth-tab-login")?.addEventListener("click", () => { state.authMode = "login"; renderAuthScreen(); });
-    document.getElementById("auth-tab-signup")?.addEventListener("click", () => { state.authMode = "signup"; renderAuthScreen(); });
-    document.getElementById("btn-back-login")?.addEventListener("click", () => { state.authMode = "login"; renderAuthScreen(); });
-    document.getElementById("btn-back-login-top")?.addEventListener("click", () => { state.authMode = "login"; renderAuthScreen(); });
-    document.getElementById("btn-forgot-pass")?.addEventListener("click", () => { state.authMode = "forgot"; renderAuthScreen(); });
+    const switchAuthModeNano = (mode, evt, reverse = false) => {
+      if (state.nanoEnabled !== false && typeof window.triggerNano === "function") {
+        window.triggerNano(evt, () => {
+          state.authMode = mode;
+          renderAuthScreen();
+        }, Boolean(state.dark), reverse);
+      } else {
+        state.authMode = mode;
+        renderAuthScreen();
+      }
+    };
+    document.getElementById("auth-tab-login")?.addEventListener("click", (e) => switchAuthModeNano("login", e, true));
+    document.getElementById("auth-tab-signup")?.addEventListener("click", (e) => switchAuthModeNano("signup", e, false));
+    document.getElementById("btn-back-login")?.addEventListener("click", (e) => switchAuthModeNano("login", e, true));
+    document.getElementById("btn-back-login-top")?.addEventListener("click", (e) => switchAuthModeNano("login", e, true));
+    document.getElementById("btn-forgot-pass")?.addEventListener("click", (e) => switchAuthModeNano("forgot", e, false));
     document.getElementById("btn-open-legal")?.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); openLegalModal(); });
     document.getElementById("btn-watch-guide-auth")?.addEventListener("click", () => window.openVideoGuide());
 
@@ -2353,6 +2606,46 @@
       const proceedAuth = async () => {
         try {
           if (state.authMode === "login") {
+            if (loginMethod === "otp" && !admin2faSession) {
+              const idEl = document.getElementById("auth-identifier");
+              const cleanEmail = vdCleanLowerEmail(idEl?.value || identifier);
+              if (idEl && idEl.value !== cleanEmail) idEl.value = cleanEmail;
+              const inlineErr = document.getElementById("auth-inline-error");
+              const showErr = (msg) => {
+                if (inlineErr) { inlineErr.textContent = msg; inlineErr.classList.remove("hidden"); }
+                showToast(msg);
+              };
+              if (inlineErr) { inlineErr.textContent = ""; inlineErr.classList.add("hidden"); }
+              if (!cleanEmail || !vdIsStrictLowerEmail(cleanEmail)) {
+                showErr("Enter a valid lowercase email address only.");
+                return;
+              }
+              const sBtn = document.getElementById("auth-submit-btn");
+              if (sBtn) sBtn.disabled = true;
+              try {
+                await apiFetch("/api/auth/send-otp", {
+                  method: "POST",
+                  body: JSON.stringify({ identifier: cleanEmail, channel: "email", purpose: "login", website: hp })
+                });
+                const useNano = state.nanoEnabled !== false && typeof window.triggerNano === "function";
+                if (useNano && sBtn) {
+                  const r = sBtn.getBoundingClientRect();
+                  window.triggerNano(
+                    { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 },
+                    () => openOtpVerifyScreen(cleanEmail, hp, true),
+                    Boolean(state.dark),
+                    false
+                  );
+                } else {
+                  openOtpVerifyScreen(cleanEmail, hp, false);
+                }
+              } catch (otpErr) {
+                showErr(otpErr?.message || "Could not send OTP. Please try again.");
+              } finally {
+                if (sBtn) sBtn.disabled = false;
+              }
+              return;
+            }
             if (loginMethod === "password" && contactChannel === "email") {
               try {
                 const loginBtn = document.getElementById("auth-submit-btn");
