@@ -1921,6 +1921,186 @@
     }).join("");
   }
 
+
+  let vdSubState = { loaded: false, plans: [], current: null, gateway: null, error: "", loading: false , billingCycle: "monthly" };
+
+  function getDefaultTeacherPlans() {
+    return [
+      { id: "plan_free", name: "Free", price: 0, cycle: "monthly", maxBatches: 2, maxStudents: 30, badge: "Starter" },
+      { id: "plan_pro", name: "Pro Teacher", price: 499, monthlyPrice: 499, annualPrice: 4790, annualMonthlyEquivalent: 399, discountPercent: 20, cycle: "monthly", maxBatches: 10, maxStudents: 250, badge: "Popular" },
+      { id: "plan_coaching", name: "Coaching Plus", price: 1299, monthlyPrice: 1299, annualPrice: 12470, annualMonthlyEquivalent: 1039, discountPercent: 20, cycle: "monthly", maxBatches: 50, maxStudents: 1500, badge: "Best Value" }
+    ];
+  }
+
+  async function vdFetchSubscriptionPlans() {
+    if (vdSubState.loading) return;
+    vdSubState.loading = true;
+    vdSubState.error = "";
+    try {
+      const res = await apiFetch("/api/subscriptions/plans");
+      vdSubState.plans = Array.isArray(res.plans) && res.plans.length ? res.plans : getDefaultTeacherPlans();
+      vdSubState.current = res.currentSubscription || { planId: "plan_free", planName: "Free", status: "active" };
+      vdSubState.gateway = res.gateway || { provider: "razorpay", configured: false, mode: "test" };
+      vdSubState.loaded = true;
+    } catch (err) {
+      if (!vdSubState.plans.length) vdSubState.plans = getDefaultTeacherPlans();
+      vdSubState.error = err?.message || "Could not load live billing status.";
+    } finally {
+      vdSubState.loading = false;
+      if (state.settingsTab === "subscription") renderSettingsContent();
+    }
+  }
+
+  function vdLoadRazorpayScript() {
+    return new Promise((resolve, reject) => {
+      if (typeof window.Razorpay === "function") return resolve();
+      const existing = document.getElementById("vd-razorpay-sdk");
+      if (existing) {
+        existing.addEventListener("load", () => resolve(), { once: true });
+        existing.addEventListener("error", () => reject(new Error("Razorpay Checkout failed to load.")), { once: true });
+        return;
+      }
+      const s = document.createElement("script");
+      s.id = "vd-razorpay-sdk";
+      s.src = "https://checkout.razorpay.com/v1/checkout.js";
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error("Razorpay Checkout failed to load."));
+      document.head.appendChild(s);
+    });
+  }
+
+  window.setSubCycle = function (cycle) {
+    vdSubState.billingCycle = cycle === "yearly" ? "yearly" : "monthly";
+    if (state.settingsTab === "subscription") renderSettingsContent();
+  };
+
+  window.startRazorpayCheckout = async function (planId) {
+    const errBox = document.getElementById("vd-sub-msg");
+    const showSubMsg = (text, isErr) => {
+      if (!errBox) return;
+      errBox.textContent = text;
+      errBox.classList.remove("hidden", "is-err", "is-ok");
+      errBox.classList.add(isErr ? "is-err" : "is-ok");
+    };
+    showSubMsg("Opening secure Razorpay checkout...", false);
+    try {
+      const billingCycle = vdSubState.billingCycle === "yearly" ? "yearly" : "monthly";
+      const order = await apiFetch("/api/payments/razorpay/create-order", {
+        method: "POST",
+        body: JSON.stringify({ planId, billingCycle })
+      });
+      await vdLoadRazorpayScript();
+      const rzp = new window.Razorpay({
+        key: order.keyId,
+        amount: order.amount,
+        currency: order.currency || "INR",
+        name: "VargDesk",
+        description: order.planName + (order.billingCycle === "yearly" ? " (Annual)" : " (Monthly)") + " Subscription",
+        order_id: order.orderId,
+        prefill: order.prefill || {},
+        theme: { color: "#2C4A6E" },
+        handler: async (resp) => {
+          showSubMsg("Verifying payment...", false);
+          try {
+            const v = await apiFetch("/api/payments/razorpay/verify", {
+              method: "POST",
+              body: JSON.stringify(resp)
+            });
+            vdSubState.current = { planId: v.planId, planName: v.planName, billingCycle: v.billingCycle || billingCycle, status: "active", txnId: v.txnId };
+            vdSubState.loaded = true;
+            renderSettingsContent();
+            const okBox = document.getElementById("vd-sub-msg");
+            if (okBox) {
+              okBox.textContent = v.planName + " plan is now active!";
+              okBox.classList.remove("hidden", "is-err");
+              okBox.classList.add("is-ok");
+            }
+          } catch (vErr) {
+            showSubMsg(vErr?.message || "Payment verification failed.", true);
+          }
+        },
+        modal: {
+          ondismiss: () => showSubMsg("Payment cancelled.", true)
+        }
+      });
+      rzp.on("payment.failed", (resp) => {
+        showSubMsg(resp?.error?.description || "Payment failed. Please try again.", true);
+      });
+      rzp.open();
+    } catch (err) {
+      showSubMsg(err?.message || "Razorpay checkout could not start.", true);
+    }
+  };
+
+  function renderSubscriptionPanelHtml() {
+    if (!vdSubState.loaded && !vdSubState.loading) {
+      vdFetchSubscriptionPlans();
+    }
+    const plans = vdSubState.plans.length ? vdSubState.plans : getDefaultTeacherPlans();
+    const cycle = vdSubState.billingCycle === "yearly" ? "yearly" : "monthly";
+    const curName = vdSubState.current?.planName || "Free";
+    const curId = vdSubState.current?.planId || "plan_free";
+    const curCycle = vdSubState.current?.billingCycle === "yearly" ? "yearly" : "monthly";
+    const configured = Boolean(vdSubState.gateway?.configured);
+    const modeLabel = String(vdSubState.gateway?.mode || "test").toUpperCase();
+    const cards = plans.map((p) => {
+      const monthlyPrice = Number(p.monthlyPrice != null ? p.monthlyPrice : (p.price || 0));
+      const annualPrice = Number(p.annualPrice != null ? p.annualPrice : (monthlyPrice > 0 ? Math.round(monthlyPrice * 12 * 0.8) : 0));
+      const isFree = monthlyPrice <= 0;
+      const displayPrice = cycle === "yearly" ? annualPrice : monthlyPrice;
+      const savings = isFree ? 0 : Math.max(0, (monthlyPrice * 12) - annualPrice);
+      const eqMonthly = cycle === "yearly" && !isFree ? Math.round(annualPrice / 12) : monthlyPrice;
+      const isCurrent = String(p.id) === String(curId) && (isFree || curCycle === cycle);
+      const isPopular = p.id === "plan_pro" || String(p.badge || "").toLowerCase() === "popular";
+      const subLine = cycle === "yearly" && !isFree
+        ? `≈ ₹${eqMonthly.toLocaleString("en-IN")}/mo · Save ₹${savings.toLocaleString("en-IN")}/yr`
+        : isFree
+          ? "Forever free for getting started"
+          : "Billed monthly · Switch anytime";
+      return `
+        <div class="vd-plan-card ${isPopular ? "is-popular" : ""} ${isCurrent ? "is-current" : ""}">
+          ${p.badge ? `<span class="vd-plan-badge">${escapeHtml(p.badge)}</span>` : ""}
+          <div class="vd-plan-name">${escapeHtml(p.name)}</div>
+          <div class="vd-plan-price">₹${displayPrice.toLocaleString("en-IN")}<span>/${cycle === "yearly" ? "year" : "month"}</span></div>
+          <div class="vd-plan-subprice">${escapeHtml(subLine)}</div>
+          <ul class="vd-plan-features">
+            <li>Up to ${Number(p.maxBatches || 0)} batches</li>
+            <li>Up to ${Number(p.maxStudents || 0)} students</li>
+            <li>Live classes &amp; attendance tracking</li>
+            <li>Assignments, recordings &amp; alerts</li>
+          </ul>
+          ${isCurrent
+            ? `<button type="button" class="vd-plan-btn is-active" disabled>Current Plan</button>`
+            : isFree
+              ? `<button type="button" class="vd-plan-btn" disabled>Included Free</button>`
+              : `<button type="button" class="vd-plan-btn is-primary" onclick="startRazorpayCheckout('${escapeHtml(p.id)}')">Pay ${cycle === "yearly" ? "Annually" : "Monthly"}</button>`
+          }
+        </div>
+      `;
+    }).join("");
+
+    return `
+      <div class="vd-sub-wrap">
+        <div class="vd-sub-head">
+          <div>
+            <h3>Teacher &amp; Coaching Plans</h3>
+            <p>Current plan: <strong>${escapeHtml(curName)}</strong>${curId !== "plan_free" ? ` (${curCycle === "yearly" ? "Annual" : "Monthly"})` : ""} · Secure checkout powered by <strong>Razorpay</strong> (UPI, Cards, Netbanking)</p>
+          </div>
+          <span class="vd-sub-pill ${configured ? "is-live" : "is-setup"}">${configured ? ("Razorpay " + modeLabel) : "Setup Pending"}</span>
+        </div>
+        <div class="vd-sub-toggle-row">
+          <div class="vd-sub-toggle" role="tablist" aria-label="Billing cycle">
+            <button type="button" class="vd-sub-toggle-btn ${cycle === "monthly" ? "is-active" : ""}" onclick="setSubCycle('monthly')">Monthly</button>
+            <button type="button" class="vd-sub-toggle-btn ${cycle === "yearly" ? "is-active" : ""}" onclick="setSubCycle('yearly')">Annually <span class="vd-save-chip">Save 20%</span></button>
+          </div>
+        </div>
+        <div id="vd-sub-msg" class="vd-sub-msg ${vdSubState.error ? "is-err" : "hidden"}">${escapeHtml(vdSubState.error || "")}</div>
+        <div class="vd-plan-grid">${cards}</div>
+        ${!configured ? `<div class="vd-sub-note">To enable checkout, add <code>RAZORPAY_KEY_ID</code> and <code>RAZORPAY_KEY_SECRET</code> in Render Environment Variables (start with Test Mode keys <code>rzp_test_...</code>).</div>` : ""}
+      </div>
+    `;
+  }
+
   window.openNotificationCenter = async function (ev) {
     if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
     const modal = document.getElementById("vd-notif-modal");
@@ -4689,7 +4869,9 @@
 
     let panelHtml = "";
 
-    if (tab === "appearance") {
+    if (tab === "subscription" && (state.user?.role === "teacher" || state.user?.role === "admin")) {
+      panelHtml = renderSubscriptionPanelHtml();
+    } else if (tab === "appearance") {
       panelHtml = `
         <div class="card">
           <div class="setting-row">
@@ -4884,6 +5066,7 @@
         <div class="settings-nav">
           <button type="button" class="settings-nav-btn ${tab === "profile" ? "active" : ""}" onclick="switchSettingsTab('profile', event)">Profile</button>
           <button type="button" class="settings-nav-btn ${tab === "appearance" ? "active" : ""}" onclick="switchSettingsTab('appearance', event)">Appearance</button>
+          ${(state.user?.role === "teacher" || state.user?.role === "admin") ? `<button type="button" class="settings-nav-btn ${tab === "subscription" ? "active" : ""}" onclick="switchSettingsTab('subscription', event)">Subscription</button>` : ""}
           <button type="button" class="settings-nav-btn ${tab === "privacy" ? "active" : ""}" onclick="switchSettingsTab('privacy', event)">Privacy &amp; Legal</button>
           <button type="button" class="settings-nav-btn ${tab === "feedback" ? "active" : ""}" onclick="switchSettingsTab('feedback', event)">Feedback</button>
           <button type="button" class="settings-nav-btn ${tab === "about" ? "active" : ""}" onclick="switchSettingsTab('about', event)">About</button>
