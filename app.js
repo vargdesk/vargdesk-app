@@ -1925,17 +1925,33 @@
     if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
     const modal = document.getElementById("vd-notif-modal");
     if (!modal) return;
+    clearTimeout(window.__vdNotifCloseTimer);
     renderNotificationCenter();
-    modal.classList.remove("hidden");
+    modal.classList.remove("hidden", "is-closing");
+    void modal.offsetWidth;
+    requestAnimationFrame(() => modal.classList.add("is-open"));
     try {
       await loadPublicPlatformConfig();
-      renderNotificationCenter();
+      if (!modal.classList.contains("hidden")) renderNotificationCenter();
     } catch (e) { }
   };
 
   window.closeNotificationCenter = function () {
     const modal = document.getElementById("vd-notif-modal");
-    if (modal) modal.classList.add("hidden");
+    if (!modal || modal.classList.contains("hidden")) return;
+    const reduced = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    clearTimeout(window.__vdNotifCloseTimer);
+    modal.classList.remove("is-open");
+    modal.classList.add("is-closing");
+    if (reduced) {
+      modal.classList.add("hidden");
+      modal.classList.remove("is-closing");
+      return;
+    }
+    window.__vdNotifCloseTimer = setTimeout(() => {
+      modal.classList.add("hidden");
+      modal.classList.remove("is-closing");
+    }, 280);
   };
 
   window.markNotifRead = function (id) {

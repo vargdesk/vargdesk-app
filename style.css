@@ -5010,16 +5010,39 @@ body.dark .vd-2fa-hint {
   box-sizing: border-box;
 }
 
+@keyframes vdNotifItemIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 .vd-notif-overlay {
   position: fixed;
   inset: 0;
   z-index: 9500;
-  background: rgba(15, 23, 42, 0.5);
-  backdrop-filter: blur(4px);
+  background: rgba(15, 23, 42, 0);
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
   display: flex;
   align-items: flex-start;
   justify-content: center;
   padding: 64px 16px 20px;
+  opacity: 0;
+  transition: opacity 0.28s ease, background-color 0.3s ease, backdrop-filter 0.3s ease;
+}
+
+.vd-notif-overlay.is-open {
+  opacity: 1;
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.vd-notif-overlay.is-closing {
+  opacity: 0;
+  background: rgba(15, 23, 42, 0);
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  pointer-events: none;
 }
 
 .vd-notif-overlay.hidden {
@@ -5033,11 +5056,59 @@ body.dark .vd-2fa-hint {
   background: var(--surface, #FFFFFF);
   color: var(--text, #111827);
   border: 1px solid var(--border, #D0D7DE);
-  border-radius: 16px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  border-radius: 18px;
+  box-shadow: 0 24px 56px rgba(10, 20, 36, 0.26);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  opacity: 0;
+  transform: translateY(-20px) scale(0.95);
+  transform-origin: top center;
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+  will-change: transform, opacity;
+}
+
+.vd-notif-overlay.is-open .vd-notif-panel {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.vd-notif-overlay.is-closing .vd-notif-panel {
+  opacity: 0;
+  transform: translateY(-12px) scale(0.96);
+  transition: transform 0.22s ease-in, opacity 0.2s ease-in;
+}
+
+.vd-notif-overlay.is-open .vd-notif-item {
+  animation: vdNotifItemIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vd-notif-overlay.is-open .vd-notif-item:nth-child(2) { animation-delay: 0.04s; }
+.vd-notif-overlay.is-open .vd-notif-item:nth-child(3) { animation-delay: 0.08s; }
+.vd-notif-overlay.is-open .vd-notif-item:nth-child(4) { animation-delay: 0.12s; }
+.vd-notif-overlay.is-open .vd-notif-item:nth-child(n+5) { animation-delay: 0.16s; }
+
+@media (max-width: 600px) {
+  .vd-notif-overlay {
+    align-items: flex-end;
+    padding: 16px 12px calc(env(safe-area-inset-bottom, 0px) + 78px);
+  }
+  .vd-notif-panel {
+    transform: translateY(28px) scale(0.96);
+    transform-origin: bottom center;
+  }
+  .vd-notif-overlay.is-closing .vd-notif-panel {
+    transform: translateY(20px) scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vd-notif-overlay,
+  .vd-notif-panel,
+  .vd-notif-item {
+    transition: none !important;
+    animation: none !important;
+  }
 }
 
 body.dark .vd-notif-panel {
