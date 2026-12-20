@@ -1,4 +1,4 @@
-(function () {
+(() => {
   "use strict";
 
   const API_BASE_URL =
@@ -641,12 +641,12 @@
       setOfflineBlocked(true, "No internet detected. Turn on Wi-Fi or mobile data.");
       throw new Error("No internet connection");
     }
-    const opts = Object.assign({ method: "GET" }, options || {});
+    const opts = { method: "GET", ...(options || {}) };
     const authHeaders = {};
     const isAdminPublicAuth = path === "/api/admin/login" || path === "/api/admin/verify-2fa";
     if (!isAdminPublicAuth && state && state.adminToken) authHeaders.Authorization = "Bearer " + state.adminToken;
     if (!isAdminPublicAuth && state && state.userToken) authHeaders["x-user-token"] = state.userToken;
-    opts.headers = Object.assign({ "Content-Type": "application/json", "x-device-id": getDeviceId() }, authHeaders, opts.headers || {});
+    opts.headers = { "Content-Type": "application/json", "x-device-id": getDeviceId(), ...authHeaders, ...(opts.headers || {}) };
     let res;
     try {
       res = await fetch(`${API_BASE_URL}${path}`, opts);
@@ -845,7 +845,7 @@
         cache: "no-store"
       });
       if (res && (res.ok || Array.isArray(res.notifications) || (res.config && Array.isArray(res.config.notifications)))) {
-        const normalized = Object.assign({}, res);
+        const normalized = { ...res };
         if (!Array.isArray(normalized.notifications) && normalized.config && Array.isArray(normalized.config.notifications)) {
           normalized.notifications = normalized.config.notifications;
         }
@@ -1049,8 +1049,8 @@
       const raw = localStorage.getItem("vargdesk_ui_state_v1");
       if (raw) {
         const parsed = JSON.parse(raw);
-        const merged = Object.assign({}, DEFAULT_STATE, parsed);
-        merged.live = Object.assign({}, DEFAULT_STATE.live, parsed.live || {}, { students: [] });
+        const merged = { ...DEFAULT_STATE, ...parsed };
+        merged.live = { ...DEFAULT_STATE.live, ...(parsed.live || {}), students: [] };
         return merged;
       }
     } catch (e) { }
@@ -1606,7 +1606,7 @@
       ]);
       const colors = ["#2C4A6E", "#3B5B78", "#C58B2A", "#B04A3A"];
       state.batches = (bRes.batches || []).map((b, i) =>
-        Object.assign({ color: colors[i % colors.length], join_code: b.join_code || DEFAULT_CODES[b.id] || String(b.id).toUpperCase() }, b)
+        ({ color: colors[i % colors.length], join_code: b.join_code || DEFAULT_CODES[b.id] || String(b.id).toUpperCase(), ...b })
       );
       if (state.batches.length && !state.batches.some((b) => b.id === state.selectedBatchId)) {
         state.selectedBatchId = state.batches[0].id;
@@ -2342,7 +2342,7 @@
     }
     if (!Array.isArray(state.batches)) state.batches = [];
     const existingIdx = state.batches.findIndex((b) => b.id === found.id);
-    if (existingIdx >= 0) state.batches[existingIdx] = Object.assign(state.batches[existingIdx], found);
+    if (existingIdx >= 0) state.batches[existingIdx] = { ...state.batches[existingIdx], ...found };
     else state.batches.push(found);
     if (state.user) state.user.batch_id = found.id;
     state.selectedBatchId = found.id;
@@ -4807,7 +4807,7 @@
       localStream = null;
       for (const v of attempts) {
         try {
-          localStream = await navigator.mediaDevices.getUserMedia({ video: Object.assign({ facingMode: facing }, v), audio: audioOpts });
+          localStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, ...v }, audio: audioOpts });
           break;
         } catch (e) { lastErr = e; }
       }
