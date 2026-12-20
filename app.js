@@ -10,6 +10,173 @@
   const APP_BUILD_NUMBER = 0;
   const GUIDE_VIDEO_URL = "https://github.com/vargdesk/vargdesk-app/releases/latest/download/vargdesk-guide.mp4";
   const RATE_LIMIT_MAX = 100;
+
+  const VD_STRICT_EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,24}$/;
+  const VD_OBFUSCATION_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u00AD\u034F\u061C\u180E]/g;
+  const VD_CONTROL_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g;
+  const VD_NON_ASCII_RE = /[^\x00-\x7F]/g;
+  const VD_INJECTION_RE = /(?:<\s*\/?\s*(?:script|iframe|object|embed|svg|applet|meta|link|style|form|base)\b|javascript\s*:|vbscript\s*:|data\s*:\s*text\/html|on(?:error|load|click|mouseover|focus|blur|submit|change|input|keydown|keyup|pointerdown)\s*=|expression\s*\(|\{\{[\s\S]{1,120}\}\}|\$\{[\s\S]{1,120}\}|<%[\s\S]{1,120}%>|\bunion\s+(?:all\s+)?select\b|;\s*(?:drop|delete|alter|truncate|insert|update)\s+(?:table|from|into|database)\b|\bxp_cmdshell\b)/i;
+  const VD_DANGEROUS_EXT_RE = /\.(?:exe|bat|cmd|com|scr|pif|msi|vbs|vbe|js|jse|mjs|cjs|ts|ps1|psm1|sh|bash|zsh|php|php\d|phtml|py|pl|rb|jar|apk|dll|so|dylib|html|htm|xhtml|svg|xml|htaccess|env)(?:\.|$)/i;
+
+  function vdStripObfuscation(str) {
+    return String(str || "")
+      .normalize("NFKC")
+      .replace(VD_OBFUSCATION_RE, "")
+      .replace(VD_CONTROL_RE, "");
+  }
+
+  function vdCleanLowerEmail(raw) {
+    return vdStripObfuscation(raw)
+      .toLowerCase()
+      .replace(VD_NON_ASCII_RE, "")
+      .replace(/\s+/g, "");
+  }
+
+  function vdIsStrictLowerEmail(raw) {
+    const v = String(raw || "");
+    if (v.length < 5 || v.length > 254) return false;
+    if (/[A-Z]/.test(v)) return false;
+    if (!VD_STRICT_EMAIL_RE.test(v)) return false;
+    const parts = v.split("@");
+    if (parts.length !== 2) return false;
+    const [local, domain] = parts;
+    if (!local || local.length > 64 || local.startsWith(".") || local.endsWith(".") || local.includes("..")) return false;
+    if (!domain || domain.includes("..")) return false;
+    if (domain.split(".").some((l) => !l || l.startsWith("-") || l.endsWith("-"))) return false;
+    return true;
+  }
+
+  function vdIsEmailField(el) {
+    if (!el || el.tagName !== "INPUT") return false;
+    if (String(el.type || "").toLowerCase() === "email") return true;
+    const hint = (String(el.id || "") + " " + String(el.name || "")).toLowerCase();
+    return hint.includes("email");
+  }
+
+  function vdValidateUploadFile(file) {
+    if (!file) return { ok: true };
+    const name = String(file.name || "");
+    if (!name || name.length > 180) return { ok: false, error: "Invalid file name." };
+    if (name.replace(VD_OBFUSCATION_RE, "").replace(VD_CONTROL_RE, "") !== name) {
+      return { ok: false, error: "File name contains hidden or invalid characters." };
+    }
+    if (name.includes("..") || name.includes("/") || name.includes("\\")) {
+      return { ok: false, error: "Invalid path characters in file name." };
+    }
+    if (VD_DANGEROUS_EXT_RE.test(name)) {
+      return { ok: false, error: "Executable or script files are blocked for security." };
+    }
+    return { ok: true };
+  }
+
+  function vdShowInputAlert(message) {
+    const toastEl = document.getElementById("toast");
+    if (!toastEl) return;
+    toastEl.textContent = message;
+    toastEl.classList.remove("hidden");
+    clearTimeout(window.__vdSecToastTimer);
+    window.__vdSecToastTimer = setTimeout(() => toastEl.classList.add("hidden"), 3200);
+  }
+
+  function vdInitInputSecurity() {
+    if (window.__vdInputSecurityBound) return;
+    window.__vdInputSecurityBound = true;
+
+    document.addEventListener("input", (e) => {
+      const el = e.target;
+      if (!el || (el.tagName !== "INPUT" && el.tagName !== "TEXTAREA")) return;
+      const type = String(el.type || "").toLowerCase();
+      if (type === "file" || type === "checkbox" || type === "radio" || type === "range" || type === "color" || type === "date") return;
+
+      if (vdIsEmailField(el)) {
+        const cleaned = vdCleanLowerEmail(el.value);
+        if (cleaned !== el.value) {
+          const pos = el.selectionStart;
+          el.value = cleaned;
+          if (typeof pos === "number") {
+            const safePos = Math.min(pos, cleaned.length);
+            try { el.setSelectionRange(safePos, safePos); } catch {}
+          }
+        }
+        if (cleaned && !vdIsStrictLowerEmail(cleaned)) {
+          el.setCustomValidity("Enter a valid lowercase email address only.");
+        } else {
+          el.setCustomValidity("");
+        }
+        return;
+      }
+
+      if (type === "password") {
+        const strippedPwd = String(el.value || "").replace(VD_OBFUSCATION_RE, "").replace(VD_CONTROL_RE, "");
+        if (strippedPwd !== el.value) el.value = strippedPwd;
+        el.setCustomValidity("");
+        return;
+      }
+
+      const stripped = vdStripObfuscation(el.value);
+      if (stripped !== el.value) {
+        const pos = el.selectionStart;
+        el.value = stripped;
+        if (typeof pos === "number") {
+          const safePos = Math.min(pos, stripped.length);
+          try { el.setSelectionRange(safePos, safePos); } catch {}
+        }
+      }
+
+      if (VD_INJECTION_RE.test(el.value)) {
+        el.setCustomValidity("Suspicious code or script content is not allowed.");
+      } else {
+        el.setCustomValidity("");
+      }
+    }, true);
+
+    document.addEventListener("change", (e) => {
+      const el = e.target;
+      if (!el || el.tagName !== "INPUT" || String(el.type || "").toLowerCase() !== "file") return;
+      const files = Array.from(el.files || []);
+      for (const file of files) {
+        const res = vdValidateUploadFile(file);
+        if (!res.ok) {
+          el.value = "";
+          vdShowInputAlert(res.error);
+          e.stopImmediatePropagation();
+          return;
+        }
+      }
+    }, true);
+
+    document.addEventListener("submit", (e) => {
+      const form = e.target;
+      if (!form || !form.querySelectorAll) return;
+      const fields = form.querySelectorAll("input, textarea");
+      for (const el of fields) {
+        const type = String(el.type || "").toLowerCase();
+        if (type === "file" || type === "password" || type === "checkbox" || type === "radio") continue;
+        if (vdIsEmailField(el)) {
+          const cleaned = vdCleanLowerEmail(el.value);
+          el.value = cleaned;
+          if (cleaned && !vdIsStrictLowerEmail(cleaned)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            vdShowInputAlert("Enter a valid lowercase email address only.");
+            el.focus();
+            return;
+          }
+          continue;
+        }
+        el.value = vdStripObfuscation(el.value);
+        if (VD_INJECTION_RE.test(el.value)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          vdShowInputAlert("Suspicious code or script content was blocked.");
+          el.focus();
+          return;
+        }
+      }
+    }, true);
+  }
+  vdInitInputSecurity();
+
   const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
   const FEEDBACK_RL_MAX = 3;
   const FEEDBACK_RL_COOLDOWN_MS = 60 * 1000;
