@@ -1761,9 +1761,9 @@
     const coachEl = document.getElementById("header-coaching");
     if (coachEl) coachEl.textContent = isAdmin ? "Admin Control" : state.coachingName;
 
-    const navRec = document.getElementById("nav-btn-recordings");
+    const navSub = document.getElementById("nav-btn-subscription");
     const navAtt = document.getElementById("nav-btn-attendance");
-    if (navRec) navRec.classList.toggle("hidden", isAdmin);
+    if (navSub) navSub.classList.toggle("hidden", state.user.role !== "teacher" && state.user.role !== "admin");
     if (navAtt) navAtt.classList.toggle("hidden", state.user.role !== "teacher");
     updateNotifBadge();
   }
@@ -1947,6 +1947,7 @@
       vdSubState.error = err?.message || "Could not load live billing status.";
     } finally {
       vdSubState.loading = false;
+      if (typeof renderSubscriptionScreen === "function" && !document.getElementById("screen-subscription")?.classList.contains("hidden")) renderSubscriptionScreen();
       if (state.settingsTab === "subscription") renderSettingsContent();
     }
   }
@@ -1971,6 +1972,7 @@
 
   window.setSubCycle = function (cycle) {
     vdSubState.billingCycle = cycle === "yearly" ? "yearly" : "monthly";
+    if (!document.getElementById("screen-subscription")?.classList.contains("hidden")) renderSubscriptionScreen();
     if (state.settingsTab === "subscription") renderSettingsContent();
   };
 
@@ -2008,7 +2010,8 @@
             });
             vdSubState.current = { planId: v.planId, planName: v.planName, billingCycle: v.billingCycle || billingCycle, status: "active", txnId: v.txnId };
             vdSubState.loaded = true;
-            renderSettingsContent();
+            if (!document.getElementById("screen-subscription")?.classList.contains("hidden")) renderSubscriptionScreen();
+            else renderSettingsContent();
             const okBox = document.getElementById("vd-sub-msg");
             if (okBox) {
               okBox.textContent = v.planName + " plan is now active!";
@@ -2032,7 +2035,55 @@
     }
   };
 
-  function renderSubscriptionPanelHtml() {
+  function vdSubCheckIcon() {
+    return `<span class="vd-plan-check" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>`;
+  }
+
+  function vdSubPlanIcon(planId) {
+    if (planId === "plan_coaching") {
+      return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7l4.5 4 5.5-7 5.5 7L22 7l-2 12H4L2 7z"/><path d="M6 19h12"/></svg>`;
+    }
+    if (planId === "plan_pro") {
+      return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
+    }
+    return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`;
+  }
+
+  function vdSubPlanMeta(planId) {
+    if (planId === "plan_coaching") {
+      return {
+        tierClass: "is-executive",
+        tagline: "Built for growing coaching institutes & multi-batch academies.",
+        extras: [
+          "Multi-batch analytics & attendance exports",
+          "Priority WhatsApp & email onboarding support",
+          "Dedicated coaching branding & alerts"
+        ]
+      };
+    }
+    if (planId === "plan_pro") {
+      return {
+        tierClass: "is-popular",
+        tagline: "Everything independent teachers need to teach & grow faster.",
+        extras: [
+          "Smart attendance reports & CSV export",
+          "Unlimited assignments & instant alerts",
+          "Priority email support"
+        ]
+      };
+    }
+    return {
+      tierClass: "is-starter",
+      tagline: "Start running clean online batches with zero upfront cost.",
+      extras: [
+        "Live classrooms & join links",
+        "Student attendance tracking",
+        "Core homework & notices"
+      ]
+    };
+  }
+
+  function renderSubscriptionPanelHtml(isStandalone) {
     if (!vdSubState.loaded && !vdSubState.loading) {
       vdFetchSubscriptionPlans();
     }
@@ -2043,63 +2094,152 @@
     const curCycle = vdSubState.current?.billingCycle === "yearly" ? "yearly" : "monthly";
     const configured = Boolean(vdSubState.gateway?.configured);
     const modeLabel = String(vdSubState.gateway?.mode || "test").toUpperCase();
+
     const cards = plans.map((p) => {
+      const pid = String(p.id || "");
       const monthlyPrice = Number(p.monthlyPrice != null ? p.monthlyPrice : (p.price || 0));
       const annualPrice = Number(p.annualPrice != null ? p.annualPrice : (monthlyPrice > 0 ? Math.round(monthlyPrice * 12 * 0.8) : 0));
+      const regularYearly = monthlyPrice * 12;
       const isFree = monthlyPrice <= 0;
       const displayPrice = cycle === "yearly" ? annualPrice : monthlyPrice;
-      const savings = isFree ? 0 : Math.max(0, (monthlyPrice * 12) - annualPrice);
+      const savings = isFree ? 0 : Math.max(0, regularYearly - annualPrice);
       const eqMonthly = cycle === "yearly" && !isFree ? Math.round(annualPrice / 12) : monthlyPrice;
-      const isCurrent = String(p.id) === String(curId) && (isFree || curCycle === cycle);
-      const isPopular = p.id === "plan_pro" || String(p.badge || "").toLowerCase() === "popular";
-      const subLine = cycle === "yearly" && !isFree
-        ? `≈ ₹${eqMonthly.toLocaleString("en-IN")}/mo · Save ₹${savings.toLocaleString("en-IN")}/yr`
+      const isCurrent = pid === String(curId) && (isFree || curCycle === cycle);
+      const meta = vdSubPlanMeta(pid);
+      const badgeLabel = pid === "plan_pro" ? "Most Popular" : pid === "plan_coaching" ? "Best Value" : (p.badge || "Starter");
+      const featItems = [
+        `Up to <strong>${Number(p.maxBatches || 0)}</strong> active batches`,
+        `Up to <strong>${Number(p.maxStudents || 0)}</strong> enrolled students`,
+        ...meta.extras
+      ].map((item) => `<li>${vdSubCheckIcon()}<span>${item}</span></li>`).join("");
+
+      const ctaHtml = isCurrent
+        ? `<button type="button" class="vd-plan-btn is-active" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span>Current Plan</span></button>`
         : isFree
-          ? "Forever free for getting started"
-          : "Billed monthly · Switch anytime";
+          ? `<button type="button" class="vd-plan-btn is-ghost" disabled><span>Included Free</span></button>`
+          : `<button type="button" class="vd-plan-btn is-primary" onclick="startRazorpayCheckout('${escapeHtml(pid)}')"><span>Continue with ${escapeHtml(p.name)}</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>`;
+
       return `
-        <div class="vd-plan-card ${isPopular ? "is-popular" : ""} ${isCurrent ? "is-current" : ""}">
-          ${p.badge ? `<span class="vd-plan-badge">${escapeHtml(p.badge)}</span>` : ""}
-          <div class="vd-plan-name">${escapeHtml(p.name)}</div>
-          <div class="vd-plan-price">₹${displayPrice.toLocaleString("en-IN")}<span>/${cycle === "yearly" ? "year" : "month"}</span></div>
-          <div class="vd-plan-subprice">${escapeHtml(subLine)}</div>
-          <ul class="vd-plan-features">
-            <li>Up to ${Number(p.maxBatches || 0)} batches</li>
-            <li>Up to ${Number(p.maxStudents || 0)} students</li>
-            <li>Live classes &amp; attendance tracking</li>
-            <li>Assignments, recordings &amp; alerts</li>
-          </ul>
-          ${isCurrent
-            ? `<button type="button" class="vd-plan-btn is-active" disabled>Current Plan</button>`
-            : isFree
-              ? `<button type="button" class="vd-plan-btn" disabled>Included Free</button>`
-              : `<button type="button" class="vd-plan-btn is-primary" onclick="startRazorpayCheckout('${escapeHtml(p.id)}')">Pay ${cycle === "yearly" ? "Annually" : "Monthly"}</button>`
-          }
-        </div>
+        <article class="vd-plan-card ${meta.tierClass} ${isCurrent ? "is-current" : ""}">
+          ${badgeLabel ? `<div class="vd-plan-floating-badge">${escapeHtml(badgeLabel)}</div>` : ""}
+          <div class="vd-plan-card-top">
+            <div class="vd-plan-icon">${vdSubPlanIcon(pid)}</div>
+            <div>
+              <div class="vd-plan-name">${escapeHtml(p.name)}</div>
+              <p class="vd-plan-tagline">${escapeHtml(meta.tagline)}</p>
+            </div>
+          </div>
+
+          <div class="vd-plan-price-block">
+            ${cycle === "yearly" && !isFree ? `<div class="vd-plan-strike-row"><span class="vd-plan-strike">₹${regularYearly.toLocaleString("en-IN")}/yr</span><span class="vd-plan-save-tag">Save ₹${savings.toLocaleString("en-IN")}</span></div>` : `<div class="vd-plan-strike-row is-spacer">&nbsp;</div>`}
+            <div class="vd-plan-price">
+              <span class="vd-plan-currency">₹</span>${displayPrice.toLocaleString("en-IN")}
+              <span class="vd-plan-period">/${cycle === "yearly" ? "year" : "month"}</span>
+            </div>
+            <div class="vd-plan-subprice">${cycle === "yearly" && !isFree ? `Equivalent to ₹${eqMonthly.toLocaleString("en-IN")}/month · Billed annually` : isFree ? "Free forever · No card required" : "Billed monthly · Upgrade or switch anytime"}</div>
+          </div>
+
+          <div class="vd-plan-divider"></div>
+          <ul class="vd-plan-features">${featItems}</ul>
+          <div class="vd-plan-cta-wrap">${ctaHtml}</div>
+        </article>
       `;
     }).join("");
 
     return `
-      <div class="vd-sub-wrap">
-        <div class="vd-sub-head">
-          <div>
-            <h3>Teacher &amp; Coaching Plans</h3>
-            <p>Current plan: <strong>${escapeHtml(curName)}</strong>${curId !== "plan_free" ? ` (${curCycle === "yearly" ? "Annual" : "Monthly"})` : ""} · Secure checkout powered by <strong>Razorpay</strong> (UPI, Cards, Netbanking)</p>
+      <div class="vd-sub-page ${isStandalone ? "is-standalone" : ""}">
+        <section class="vd-sub-hero">
+          <div class="vd-sub-hero-glow" aria-hidden="true"></div>
+          <div class="vd-sub-hero-top">
+            <div class="vd-sub-hero-copy">
+              <div class="vd-sub-eyebrow">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7l4.5 4 5.5-7 5.5 7L22 7l-2 12H4L2 7z"/></svg>
+                <span>VargDesk Plans</span>
+              </div>
+              <h2 class="vd-sub-title">Built for serious teachers &amp; coaching institutes</h2>
+              <p class="vd-sub-subtitle">Run larger batches, automate attendance, and unlock priority support with transparent pricing.</p>
+            </div>
+            <div class="vd-sub-hero-status">
+              <div class="vd-sub-current-chip">
+                <span class="vd-sub-chip-label">Active Plan</span>
+                <strong>${escapeHtml(curName)}${curId !== "plan_free" ? ` · ${curCycle === "yearly" ? "Annual" : "Monthly"}` : ""}</strong>
+              </div>
+              <span class="vd-sub-pill ${configured ? "is-live" : "is-setup"}">
+                <span class="vd-sub-pill-dot"></span>${configured ? ("Razorpay " + modeLabel) : "Setup Pending"}
+              </span>
+            </div>
           </div>
-          <span class="vd-sub-pill ${configured ? "is-live" : "is-setup"}">${configured ? ("Razorpay " + modeLabel) : "Setup Pending"}</span>
-        </div>
-        <div class="vd-sub-toggle-row">
-          <div class="vd-sub-toggle" role="tablist" aria-label="Billing cycle">
-            <button type="button" class="vd-sub-toggle-btn ${cycle === "monthly" ? "is-active" : ""}" onclick="setSubCycle('monthly')">Monthly</button>
-            <button type="button" class="vd-sub-toggle-btn ${cycle === "yearly" ? "is-active" : ""}" onclick="setSubCycle('yearly')">Annually <span class="vd-save-chip">Save 20%</span></button>
+
+          <div class="vd-sub-toggle-row">
+            <div class="vd-sub-toggle" role="tablist" aria-label="Billing cycle">
+              <button type="button" class="vd-sub-toggle-btn ${cycle === "monthly" ? "is-active" : ""}" onclick="setSubCycle('monthly')">Monthly</button>
+              <button type="button" class="vd-sub-toggle-btn ${cycle === "yearly" ? "is-active" : ""}" onclick="setSubCycle('yearly')">Annually <span class="vd-save-chip">Save 20%</span></button>
+            </div>
           </div>
-        </div>
+        </section>
+
         <div id="vd-sub-msg" class="vd-sub-msg ${vdSubState.error ? "is-err" : "hidden"}">${escapeHtml(vdSubState.error || "")}</div>
+
         <div class="vd-plan-grid">${cards}</div>
-        ${!configured ? `<div class="vd-sub-note">To enable checkout, add <code>RAZORPAY_KEY_ID</code> and <code>RAZORPAY_KEY_SECRET</code> in Render Environment Variables (start with Test Mode keys <code>rzp_test_...</code>).</div>` : ""}
+
+        <div class="vd-sub-trust">
+          <div class="vd-sub-trust-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span>256-bit SSL via Razorpay</span>
+          </div>
+          <div class="vd-sub-trust-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+            <span>UPI · Cards · Netbanking</span>
+          </div>
+          <div class="vd-sub-trust-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span>Instant plan activation</span>
+          </div>
+          <div class="vd-sub-trust-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            <span>Switch cycle anytime</span>
+          </div>
+        </div>
+
+        <div class="vd-sub-guarantees">
+          <div class="vd-sub-g-card">
+            <h4>No hidden charges</h4>
+            <p>All plan prices are server-verified before Razorpay checkout opens.</p>
+          </div>
+          <div class="vd-sub-g-card">
+            <h4>Safe teacher-only billing</h4>
+            <p>Students never see subscription prompts—only teachers and institute admins.</p>
+          </div>
+          <div class="vd-sub-g-card">
+            <h4>Priority support</h4>
+            <p>Get fast help with batch setup, attendance reports, and institute onboarding.</p>
+          </div>
+        </div>
+
+        ${!configured ? `<div class="vd-sub-note"><strong>Razorpay setup pending:</strong> Add <code>RAZORPAY_KEY_ID</code> and <code>RAZORPAY_KEY_SECRET</code> in Render Environment Variables to enable live checkout.</div>` : ""}
       </div>
     `;
   }
+
+  function renderSubscriptionScreen() {
+    const el = document.getElementById("screen-subscription");
+    if (!el) return;
+    el.innerHTML = renderSubscriptionPanelHtml(true);
+  }
+
+  window.openSubscription = function (ev) {
+    if (!state.user || (state.user.role !== "teacher" && state.user.role !== "admin")) {
+      return window.goHome ? window.goHome(ev) : undefined;
+    }
+    if (!checkRateLimit("opening plans")) return;
+    runTransition(() => {
+      updateHeader();
+      setActiveDock("nav-btn-subscription");
+      showOnlyScreen("screen-subscription");
+      renderSubscriptionScreen();
+      if (!vdSubState.loaded && !vdSubState.loading) vdFetchSubscriptionPlans();
+    }, ev, false, false);
+  };
 
   window.openNotificationCenter = async function (ev) {
     if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
@@ -2219,7 +2359,7 @@
   }
 
   function showOnlyScreen(screenId) {
-    ["screen-auth", "screen-home", "screen-batch", "screen-recordings", "screen-settings"].forEach((id) => {
+    ["screen-auth", "screen-home", "screen-batch", "screen-subscription", "screen-settings"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.classList.toggle("hidden", id !== screenId);
     });
@@ -3199,7 +3339,7 @@
 
   function runFrontendBugChecks() {
     const localIssues = [];
-    const requiredIds = ["screen-auth", "screen-home", "screen-batch", "screen-recordings", "screen-settings", "live-window"];
+    const requiredIds = ["screen-auth", "screen-home", "screen-batch", "screen-subscription", "screen-settings", "live-window"];
     const missingIds = requiredIds.filter((id) => !document.getElementById(id));
     if (missingIds.length) {
       localIssues.push({
@@ -4870,7 +5010,7 @@
     let panelHtml = "";
 
     if (tab === "subscription" && (state.user?.role === "teacher" || state.user?.role === "admin")) {
-      panelHtml = renderSubscriptionPanelHtml();
+      panelHtml = renderSubscriptionPanelHtml(false);
     } else if (tab === "appearance") {
       panelHtml = `
         <div class="card">
@@ -5171,7 +5311,7 @@
     liveBtn: () => document.querySelector('#screen-home button[onclick^="openLiveWindow"]'),
     joinCard: () => document.getElementById("join-batch-code-input")?.closest(".card"),
     firstBatch: () => document.querySelector("#screen-home .batch-grid .batch-card"),
-    navRecordings: () => document.getElementById("nav-btn-recordings"),
+    navSubscription: () => document.getElementById("nav-btn-subscription"),
     navAttendance: () => document.getElementById("nav-btn-attendance"),
     navSettings: () => document.getElementById("nav-btn-settings"),
     adminStats: () => document.querySelector("#screen-home .stats-row"),
@@ -7626,17 +7766,7 @@
   };
 
   window.openRecordings = function (ev) {
-    if (!state.user) { renderAuthScreen(); return; }
-    if (!checkRateLimit("opening recordings")) return;
-    runTransition(() => {
-      updateHeader();
-      setActiveDock("nav-btn-recordings");
-      showOnlyScreen("screen-recordings");
-      renderRecordingsContent();
-    }, ev, false, false);
-    syncRecordings().then((ok) => {
-      if (ok && !document.getElementById("screen-recordings")?.classList.contains("hidden")) renderRecordingsContent();
-    });
+    if (typeof window.goHome === "function") window.goHome(ev);
   };
 
   function safeHttpUrl(u) {

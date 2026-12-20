@@ -21,7 +21,7 @@
     <link rel="icon" type="image/png" sizes="48x48" href="/logo.png">
     <link rel="icon" type="image/png" sizes="192x192" href="/logo.png">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="style.css?v=34">
+    <link rel="stylesheet" href="style.css?v=35">
 </head>
 
 <body>
@@ -60,13 +60,14 @@
                     <span>Batches</span>
                 </button>
 
-                <button id="nav-btn-recordings" type="button" class="dock-nav-item" onclick="openRecordings(event)">
+                <button id="nav-btn-subscription" type="button" class="dock-nav-item hidden" onclick="openSubscription(event)"
+                    title="Plans &amp; Billing" aria-label="Plans &amp; Billing">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                         stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="10" />
-                        <polygon points="10 8 16 12 10 16 10 8" />
+                        <path d="M2 7l4.5 4 5.5-7 5.5 7L22 7l-2 12H4L2 7z" />
+                        <path d="M6 19h12" />
                     </svg>
-                    <span>Recordings</span>
+                    <span>Plans</span>
                 </button>
 
                 <button id="nav-btn-attendance" type="button" class="dock-nav-item"
@@ -113,7 +114,7 @@
         <section id="screen-auth"><h1 class="sr-only">VargDesk — Online Classroom, Attendance &amp; Live Teaching App</h1></section>
         <section id="screen-home" class="hidden"></section>
         <section id="screen-batch" class="hidden"></section>
-        <section id="screen-recordings" class="hidden"></section>
+        <section id="screen-subscription" class="hidden"></section>
         <section id="screen-settings" class="hidden"></section>
     </main>
 
@@ -726,7 +727,7 @@
 <div id="toast" class="toast hidden"></div>
 
     <script src="nanotransition.js?v=2"></script>
-    <script src="app.js?v=44"></script>
+    <script src="app.js?v=45"></script>
 </body>
 
 </html>
