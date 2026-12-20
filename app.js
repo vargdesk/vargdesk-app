@@ -1311,6 +1311,65 @@
     if (w) w.classList.toggle("hidden", !on);
   }
 
+
+  function vdPlayLoginArrowTransition(btn, onNextPanel) {
+    const reduced = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    if (reduced || !btn) {
+      onNextPanel && onNextPanel();
+      return;
+    }
+    const existing = document.getElementById("vd-login-portal");
+    if (existing) existing.remove();
+
+    const rect = btn.getBoundingClientRect();
+    const startX = rect.left + rect.width * 0.5;
+    const startY = rect.top + rect.height * 0.5;
+    const edgeX = window.innerWidth - 18;
+    const dx = Math.max(80, edgeX - startX);
+
+    btn.classList.add("is-launching");
+
+    const portal = document.createElement("div");
+    portal.id = "vd-login-portal";
+    portal.className = "vd-login-portal";
+    portal.setAttribute("aria-hidden", "true");
+    portal.innerHTML =
+      '<div class="vd-portal-curtain"></div>' +
+      '<div class="vd-portal-trail"></div>' +
+      '<div class="vd-portal-dart">' +
+      '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>' +
+      '</svg>' +
+      '</div>';
+
+    const dart = portal.querySelector(".vd-portal-dart");
+    const trail = portal.querySelector(".vd-portal-trail");
+    dart.style.left = startX + "px";
+    dart.style.top = startY + "px";
+    trail.style.left = startX + "px";
+    trail.style.top = startY + "px";
+    trail.style.setProperty("--vd-trail-w", dx + "px");
+    dart.style.setProperty("--vd-dart-dx", dx + "px");
+
+    document.body.appendChild(portal);
+    void portal.offsetWidth;
+    portal.classList.add("stage-shoot");
+
+    setTimeout(() => {
+      portal.classList.add("stage-merge");
+    }, 340);
+
+    setTimeout(() => {
+      onNextPanel && onNextPanel();
+      btn.classList.remove("is-launching");
+      portal.classList.add("stage-reveal");
+    }, 640);
+
+    setTimeout(() => {
+      portal.remove();
+    }, 1180);
+  }
+
   function vdSyncWaves(mode, intro) {
     const w = vdEnsureWaves();
     ["login", "signup", "forgot"].forEach((m) => w.classList.toggle("m-" + m, m === mode));
@@ -2011,8 +2070,11 @@
               ` : ""}
 
               <div id="auth-inline-error" class="hidden" style="font-size:12.5px;color:var(--brick);background:var(--brick-soft);padding:8px 10px;border-radius:6px;text-align:center;"></div>
-              <button type="submit" id="auth-submit-btn" class="vd-ig-btn">
-                ${admin2faSession ? "Verify & Sign In" : (isForgot ? "Reset Password" : isSignup ? "Sign up" : "Log in")}
+              <button type="submit" id="auth-submit-btn" class="vd-ig-btn vd-ig-btn-launch">
+                <span class="vd-btn-label">${admin2faSession ? "Verify & Sign In" : (isForgot ? "Reset Password" : isSignup ? "Sign up" : "Log in")}</span>
+                <span class="vd-btn-arrow" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+                </span>
               </button>
 
               ${admin2faSession ? `
@@ -2350,8 +2412,11 @@
             saveState();
             await syncFromBackend();
             tourLoginFlag = true;
-            goHome();
-            if (state.needsCoachingSetup) openCoachingSetupModal();
+            const launchBtn = document.getElementById("auth-submit-btn");
+            vdPlayLoginArrowTransition(launchBtn, () => {
+              goHome();
+              if (state.needsCoachingSetup) openCoachingSetupModal();
+            });
           } else {
             if (!otp) { showToast("Please enter the OTP to verify your " + contactChannel + "."); return; }
             const name = (document.getElementById("auth-name")?.value || "").trim();
