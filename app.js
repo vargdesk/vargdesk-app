@@ -1927,7 +1927,7 @@
   function getDefaultTeacherPlans() {
     return [
       { id: "plan_free", name: "Free", price: 0, cycle: "monthly", maxBatches: 2, maxStudents: 30, badge: "Starter" },
-      { id: "plan_pro", name: "Pro Teacher", price: 499, monthlyPrice: 499, annualPrice: 4790, annualMonthlyEquivalent: 399, discountPercent: 20, cycle: "monthly", maxBatches: 10, maxStudents: 250, badge: "Popular" },
+      { id: "plan_pro", name: "Pro Teacher", price: 499, monthlyPrice: 499, annualPrice: 4790, annualMonthlyEquivalent: 399, discountPercent: 20, cycle: "monthly", maxBatches: 10, maxStudents: 500, badge: "Popular" },
       { id: "plan_coaching", name: "Coaching Plus", price: 1299, monthlyPrice: 1299, annualPrice: 12470, annualMonthlyEquivalent: 1039, discountPercent: 20, cycle: "monthly", maxBatches: 50, maxStudents: 1500, badge: "Best Value" }
     ];
   }
