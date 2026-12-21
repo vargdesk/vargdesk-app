@@ -5297,12 +5297,12 @@
             </div>
           </div>
 
-          <div class="setting-row">
+          ${state.user.role !== "admin" ? `<div class="setting-row">
             <div><strong>App Roadmap Tour</strong><div style="font-size:12px;color:var(--muted);">Show the feature roadmap after every login and after app updates</div></div>
             <div class="toggle-track ${state.tourEnabled !== false ? "on" : ""}" onclick="toggleAppTour()"><div class="toggle-thumb"></div></div>
-          </div>
+          </div>` : ""}
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
-            <button type="button" class="btn-outline btn-sm" onclick="replayAppTour()">Replay Roadmap</button>
+            ${state.user.role !== "admin" ? `<button type="button" class="btn-outline btn-sm" onclick="replayAppTour()">Replay Roadmap</button>` : ""}
             <button type="button" class="btn-outline btn-sm" onclick="openVideoGuide()">Watch App Overview &amp; Install Guide</button>
             <button type="button" class="btn-outline btn-sm" onclick="checkForAppUpdate(true)">Check for Updates</button>
           </div>
@@ -5724,7 +5724,7 @@
   }
 
   function startTour() {
-    if (tourActive || !state.user) return;
+    if (tourActive || !state.user || state.user.role === "admin") return;
     const firstName = String(state.user.name || "").trim().split(/\s+/)[0] || "";
     tourSteps = buildTourSteps(state.user.role, firstName);
     tourStepIndex = 0;
@@ -5755,10 +5755,105 @@
     saveState();
   }
 
+  async function computeAdminUpdateSummary() {
+    try {
+      const [compRes, bugRes, notifRes] = await Promise.allSettled([
+        apiFetch("/api/admin/complaints"),
+        apiFetch("/api/admin/bugs"),
+        apiFetch("/api/admin/notifications")
+      ]);
+      const parts = [];
+      let total = 0;
+      if (compRes.status === "fulfilled" && Array.isArray(compRes.value?.complaints)) {
+        adminDataCache.complaints = compRes.value.complaints;
+      }
+      const openComplaints = (Array.isArray(adminDataCache.complaints) ? adminDataCache.complaints : [])
+        .filter((c) => c && String(c.status || "open").toLowerCase() !== "resolved").length;
+      if (openComplaints > 0) {
+        total += openComplaints;
+        parts.push(`${openComplaints} complaint${openComplaints === 1 ? "" : "s"}`);
+      }
+      if (bugRes.status === "fulfilled" && Array.isArray(bugRes.value?.bugs)) {
+        adminBugs = bugRes.value.bugs;
+      }
+      const localBugs = typeof runFrontendBugChecks === "function" ? runFrontendBugChecks() : [];
+      const allBugs = (Array.isArray(adminBugs) ? adminBugs : [])
+        .concat(localBugs.filter((lb) => !(Array.isArray(adminBugs) ? adminBugs : []).some((b) => b.title === lb.title)));
+      if (allBugs.length > 0) {
+        total += allBugs.length;
+        parts.push(`${allBugs.length} bug${allBugs.length === 1 ? "" : "s"}`);
+      }
+      if (notifRes.status === "fulfilled" && Array.isArray(notifRes.value?.notifications)) {
+        adminDataCache.notifications = notifRes.value.notifications;
+      }
+      const unreadIds = typeof getReadNotifIds === "function" ? getReadNotifIds() : new Set();
+      const unreadNotifs = (Array.isArray(adminDataCache.notifications) ? adminDataCache.notifications : [])
+        .filter((n) => n && n.id && !unreadIds.has(String(n.id))).length;
+      if (unreadNotifs > 0) {
+        total += unreadNotifs;
+        parts.push(`${unreadNotifs} alert${unreadNotifs === 1 ? "" : "s"}`);
+      }
+      return { total, summary: parts.join(" · ") };
+    } catch (e) {
+      return { total: 0, summary: "" };
+    }
+  }
+
+  window.closeAdminWelcome = function () {
+    const el = document.getElementById("vd-admin-welcome-overlay");
+    if (!el) return;
+    el.classList.remove("is-open");
+    setTimeout(() => el.remove(), 220);
+  };
+
+  async function showAdminWelcomeMessage() {
+    if (!state.user || state.user.role !== "admin") return;
+    document.getElementById("vd-admin-welcome-overlay")?.remove();
+    const overlay = document.createElement("div");
+    overlay.id = "vd-admin-welcome-overlay";
+    overlay.className = "vd-admin-welcome-overlay";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.onclick = (e) => { if (e.target === overlay) closeAdminWelcome(); };
+    overlay.innerHTML = `
+      <div class="vd-admin-welcome-card">
+        <div class="vd-admin-welcome-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </div>
+        <h2 class="vd-admin-welcome-title">Welcome Admin</h2>
+        <p id="vd-admin-welcome-phrase" class="vd-admin-welcome-phrase">Checking updates...</p>
+        <div id="vd-admin-welcome-meta" class="vd-admin-welcome-meta hidden"></div>
+        <button type="button" class="vd-admin-welcome-btn" onclick="closeAdminWelcome()">Continue</button>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    requestAnimationFrame(() => overlay.classList.add("is-open"));
+    const info = await computeAdminUpdateSummary();
+    const phraseEl = document.getElementById("vd-admin-welcome-phrase");
+    const metaEl = document.getElementById("vd-admin-welcome-meta");
+    if (!phraseEl) return;
+    if (info.total > 0) {
+      phraseEl.textContent = "You have updates";
+      phraseEl.classList.add("has-updates");
+      if (metaEl && info.summary) {
+        metaEl.textContent = info.summary;
+        metaEl.classList.remove("hidden");
+      }
+    } else {
+      phraseEl.textContent = "No updates for now";
+      phraseEl.classList.add("no-updates");
+    }
+  }
+
   function maybeStartTour() {
     const login = tourLoginFlag;
     tourLoginFlag = false;
-    if (tourActive || !state.user || state.tourEnabled === false) return;
+    if (!state.user) return;
+    if (state.user.role === "admin") {
+      if (login) showAdminWelcomeMessage();
+      return;
+    }
+    if (tourActive || state.tourEnabled === false) return;
     if (isAppOffline) { tourLoginFlag = login; return; }
     if (login || (state.tourSeenVersion || 0) < TOUR_VERSION) startTour();
   }
@@ -5781,12 +5876,13 @@
   };
   window.skipAppTour = function () { if (tourActive) closeTour(); };
   window.replayAppTour = function () {
-    if (tourActive) return;
+    if (tourActive || state.user?.role === 'admin') return;
 
     window.goHome();
     setTimeout(startTour, 700);
   };
   window.toggleAppTour = function () {
+    if (state.user?.role === 'admin') return;
     state.tourEnabled = state.tourEnabled === false;
     saveState();
     renderSettingsContent();

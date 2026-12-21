@@ -7763,3 +7763,124 @@ body.dark .vd-otp-box {
 body.dark .vd-otp-box:focus {
   box-shadow: 0 0 0 3.5px rgba(197, 139, 42, 0.28), 0 10px 22px rgba(0, 0, 0, 0.36);
 }
+
+.vd-admin-welcome-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10150;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(14, 24, 38, 0.48);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.vd-admin-welcome-overlay.is-open {
+  opacity: 1;
+}
+
+.vd-admin-welcome-card {
+  width: 100%;
+  max-width: 360px;
+  padding: 30px 26px 24px;
+  border-radius: 22px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 24px 54px rgba(14, 26, 42, 0.28);
+  text-align: center;
+  transform: translateY(10px) scale(0.97);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vd-admin-welcome-overlay.is-open .vd-admin-welcome-card {
+  transform: translateY(0) scale(1);
+}
+
+.vd-admin-welcome-icon {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 14px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: rgba(27, 47, 73, 0.1);
+  color: #1b2f49;
+}
+
+.vd-admin-welcome-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.vd-admin-welcome-phrase {
+  margin: 8px 0 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.vd-admin-welcome-phrase.has-updates {
+  color: #b57b1b;
+}
+
+.vd-admin-welcome-phrase.no-updates {
+  color: var(--muted);
+}
+
+.vd-admin-welcome-meta {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(197, 139, 42, 0.12);
+  color: #8f6116;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.vd-admin-welcome-btn {
+  margin-top: 22px;
+  width: 100%;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: #1b2f49;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.vd-admin-welcome-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+body.dark .vd-admin-welcome-card {
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 26px 56px rgba(0, 0, 0, 0.48);
+}
+
+body.dark .vd-admin-welcome-icon {
+  background: rgba(197, 139, 42, 0.18);
+  color: #f3c978;
+}
+
+body.dark .vd-admin-welcome-phrase.has-updates {
+  color: #f3c978;
+}
+
+body.dark .vd-admin-welcome-meta {
+  background: rgba(197, 139, 42, 0.18);
+  color: #f3c978;
+}
+
+body.dark .vd-admin-welcome-btn {
+  background: #c58b2a;
+  color: #142336;
+}
