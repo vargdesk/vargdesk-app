@@ -7386,3 +7386,380 @@ body.dark .settings-group-list {
     gap: 14px;
   }
 }
+
+.vd-plan-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vd-plan-detail-link {
+  width: 100%;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: color 0.16s ease, background 0.16s ease;
+}
+
+.vd-plan-detail-link:hover {
+  color: var(--text);
+  background: rgba(27, 47, 73, 0.05);
+}
+
+.vd-plan-card.is-executive .vd-plan-detail-link {
+  color: rgba(220, 232, 244, 0.78);
+}
+
+.vd-plan-card.is-executive .vd-plan-detail-link:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.vd-pd-page {
+  gap: 28px;
+}
+
+.vd-pd-topbar {
+  display: flex;
+  align-items: center;
+}
+
+.vd-pd-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 9px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+
+.vd-pd-back:hover {
+  background: var(--bg-subtle);
+  transform: translateX(-2px);
+}
+
+.vd-pd-layout {
+  display: grid;
+  grid-template-columns: minmax(290px, 370px) minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+
+.vd-pd-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 32px;
+  border-radius: 24px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 28px rgba(15, 27, 45, 0.05);
+}
+
+.vd-pd-summary.is-executive {
+  background: linear-gradient(160deg, #142336 0%, #203755 100%);
+  border-color: rgba(243, 201, 120, 0.25);
+  color: #ffffff;
+  box-shadow: 0 20px 44px rgba(14, 26, 42, 0.24);
+}
+
+.vd-pd-title {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--text);
+}
+
+.vd-pd-summary.is-executive .vd-pd-title {
+  color: #ffffff;
+}
+
+.vd-pd-audience {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.vd-pd-summary.is-executive .vd-pd-audience {
+  color: rgba(220, 232, 244, 0.78);
+}
+
+.vd-pd-toggle {
+  margin-top: 0;
+  align-self: flex-start;
+}
+
+.vd-pd-summary.is-executive .vd-pd-toggle {
+  background: rgba(10, 20, 32, 0.4);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.vd-pd-summary.is-executive .vd-pd-toggle .vd-sub-toggle-btn {
+  color: rgba(220, 232, 244, 0.8);
+}
+
+.vd-pd-summary.is-executive .vd-pd-toggle .vd-sub-toggle-btn.is-active {
+  background: #c58b2a;
+  color: #142336;
+}
+
+.vd-pd-price-box .vd-plan-price {
+  margin-top: 0;
+}
+
+.vd-pd-summary.is-executive .vd-plan-price {
+  color: #ffffff;
+}
+
+.vd-pd-summary.is-executive .vd-plan-period,
+.vd-pd-summary.is-executive .vd-plan-subprice {
+  color: rgba(220, 232, 244, 0.74);
+}
+
+.vd-pd-summary.is-executive .vd-plan-btn.is-primary {
+  background: #c58b2a;
+  color: #142336;
+}
+
+.vd-pd-specs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.vd-pd-summary.is-executive .vd-pd-specs {
+  border-top-color: rgba(255, 255, 255, 0.12);
+}
+
+.vd-pd-spec-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.vd-pd-spec-line span {
+  color: var(--muted);
+}
+
+.vd-pd-spec-line strong {
+  color: var(--text);
+  font-weight: 700;
+  text-align: right;
+}
+
+.vd-pd-summary.is-executive .vd-pd-spec-line span {
+  color: rgba(220, 232, 244, 0.7);
+}
+
+.vd-pd-summary.is-executive .vd-pd-spec-line strong {
+  color: #ffffff;
+}
+
+.vd-pd-details {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.vd-pd-section {
+  padding: 26px 28px;
+  border-radius: 22px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+}
+
+.vd-pd-section-title {
+  margin: 0 0 14px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.vd-pd-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.vd-pd-row {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.vd-pd-row:first-child {
+  border-top: 0;
+  padding-top: 4px;
+}
+
+.vd-pd-row:last-child {
+  padding-bottom: 2px;
+}
+
+.vd-pd-row-label {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.vd-pd-row-val {
+  color: var(--muted);
+}
+
+body.dark .vd-pd-summary:not(.is-executive),
+body.dark .vd-pd-section,
+body.dark .vd-pd-back {
+  border-color: rgba(255, 255, 255, 0.11);
+}
+
+body.dark .vd-plan-detail-link:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+@media (max-width: 900px) {
+  .vd-pd-layout {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+  .vd-pd-summary,
+  .vd-pd-section {
+    padding: 24px 20px;
+  }
+  .vd-pd-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+
+html.vd-theme-vt::view-transition-old(root),
+html.vd-theme-vt::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html.vd-theme-vt::view-transition-old(root) {
+  z-index: 1;
+}
+
+html.vd-theme-vt::view-transition-new(root) {
+  z-index: 2;
+}
+
+.card,
+.vd-plan-card,
+.vd-pd-summary,
+.vd-pd-section,
+.settings-group-list {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82), 0 1px 2px rgba(20, 35, 54, 0.04), 0 10px 26px rgba(20, 35, 54, 0.06);
+}
+
+.vd-plan-card.is-executive,
+.vd-pd-summary.is-executive {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 22px 46px rgba(14, 26, 42, 0.28);
+}
+
+.auth-input-wrap input,
+input[type="email"],
+input[type="password"],
+input[type="text"]:not(.vd-otp-box),
+textarea {
+  box-shadow: inset 0 1.5px 3px rgba(20, 35, 54, 0.055);
+  transition: border-color 0.2s ease, box-shadow 0.22s ease, background-color 0.2s ease, transform 0.18s ease;
+}
+
+.auth-input-wrap input:focus,
+input[type="email"]:focus,
+input[type="password"]:focus,
+input[type="text"]:not(.vd-otp-box):focus,
+textarea:focus {
+  box-shadow: inset 0 1px 2px rgba(20, 35, 54, 0.03), 0 0 0 3.5px rgba(44, 74, 110, 0.14);
+}
+
+.vd-otp-box {
+  box-shadow: inset 0 2px 4px rgba(20, 35, 54, 0.07), 0 1px 0 rgba(255, 255, 255, 0.8);
+  transition: border-color 0.2s ease, box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+}
+
+.vd-otp-box:focus {
+  transform: translateY(-2px);
+  box-shadow: 0 0 0 3.5px rgba(197, 139, 42, 0.22), 0 8px 18px rgba(20, 35, 54, 0.1);
+}
+
+.vd-otp-box.is-filled {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 4px 12px rgba(20, 35, 54, 0.08);
+}
+
+.btn-primary,
+.vd-plan-btn.is-primary {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 18px rgba(20, 35, 54, 0.2);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, filter 0.18s ease;
+}
+
+.btn-primary:active,
+.vd-plan-btn.is-primary:active {
+  transform: translateY(1px) scale(0.99);
+}
+
+.toggle-track {
+  box-shadow: inset 0 1.5px 4px rgba(20, 35, 54, 0.18);
+  transition: background-color 0.26s ease, box-shadow 0.26s ease;
+}
+
+.toggle-thumb {
+  box-shadow: 0 2px 6px rgba(14, 26, 42, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.dark .card,
+body.dark .vd-plan-card:not(.is-executive),
+body.dark .vd-pd-summary:not(.is-executive),
+body.dark .vd-pd-section,
+body.dark .settings-group-list {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 14px 32px rgba(0, 0, 0, 0.32);
+}
+
+body.dark .auth-input-wrap input,
+body.dark input[type="email"],
+body.dark input[type="password"],
+body.dark input[type="text"]:not(.vd-otp-box),
+body.dark textarea {
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.36);
+}
+
+body.dark .auth-input-wrap input:focus,
+body.dark input[type="email"]:focus,
+body.dark input[type="password"]:focus,
+body.dark input[type="text"]:not(.vd-otp-box):focus,
+body.dark textarea:focus {
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28), 0 0 0 3.5px rgba(197, 139, 42, 0.24);
+}
+
+body.dark .vd-otp-box {
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.42), 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+body.dark .vd-otp-box:focus {
+  box-shadow: 0 0 0 3.5px rgba(197, 139, 42, 0.28), 0 10px 22px rgba(0, 0, 0, 0.36);
+}

@@ -1922,7 +1922,7 @@
   }
 
 
-  let vdSubState = { loaded: false, plans: [], current: null, gateway: null, error: "", loading: false , billingCycle: "monthly" };
+  let vdSubState = { loaded: false, plans: [], current: null, gateway: null, error: "", loading: false , billingCycle: "monthly" , detailPlanId: "" };
 
   function getDefaultTeacherPlans() {
     return [
@@ -1974,6 +1974,24 @@
     vdSubState.billingCycle = cycle === "yearly" ? "yearly" : "monthly";
     if (!document.getElementById("screen-subscription")?.classList.contains("hidden")) renderSubscriptionScreen();
     if (state.settingsTab === "subscription") renderSettingsContent();
+  };
+
+  window.openPlanDetails = function (planId, ev) {
+    vdSubState.detailPlanId = String(planId || "");
+    runTransition(() => {
+      if (!document.getElementById("screen-subscription")?.classList.contains("hidden")) renderSubscriptionScreen();
+      if (state.settingsTab === "subscription") renderSettingsContent();
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }, ev, false, false);
+  };
+
+  window.closePlanDetails = function (ev) {
+    vdSubState.detailPlanId = "";
+    runTransition(() => {
+      if (!document.getElementById("screen-subscription")?.classList.contains("hidden")) renderSubscriptionScreen();
+      if (state.settingsTab === "subscription") renderSettingsContent();
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }, ev, false, false);
   };
 
   window.startRazorpayCheckout = async function (planId) {
@@ -2114,11 +2132,215 @@
     };
   }
 
+  function vdPlanDetailSpec(planId) {
+    if (planId === "plan_coaching") {
+      return {
+        audience: "For established coaching institutes running multiple batches and large student rosters.",
+        sections: [
+          {
+            title: "Classrooms & Capacity",
+            rows: [
+              ["Active batches", "Up to 50 batches across your institute"],
+              ["Total students", "Up to 1,500 unique students across all batches"],
+              ["Live classes", "Unlimited scheduled and instant live sessions"],
+              ["Batch join codes", "Unique join codes with automatic seat counting"]
+            ]
+          },
+          {
+            title: "Attendance & Operations",
+            rows: [
+              ["Attendance tracking", "Live session presence and distraction monitoring"],
+              ["Exports & reports", "CSV attendance exports for institute records"],
+              ["Assignments & notices", "Batch-wide homework, links, and alerts"]
+            ]
+          },
+          {
+            title: "Support & Reliability",
+            rows: [
+              ["Support channel", "Priority email and onboarding assistance"],
+              ["Security", "Server-verified billing and role-based access"]
+            ]
+          }
+        ]
+      };
+    }
+    if (planId === "plan_pro") {
+      return {
+        audience: "For independent teachers managing regular online batches who need room to grow.",
+        sections: [
+          {
+            title: "Classrooms & Capacity",
+            rows: [
+              ["Active batches", "Up to 10 batches"],
+              ["Total students", "Up to 500 unique students across all batches"],
+              ["Live classes", "Scheduled and instant live classrooms"],
+              ["Batch join codes", "One-tap join codes with automatic limit checks"]
+            ]
+          },
+          {
+            title: "Attendance & Operations",
+            rows: [
+              ["Attendance tracking", "Live presence logs per session"],
+              ["Exports & reports", "Attendance history and downloadable reports"],
+              ["Assignments & notices", "Homework, attachments, and student alerts"]
+            ]
+          },
+          {
+            title: "Support & Reliability",
+            rows: [
+              ["Support channel", "Priority email support"],
+              ["Security", "Server-verified billing and role-based access"]
+            ]
+          }
+        ]
+      };
+    }
+    return {
+      audience: "For individual educators getting started with online batches and attendance tracking.",
+      sections: [
+        {
+          title: "Classrooms & Capacity",
+          rows: [
+            ["Active batches", "Up to 2 batches"],
+            ["Total students", "Up to 30 unique students across all batches"],
+            ["Live classes", "Core live classroom hosting"],
+            ["Batch join codes", "Simple join codes for quick onboarding"]
+          ]
+        },
+        {
+          title: "Attendance & Operations",
+          rows: [
+            ["Attendance tracking", "Basic session attendance logs"],
+            ["Assignments & notices", "Post homework and class updates"]
+          ]
+        },
+        {
+          title: "Support & Reliability",
+          rows: [
+            ["Support channel", "Standard email support"],
+            ["Upgrades", "Upgrade anytime without losing batch data"]
+          ]
+        }
+      ]
+    };
+  }
+
+  function renderPlanDetailViewHtml(plan, isStandalone) {
+    const pid = String(plan.id || "");
+    const cycle = vdSubState.billingCycle === "yearly" ? "yearly" : "monthly";
+    const curId = vdSubState.current?.planId || "plan_free";
+    const curCycle = vdSubState.current?.billingCycle === "yearly" ? "yearly" : "monthly";
+    const monthlyPrice = Number(plan.monthlyPrice != null ? plan.monthlyPrice : (plan.price || 0));
+    const annualPrice = Number(plan.annualPrice != null ? plan.annualPrice : (monthlyPrice > 0 ? Math.round(monthlyPrice * 12 * 0.8) : 0));
+    const isFree = monthlyPrice <= 0;
+    const displayPrice = cycle === "yearly" ? annualPrice : monthlyPrice;
+    const eqMonthly = cycle === "yearly" && !isFree ? Math.round(annualPrice / 12) : monthlyPrice;
+    const annualSavings = isFree ? 0 : Math.max(0, (monthlyPrice * 12) - annualPrice);
+    const isCurrent = pid === String(curId) && (isFree || curCycle === cycle);
+    const autoRenewReady = Boolean(cycle === "yearly" ? plan.autoRenewYearly : plan.autoRenewMonthly);
+    const spec = vdPlanDetailSpec(pid);
+
+    const ctaHtml = isCurrent
+      ? `<button type="button" class="vd-plan-btn is-active" disabled>Current Plan</button>`
+      : isFree
+        ? `<button type="button" class="vd-plan-btn" disabled>Included Free</button>`
+        : `<button type="button" class="vd-plan-btn is-primary" onclick="startRazorpayCheckout('${escapeHtml(pid)}')">Get ${escapeHtml(plan.name)}</button>`;
+
+    const sectionsHtml = spec.sections.map((sec) => `
+      <section class="vd-pd-section">
+        <h3 class="vd-pd-section-title">${escapeHtml(sec.title)}</h3>
+        <div class="vd-pd-rows">
+          ${sec.rows.map(([label, val]) => `
+            <div class="vd-pd-row">
+              <span class="vd-pd-row-label">${escapeHtml(label)}</span>
+              <span class="vd-pd-row-val">${escapeHtml(val)}</span>
+            </div>
+          `).join("")}
+        </div>
+      </section>
+    `).join("");
+
+    return `
+      <div class="vd-sub-page vd-pd-page ${isStandalone ? "is-standalone" : ""}">
+        <div class="vd-pd-topbar">
+          <button type="button" class="vd-pd-back" onclick="closePlanDetails(event)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+            <span>All plans</span>
+          </button>
+        </div>
+
+        <div id="vd-sub-msg" class="vd-sub-msg ${vdSubState.error ? "is-err" : "hidden"}">${escapeHtml(vdSubState.error || "")}</div>
+
+        <div class="vd-pd-layout">
+          <aside class="vd-pd-summary ${pid === "plan_coaching" ? "is-executive" : ""}">
+            <div class="vd-pd-plan-head">
+              <h2 class="vd-pd-title">${escapeHtml(plan.name)}</h2>
+              <p class="vd-pd-audience">${escapeHtml(spec.audience)}</p>
+            </div>
+
+            ${!isFree ? `
+              <div class="vd-sub-toggle vd-pd-toggle" role="tablist" aria-label="Billing cycle">
+                <button type="button" class="vd-sub-toggle-btn ${cycle === "monthly" ? "is-active" : ""}" onclick="setSubCycle('monthly')">Monthly</button>
+                <button type="button" class="vd-sub-toggle-btn ${cycle === "yearly" ? "is-active" : ""}" onclick="setSubCycle('yearly')">Annually <span class="vd-save-chip">-20%</span></button>
+              </div>
+            ` : ""}
+
+            <div class="vd-pd-price-box">
+              <div class="vd-plan-price">
+                <span class="vd-plan-currency">₹</span>${displayPrice.toLocaleString("en-IN")}
+                <span class="vd-plan-period">/${cycle === "yearly" ? "yr" : "mo"}</span>
+              </div>
+              <div class="vd-plan-subprice">
+                ${isFree ? "No payment required" : cycle === "yearly" ? `₹${eqMonthly.toLocaleString("en-IN")}/mo equivalent · Save ₹${annualSavings.toLocaleString("en-IN")}/yr` : "Billed monthly · Switch to annual anytime"}
+              </div>
+            </div>
+
+            ${ctaHtml}
+
+            <div class="vd-pd-specs">
+              <div class="vd-pd-spec-line"><span>Total batches</span><strong>${Number(plan.maxBatches || 0)}</strong></div>
+              <div class="vd-pd-spec-line"><span>Total students</span><strong>${Number(plan.maxStudents || 0).toLocaleString("en-IN")}</strong></div>
+              <div class="vd-pd-spec-line"><span>Renewal</span><strong>${isFree ? "Not applicable" : autoRenewReady ? "Auto-renew via Razorpay" : "Manual checkout"}</strong></div>
+              <div class="vd-pd-spec-line"><span>Payment methods</span><strong>${isFree ? "None" : "UPI, Cards, Netbanking"}</strong></div>
+            </div>
+          </aside>
+
+          <div class="vd-pd-details">
+            ${sectionsHtml}
+
+            <section class="vd-pd-section">
+              <h3 class="vd-pd-section-title">Billing Notes</h3>
+              <div class="vd-pd-rows">
+                <div class="vd-pd-row">
+                  <span class="vd-pd-row-label">Limit scope</span>
+                  <span class="vd-pd-row-val">Student and batch limits apply across the entire plan. One student enrolled in multiple batches counts once.</span>
+                </div>
+                <div class="vd-pd-row">
+                  <span class="vd-pd-row-label">Renewal notice</span>
+                  <span class="vd-pd-row-val">${isFree ? "Free plan does not renew or incur charges." : "For auto-renew plans, Razorpay sends a pre-debit notification before each scheduled renewal."}</span>
+                </div>
+                <div class="vd-pd-row">
+                  <span class="vd-pd-row-label">Cancellation</span>
+                  <span class="vd-pd-row-val">${isFree ? "No cancellation required." : "You can pause or cancel a recurring mandate anytime from your UPI app or Razorpay confirmation link."}</span>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function renderSubscriptionPanelHtml(isStandalone) {
     if (!vdSubState.loaded && !vdSubState.loading) {
       vdFetchSubscriptionPlans();
     }
     const plans = vdSubState.plans.length ? vdSubState.plans : getDefaultTeacherPlans();
+    if (vdSubState.detailPlanId) {
+      const targetPlan = plans.find((p) => String(p.id) === String(vdSubState.detailPlanId));
+      if (targetPlan) return renderPlanDetailViewHtml(targetPlan, isStandalone);
+      vdSubState.detailPlanId = "";
+    }
     const cycle = vdSubState.billingCycle === "yearly" ? "yearly" : "monthly";
     const curId = vdSubState.current?.planId || "plan_free";
     const curCycle = vdSubState.current?.billingCycle === "yearly" ? "yearly" : "monthly";
@@ -2154,7 +2376,10 @@
           </div>
           <div class="vd-plan-subprice">${cycle === "yearly" && !isFree ? `₹${eqMonthly.toLocaleString("en-IN")}/mo billed yearly` : "&nbsp;"}</div>
           <ul class="vd-plan-features">${featItems}</ul>
-          ${ctaHtml}
+          <div class="vd-plan-actions">
+            ${ctaHtml}
+            <button type="button" class="vd-plan-detail-link" onclick="openPlanDetails('${escapeHtml(pid)}', event)">View details</button>
+          </div>
         </article>
       `;
     }).join("");
@@ -4972,7 +5197,7 @@
         <div class="card">
           <div class="setting-row">
             <div><strong>Dark Mode</strong><div style="font-size:12px;color:var(--muted);">Switch between Warm Stone &amp; Dark Slate</div></div>
-            <div class="toggle-track ${state.dark ? "on" : ""}" onclick="toggleDarkMode()"><div class="toggle-thumb"></div></div>
+            <div class="toggle-track ${state.dark ? "on" : ""}" onclick="toggleDarkMode(event)"><div class="toggle-thumb"></div></div>
           </div>
           <div class="setting-row">
             <div><strong>Page Transitions</strong><div style="font-size:12px;color:var(--muted);">Turn droplet &amp; nano-wave screen animations on or off</div></div>
@@ -5212,7 +5437,47 @@
 
   window.switchSettingsTab = function (tab, ev) { state.settingsTab = tab; profilePassBoxOpen = false; profileVerifiedPass = ""; runTransition(renderSettingsContent, ev, false, false); };
   window.updateCoachingName = function (v) { state.coachingName = v || "VargDesk"; saveState(); updateHeader(); showToast("Coaching name updated."); };
-  window.toggleDarkMode = function () { state.dark = !state.dark; saveState(); applyTheme(); renderSettingsContent(); };
+  window.toggleDarkMode = function (ev) {
+    const nextDark = !state.dark;
+    const applyNext = () => {
+      state.dark = nextDark;
+      saveState();
+      applyTheme();
+      renderSettingsContent();
+    };
+    const reduced = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    if (reduced || typeof document.startViewTransition !== "function") {
+      applyNext();
+      return;
+    }
+    const x = ev && typeof ev.clientX === "number" ? ev.clientX : window.innerWidth * 0.5;
+    const y = ev && typeof ev.clientY === "number" ? ev.clientY : window.innerHeight * 0.5;
+    const maxR = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    const root = document.documentElement;
+    root.style.setProperty("--vd-vt-x", x + "px");
+    root.style.setProperty("--vd-vt-y", y + "px");
+    root.style.setProperty("--vd-vt-r", maxR + "px");
+    root.classList.add("vd-theme-vt");
+    const vt = document.startViewTransition(() => applyNext());
+    vt.ready.then(() => {
+      root.animate(
+        {
+          clipPath: [
+            `circle(0px at ${x}px ${y}px)`,
+            `circle(${maxR}px at ${x}px ${y}px)`
+          ]
+        },
+        {
+          duration: 520,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          pseudoElement: "::view-transition-new(root)"
+        }
+      );
+    }).catch(() => {});
+    vt.finished.finally(() => {
+      root.classList.remove("vd-theme-vt");
+    });
+  };
   window.toggleTransitions = function () { state.nanoEnabled = state.nanoEnabled === false; saveState(); applyTheme(); renderSettingsContent(); showToast(state.nanoEnabled ? "Page transitions enabled." : "Page transitions turned off."); };
   window.changeAccentColor = function (val) { state.accentColor = val; saveState(); applyTheme(); };
   window.replayPolicyFromSettings = function () { openLegalModal(); };
