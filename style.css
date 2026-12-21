@@ -7322,3 +7322,67 @@ body.dark .vd-plan-card.is-popular .vd-plan-check {
     left: 26px;
   }
 }
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.settings-group-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 0 10px;
+}
+
+.settings-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 14px rgba(15, 27, 45, 0.04);
+}
+
+.settings-group-list .settings-nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 11px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.settings-group-list .settings-nav-btn svg {
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+
+.settings-group-list .settings-nav-btn.active svg {
+  opacity: 1;
+}
+
+body.dark .settings-group-list {
+  background: var(--bg-card);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+@media (max-width: 820px) {
+  .settings-nav {
+    gap: 14px;
+  }
+}
