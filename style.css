@@ -6965,7 +6965,7 @@ body.dark .vd-otp-resend-btn {
   display: flex;
   flex-direction: column;
   gap: 40px;
-  max-width: 1080px;
+  max-width: 1240px;
   margin: 0 auto;
   padding: 24px 20px 44px;
 }
@@ -7067,8 +7067,8 @@ body.dark .vd-otp-resend-btn {
 
 .vd-plan-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 28px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 22px;
   align-items: stretch;
   padding-top: 14px;
 }
@@ -7883,4 +7883,42 @@ body.dark .vd-admin-welcome-meta {
 body.dark .vd-admin-welcome-btn {
   background: #c58b2a;
   color: #142336;
+}
+
+.vd-plan-card.is-coming-soon {
+  border: 1.5px dashed rgba(82, 114, 144, 0.42);
+  background: var(--bg-subtle);
+  box-shadow: none;
+}
+
+.vd-plan-card.is-coming-soon:hover {
+  transform: translateY(-2px);
+}
+
+.vd-plan-card.is-coming-soon .vd-plan-floating-badge {
+  background: #2c4a6e;
+  color: #f3c978;
+}
+
+.vd-plan-btn.is-soon-btn {
+  background: rgba(82, 114, 144, 0.14);
+  border: 1px solid rgba(82, 114, 144, 0.25);
+  color: var(--muted);
+}
+
+body.dark .vd-plan-card.is-coming-soon {
+  border-color: rgba(155, 177, 199, 0.28);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+body.dark .vd-plan-card.is-coming-soon .vd-plan-floating-badge {
+  background: rgba(197, 139, 42, 0.22);
+  color: #f3c978;
+}
+
+@media (max-width: 1120px) {
+  .vd-plan-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
 }

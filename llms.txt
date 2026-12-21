@@ -1,68 +1,35 @@
 # VargDesk
 
-
-
 > VargDesk is an online classroom, live video teaching, attendance tracking, and batch management platform built for teachers and coaching institutes in India.
 
-
-
 ## Official Website
-
 - Web App: https://vargdesk.co.in/
-
 - Category: Educational Software (Web & Android)
-
 - Region: India (INR pricing)
 
-
-
 ## Core Features
-
 - Live video classrooms with batch join codes
-
 - Automatic live attendance and presence tracking
-
 - Homework, assignments, and student notices
-
 - Role-based dashboards for teachers, students, and coaching admins
-
 - Email OTP and password authentication
 
-
-
 ## Pricing Plans (Teachers & Coaching Institutes Only)
-
 - **Free**: INR 0 — Up to 2 batches and 30 unique students across all batches.
-
 - **Pro Teacher**: INR 499/month or INR 4,790/year (20% off) — Up to 10 batches and 500 unique students across all batches.
-
-- **Coaching Plus**: INR 1,299/month or INR 12,470/year (20% off) — Up to 50 batches and 1,500 unique students across all batches.
-
-
+- **Teacher Plus**: INR 875/month or INR 8,400/year (20% off) — Up to 50 batches and 1,500 unique students across all batches.
+- **Coaching Plus (Coming Soon)**: INR 1,725/month or INR 16,560/year (20% off) — Upcoming institute-grade plan.
 
 ## Common Questions
 
-
-
 ### What is VargDesk?
-
 VargDesk is an all-in-one online classroom and coaching management app for Indian educators to host live classes, track attendance, manage batches, and send alerts.
 
-
-
 ### Do students pay for VargDesk?
-
 No. Students join batches for free using a batch code. Plans and billing apply only to teachers and coaching institute admins.
 
-
-
 ### How are student limits counted?
-
 Student and batch limits apply across the entire plan. A single unique student enrolled in multiple batches under the same teacher is counted once.
 
-
-
 ### What payment methods are supported?
-
 Payments are processed securely via Razorpay supporting UPI (including UPI AutoPay for recurring plans), credit/debit cards, and netbanking.
-
