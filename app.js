@@ -1956,7 +1956,7 @@
     } finally {
       vdSubState.loading = false;
       if (typeof renderSubscriptionScreen === "function" && !document.getElementById("screen-subscription")?.classList.contains("hidden")) renderSubscriptionScreen();
-      if (state.settingsTab === "subscription") renderSettingsContent();
+      if (state.settingsTab === "profile" && !document.getElementById("screen-settings")?.classList.contains("hidden")) renderSettingsContent();
     }
   }
 
@@ -1981,23 +1981,25 @@
   window.setSubCycle = function (cycle) {
     vdSubState.billingCycle = cycle === "yearly" ? "yearly" : "monthly";
     if (!document.getElementById("screen-subscription")?.classList.contains("hidden")) renderSubscriptionScreen();
-    if (state.settingsTab === "subscription") renderSettingsContent();
+    if (state.settingsTab === "profile" && !document.getElementById("screen-settings")?.classList.contains("hidden")) renderSettingsContent();
   };
 
   window.openPlanDetails = function (planId, ev) {
     vdSubState.detailPlanId = String(planId || "");
+    vdPushRoute("#plans/" + encodeURIComponent(vdSubState.detailPlanId), { screen: "subscription", detailPlanId: vdSubState.detailPlanId });
     runTransition(() => {
       if (!document.getElementById("screen-subscription")?.classList.contains("hidden")) renderSubscriptionScreen();
-      if (state.settingsTab === "subscription") renderSettingsContent();
+      if (state.settingsTab === "profile" && !document.getElementById("screen-settings")?.classList.contains("hidden")) renderSettingsContent();
       window.scrollTo({ top: 0, behavior: "auto" });
     }, ev, false, false);
   };
 
   window.closePlanDetails = function (ev) {
     vdSubState.detailPlanId = "";
+    vdPushRoute("#plans", { screen: "subscription", detailPlanId: "" });
     runTransition(() => {
       if (!document.getElementById("screen-subscription")?.classList.contains("hidden")) renderSubscriptionScreen();
-      if (state.settingsTab === "subscription") renderSettingsContent();
+      if (state.settingsTab === "profile" && !document.getElementById("screen-settings")?.classList.contains("hidden")) renderSettingsContent();
       window.scrollTo({ top: 0, behavior: "auto" });
     }, ev, false, false);
   };
@@ -2493,6 +2495,8 @@
       return window.goHome ? window.goHome(ev) : undefined;
     }
     if (!checkRateLimit("opening plans")) return;
+    const subHash = vdSubState.detailPlanId ? ("#plans/" + encodeURIComponent(vdSubState.detailPlanId)) : "#plans";
+    vdPushRoute(subHash, { screen: "subscription", detailPlanId: vdSubState.detailPlanId || "" });
     runTransition(() => {
       updateHeader();
       setActiveDock("nav-btn-subscription");
@@ -2617,6 +2621,58 @@
     document.querySelectorAll(".dock-nav-item").forEach((b) => b.classList.remove("active"));
     const target = document.getElementById(id);
     if (target) target.classList.add("active");
+  }
+
+
+  let vdIsHandlingPop = false;
+  function vdPushRoute(hash, navState, replace) {
+    if (vdIsHandlingPop || typeof history === "undefined" || !history.pushState) return;
+    const targetHash = hash || "#home";
+    if (!replace && window.location.hash === targetHash) return;
+    try {
+      if (replace) history.replaceState(navState || {}, "", targetHash);
+      else history.pushState(navState || {}, "", targetHash);
+    } catch (e) {}
+  }
+
+  function vdApplyPopRoute(navState) {
+    if (!state.user) return;
+    const h = String(window.location.hash || "#home").replace(/^#/, "");
+    const st = navState || {};
+    vdIsHandlingPop = true;
+    try {
+      const notif = document.getElementById("vd-notif-modal");
+      if (notif && !notif.classList.contains("hidden")) {
+        if (typeof window.closeNotificationCenter === "function") window.closeNotificationCenter();
+        else notif.classList.add("hidden");
+        return;
+      }
+      if (st.screen === "batch" || h.startsWith("batch/")) {
+        const parts = h.split("/");
+        const bid = st.batchId || (parts[1] ? decodeURIComponent(parts[1]) : state.selectedBatchId);
+        const btab = st.tab || (parts[2] ? decodeURIComponent(parts[2]) : "assignments");
+        window.openBatch(bid, btab);
+      } else if (st.screen === "subscription" || h.startsWith("plans")) {
+        const parts = h.split("/");
+        vdSubState.detailPlanId = st.detailPlanId != null ? String(st.detailPlanId) : (parts[1] ? decodeURIComponent(parts[1]) : "");
+        window.openSubscription();
+      } else if (st.screen === "settings" || h.startsWith("settings")) {
+        const parts = h.split("/");
+        const stab = st.tab || (parts[1] ? decodeURIComponent(parts[1]) : "profile");
+        state.settingsTab = stab === "subscription" ? "profile" : stab;
+        window.openSettings();
+      } else {
+        vdSubState.detailPlanId = "";
+        window.goHome();
+      }
+    } finally {
+      vdIsHandlingPop = false;
+    }
+  }
+
+  if (typeof window !== "undefined" && !window.__vdRouterBound) {
+    window.__vdRouterBound = true;
+    window.addEventListener("popstate", (ev) => vdApplyPopRoute(ev.state));
   }
 
   function showOnlyScreen(screenId) {
@@ -3533,6 +3589,7 @@
   window.goHome = function (ev) {
     if (!state.user) { renderAuthScreen(); return; }
     if (!checkRateLimit("navigating home")) return;
+    vdPushRoute("#home", { screen: "home" }, !window.location.hash);
     runTransition(() => {
       updateHeader();
       setActiveDock("nav-btn-home");
@@ -4827,12 +4884,21 @@
     state.selectedBatchId = batchId || state.selectedBatchId || "b1";
     if (tab) state.batchTab = tab;
     saveState();
+    vdPushRoute("#batch/" + encodeURIComponent(state.selectedBatchId) + "/" + encodeURIComponent(state.batchTab || "assignments"), { screen: "batch", batchId: state.selectedBatchId, tab: state.batchTab || "assignments" });
     runTransition(() => {
       updateHeader();
       setActiveDock(state.batchTab === "attendance" ? "nav-btn-attendance" : "nav-btn-home");
       showOnlyScreen("screen-batch");
       renderBatchContent();
       if (state.batchTab === "students") loadBatchMembers(state.selectedBatchId);
+      if (state.batchTab === "recordings") {
+        if (!vdSubState.loaded && !vdSubState.loading) vdFetchSubscriptionPlans();
+        syncRecordings().then(() => {
+          if (state.batchTab === "recordings" && !document.getElementById("screen-batch")?.classList.contains("hidden")) {
+            renderBatchContent();
+          }
+        });
+      }
       if (state.batchTab === "attendance") {
         apiFetch("/api/attendance").then((r) => {
           if (r && Array.isArray(r.logs)) {
@@ -4881,6 +4947,7 @@
       <div class="pill-switch" style="margin-bottom:16px;">
         <button type="button" class="pill-btn ${state.batchTab === "students" ? "active" : ""}" onclick="openBatch('${batch.id}', 'students', event)">Students</button>
         <button type="button" class="pill-btn ${state.batchTab === "assignments" ? "active" : ""}" onclick="openBatch('${batch.id}', 'assignments', event)">Assignments</button>
+        <button type="button" class="pill-btn ${state.batchTab === "recordings" ? "active" : ""}" onclick="openBatch('${batch.id}', 'recordings', event)">Recordings</button>
         ${isTeacher ? `<button type="button" class="pill-btn ${state.batchTab === "attendance" ? "active" : ""}" onclick="openBatch('${batch.id}', 'attendance', event)">Attendance &amp; Focus</button>` : ""}
       </div>
 
@@ -4888,7 +4955,80 @@
         ? renderAttendanceSection(batch)
         : state.batchTab === "students"
           ? renderBatchStudentsSection(batch)
-          : renderAssignmentsSection(batchAssigns, isTeacher)}
+          : state.batchTab === "recordings"
+            ? renderBatchRecordingsSection(batch, isTeacher)
+            : renderAssignmentsSection(batchAssigns, isTeacher)}
+    `;
+  }
+
+
+  function renderBatchRecordingsSection(batch, isTeacher) {
+    const isPrem = window.vdIsPremiumUser ? window.vdIsPremiumUser() : false;
+    const bid = String(batch?.id || "");
+    const bname = String(batch?.name || "").toLowerCase();
+    const shared = (Array.isArray(state.serverRecordings) ? state.serverRecordings : []).filter((r) => {
+      if (!r) return false;
+      if (r.batch_id && String(r.batch_id) === bid) return true;
+      if (bname && String(r.batch_name || "").toLowerCase() === bname) return true;
+      return false;
+    });
+    const local = isTeacher ? (state.recordings || []).filter((r) => r && r.local && (String(r.batch_id || "") === bid || (bname && String(r.batch_name || "").toLowerCase() === bname))) : [];
+    const fmtDate = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }); };
+
+    if (isTeacher && !isPrem) {
+      return `
+        <div class="card" style="padding:28px 22px;text-align:center;display:grid;gap:12px;justify-items:center;">
+          <span class="assign-type-badge">Premium Feature</span>
+          <h3 style="margin:0;">Class Recordings</h3>
+          <p style="margin:0;color:var(--muted);max-width:440px;font-size:14px;">Live class recording and sharing batch recordings with students are available on Pro Teacher and Teacher Plus plans.</p>
+          <button type="button" class="btn-primary btn-sm" onclick="openSubscription(event)">Upgrade Plan</button>
+        </div>
+      `;
+    }
+
+    const sharedCards = shared.map((r) => {
+      const link = safeHttpUrl(r.url);
+      return `
+        <div class="card rec-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span class="assign-type-badge">${escapeHtml(r.batch_name || batch.name || "Class")}</span>
+            <span style="font-size:11.5px;color:var(--muted);">${escapeHtml(fmtDate(r.created_at))}</span>
+          </div>
+          <h4>${escapeHtml(r.title)}</h4>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border);">
+            <button type="button" class="btn-primary btn-sm" onclick="playRecording('${escapeHtml(r.id)}')">Watch</button>
+            ${link ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener" class="btn-outline btn-sm" style="text-decoration:none;">Open Link</a>` : ""}
+            ${isTeacher ? `<button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="deleteSharedRecording('${escapeHtml(r.id)}')">Delete</button>` : ""}
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    const localCards = local.map((r) => `
+      <div class="card rec-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span class="assign-type-badge">${escapeHtml(r.batch_name || batch.name || "Class")}</span>
+          <span style="font-size:11.5px;color:var(--muted);">${escapeHtml(r.date || "")}</span>
+        </div>
+        <h4>${escapeHtml(r.title)}</h4>
+        <div style="font-size:11.5px;color:var(--muted);">Saved on this device · ${formatRecSize(r.size)} · ${r.shared ? "Shared with students" : "Not shared yet"}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border);">
+          <button type="button" class="btn-primary btn-sm" onclick="playRecording('${escapeHtml(r.id)}')">Watch</button>
+          <button type="button" class="btn-outline btn-sm" onclick="downloadRecording('${escapeHtml(r.id)}')">Download</button>
+          ${r.shared ? "" : `<button type="button" class="btn-outline btn-sm" onclick="shareLocalRecording('${escapeHtml(r.id)}')">Share with students</button>`}
+          <button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="deleteRecording('${escapeHtml(r.id)}')">Delete</button>
+        </div>
+      </div>
+    `).join("");
+
+    return `
+      <div style="display:grid;gap:12px;">
+        ${isTeacher ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div style="font-size:13px;color:var(--muted);">Recordings shared in ${escapeHtml(batch.name)}</div>
+          <button type="button" class="btn-primary btn-sm" onclick="openAddRecordingModal({ batch_id: '${escapeHtml(batch.id)}' })">+ Add Recording</button>
+        </div>` : ""}
+        ${(sharedCards || localCards) ? `<div class="rec-grid">${localCards}${sharedCards}</div>` : `<div class="card empty-state"><p>No recordings added for this batch yet.</p></div>`}
+      </div>
     `;
   }
 
@@ -5142,6 +5282,8 @@
     if (!checkRateLimit("opening settings")) return;
     profilePassBoxOpen = false;
     profileVerifiedPass = "";
+    const curSetTab = state.settingsTab === "subscription" ? "profile" : (state.settingsTab || "profile");
+    vdPushRoute("#settings/" + encodeURIComponent(curSetTab), { screen: "settings", tab: curSetTab });
     runTransition(() => {
       updateHeader();
       setActiveDock("nav-btn-settings");
@@ -5293,14 +5435,16 @@
     if (!el || !state.user) return;
     const initials = getInitials(state.user.name);
     const photo = getProfilePhoto();
-    const tab = state.settingsTab || "profile";
+    const tab = state.settingsTab === "subscription" ? "profile" : (state.settingsTab || "profile");
+    if (state.settingsTab === "subscription") state.settingsTab = "profile";
+    if (tab === "profile" && state.user.role === "teacher" && !vdSubState.loaded && !vdSubState.loading) {
+      vdFetchSubscriptionPlans();
+    }
     const canDeleteAny = state.user.role === "admin" || state.user.role === "teacher";
 
     let panelHtml = "";
 
-    if (tab === "subscription" && (state.user?.role === "teacher" || state.user?.role === "admin")) {
-      panelHtml = renderSubscriptionPanelHtml(false);
-    } else if (tab === "appearance") {
+    if (tab === "appearance") {
       panelHtml = `
         <div class="card">
           <div class="setting-row">
@@ -5445,8 +5589,16 @@
           </div>
           <div class="setting-row">
             <div><strong>${state.user.email ? "Email Address" : "Mobile Number"}</strong><div style="font-size:12px;color:var(--muted);">${escapeHtml(contactLabel)}</div></div>
-            <span class="id-badge">${escapeHtml(roleLabel)}</span>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+              <span class="id-badge">${escapeHtml(roleLabel)}</span>
+              ${(state.user.role === "teacher" && window.vdIsPremiumUser && window.vdIsPremiumUser()) ? `<span class="status-pill status-present" style="background:rgba(201,150,59,0.16);color:#8f6214;">${escapeHtml(vdSubState.current?.planName || "Pro")}</span>` : ""}
+            </div>
           </div>
+          ${state.user.role === "teacher" ? `
+          <div class="setting-row">
+            <div><strong>Current Plan</strong><div style="font-size:12px;color:var(--muted);">${escapeHtml((vdSubState.current?.planName || "Free") + (vdSubState.current?.planId && vdSubState.current.planId !== "plan_free" ? (vdSubState.current.billingCycle === "yearly" ? " · Annual" : " · Monthly") : " · Starter"))}</div></div>
+            <button type="button" class="btn-outline btn-sm" onclick="openSubscription(event)">${window.vdIsPremiumUser && window.vdIsPremiumUser() ? "Manage Plan" : "Upgrade"}</button>
+          </div>` : ""}
           <div class="setting-row">
             <div><strong>Primary Batch</strong><div style="font-size:12px;color:var(--muted);">${escapeHtml(batchLabel)}</div></div>
             ${state.user.role !== "admin" && activeBatch ? `<span class="id-badge mono-id">${escapeHtml(getBatchCode(activeBatch))}</span>` : ""}
@@ -5500,10 +5652,7 @@
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                 <span>Profile</span>
               </button>
-              ${(state.user?.role === "teacher" || state.user?.role === "admin") ? `<button type="button" class="settings-nav-btn ${tab === "subscription" ? "active" : ""}" onclick="switchSettingsTab('subscription', event)">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
-                <span>Billing &amp; Plans</span>
-              </button>` : ""}
+
               <button type="button" class="settings-nav-btn ${tab === "privacy" ? "active" : ""}" onclick="switchSettingsTab('privacy', event)">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
                 <span>Privacy &amp; Legal</span>
@@ -5543,7 +5692,7 @@
     `;
   }
 
-  window.switchSettingsTab = function (tab, ev) { state.settingsTab = tab; profilePassBoxOpen = false; profileVerifiedPass = ""; runTransition(renderSettingsContent, ev, false, false); };
+  window.switchSettingsTab = function (tab, ev) { state.settingsTab = tab; profilePassBoxOpen = false; profileVerifiedPass = ""; vdPushRoute("#settings/" + encodeURIComponent(tab || "profile"), { screen: "settings", tab: tab || "profile" }); runTransition(renderSettingsContent, ev, false, false); };
   window.updateCoachingName = function (v) { state.coachingName = v || "VargDesk"; saveState(); updateHeader(); showToast("Coaching name updated."); };
   window.toggleDarkMode = function (ev) {
     const nextDark = !state.dark;
@@ -8126,8 +8275,19 @@
     document.getElementById("dock-rec")?.classList.toggle("is-active", on);
   }
 
+  window.vdIsPremiumUser = function () {
+    if (state.user && state.user.role === "admin") return true;
+    const pid = String(vdSubState?.current?.planId || "plan_free");
+    const status = String(vdSubState?.current?.status || "");
+    return pid !== "plan_free" && (!status || status === "active");
+  };
+
   window.toggleRecording = function () {
     if (!state.live.recording) {
+      if (state.user && state.user.role === "teacher" && !window.vdIsPremiumUser()) {
+        showToast("Recording is a Premium feature. Upgrade to Pro Teacher or Teacher Plus to record classes.");
+        return;
+      }
       const wbCanvas = document.getElementById("vargdesk-wb-canvas");
       const stream = (state.live.sharing && screenStream)
         ? screenStream
