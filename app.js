@@ -2146,6 +2146,8 @@
     } catch (err) {
       if (btnEl) window.vdSetBtnState(btnEl, "reset");
       showSubMsg(err?.message || "Razorpay checkout could not start.", true);
+    } finally {
+      vdCheckoutInFlight = false;
     }
   };
 
@@ -2430,13 +2432,12 @@
       const eqMonthly = cycle === "yearly" && !isFree ? Math.round(annualPrice / 12) : monthlyPrice;
       const isCurrent = pid === String(curId) && (isFree || curCycle === cycle);
       const meta = vdSubPlanMeta(pid);
+      const isSoon = Boolean(p.comingSoon || pid === "plan_coaching_plus");
       const featItems = [
         (isSoon ? "Institute-scale batches" : `${Number(p.maxBatches || 0)} batches`),
         (isSoon ? "Expanded student limit" : `${Number(p.maxStudents || 0)} students`),
         ...meta.extras
       ].map((item) => `<li>${vdSubCheckIcon()}<span>${item}</span></li>`).join("");
-
-      const isSoon = Boolean(p.comingSoon || pid === "plan_coaching_plus");
       const ctaHtml = isSoon
         ? `<button type="button" class="vd-plan-btn is-soon-btn" disabled>Coming Soon</button>`
         : isCurrent
@@ -3239,8 +3240,7 @@
                 showErr(otpErr?.message || "Could not send OTP. Please try again.");
               } finally {
                 if (sBtn) sBtn.disabled = false;
-              
-      vdCheckoutInFlight = false;}
+              }
               return;
             }
             if (loginMethod === "password" && contactChannel === "email") {
