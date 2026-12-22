@@ -7922,3 +7922,250 @@ body.dark .vd-plan-card.is-coming-soon .vd-plan-floating-badge {
     gap: 24px;
   }
 }
+
+.btn-primary,
+.btn-outline,
+.vd-plan-btn,
+.vd-admin-welcome-btn,
+.settings-signout-btn,
+.vd-pd-back {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, filter 0.15s ease;
+}
+
+.btn-primary:hover:not(:disabled):not(.is-loading),
+.vd-plan-btn.is-primary:hover:not(:disabled):not(.is-loading),
+.vd-admin-welcome-btn:hover:not(:disabled):not(.is-loading) {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px rgba(20, 35, 54, 0.22);
+}
+
+.btn-outline:hover:not(:disabled):not(.is-loading),
+.vd-pd-back:hover:not(:disabled):not(.is-loading) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(20, 35, 54, 0.08);
+}
+
+.btn-primary:active:not(:disabled):not(.is-loading),
+.btn-outline:active:not(:disabled):not(.is-loading),
+.vd-plan-btn:active:not(:disabled):not(.is-loading),
+.vd-admin-welcome-btn:active:not(:disabled):not(.is-loading),
+.settings-signout-btn:active:not(:disabled):not(.is-loading) {
+  transform: scale(0.97);
+}
+
+.btn-primary:focus-visible,
+.btn-outline:focus-visible,
+.vd-plan-btn:focus-visible,
+.vd-admin-welcome-btn:focus-visible,
+.settings-signout-btn:focus-visible,
+.vd-pd-back:focus-visible,
+.vd-sub-toggle-btn:focus-visible {
+  outline: 2.5px solid #c58b2a;
+  outline-offset: 3px;
+}
+
+.btn-primary:disabled:not(.is-loading):not(.is-success),
+.btn-outline:disabled:not(.is-loading):not(.is-success),
+.vd-plan-btn:disabled:not(.is-active):not(.is-loading):not(.is-success) {
+  cursor: not-allowed;
+  opacity: 0.62;
+  transform: none;
+  box-shadow: none;
+}
+
+.is-loading {
+  pointer-events: none;
+  cursor: wait;
+  opacity: 0.92;
+  filter: saturate(0.85);
+}
+
+.vd-btn-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  display: inline-block;
+  flex-shrink: 0;
+  animation: vdBtnSpin 0.65s linear infinite;
+}
+
+@keyframes vdBtnSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.is-success {
+  background: #148056 !important;
+  border-color: #148056 !important;
+  color: #ffffff !important;
+  pointer-events: none;
+  box-shadow: 0 8px 20px rgba(20, 128, 86, 0.28) !important;
+}
+
+.vd-btn-check {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  animation: vdBtnPop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes vdBtnPop {
+  0% { transform: scale(0.5); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+body.dark .btn-primary:focus-visible,
+body.dark .btn-outline:focus-visible,
+body.dark .vd-plan-btn:focus-visible,
+body.dark .vd-admin-welcome-btn:focus-visible,
+body.dark .vd-sub-toggle-btn:focus-visible {
+  outline-color: #f3c978;
+}
+
+.btn-primary,
+.btn-outline,
+.vd-plan-btn,
+.vd-admin-welcome-btn,
+.vd-sub-toggle-btn {
+  position: relative;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.vd-tap-ripple {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0) 70%);
+  transform: translate(-50%, -50%) scale(0);
+  animation: vdRippleOut 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.btn-outline .vd-tap-ripple,
+.vd-plan-btn.is-outline .vd-tap-ripple,
+.vd-sub-toggle-btn .vd-tap-ripple {
+  background: radial-gradient(circle, rgba(27, 47, 73, 0.2) 0%, rgba(27, 47, 73, 0) 70%);
+}
+
+@keyframes vdRippleOut {
+  0% { transform: translate(-50%, -50%) scale(0); opacity: 0.9; }
+  100% { transform: translate(-50%, -50%) scale(2.8); opacity: 0; }
+}
+
+.vd-tilt-card {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.vd-tilt-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(280px circle at var(--vd-glare-x, 50%) var(--vd-glare-y, 50%), rgba(255, 255, 255, 0.16), transparent 62%);
+  transition: opacity 0.24s ease;
+}
+
+.vd-tilt-card.is-tilting::after {
+  opacity: 1;
+}
+
+.vd-flip-card {
+  perspective: 1100px;
+}
+
+.vd-flip-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vd-flip-card.is-flipped .vd-flip-inner {
+  transform: rotateY(180deg);
+}
+
+.vd-flip-front,
+.vd-flip-back {
+  width: 100%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.vd-flip-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+}
+
+.vd-scrub-chart-wrap {
+  position: relative;
+  padding: 16px 14px 12px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card-bg);
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.vd-scrub-chart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.vd-scrub-chart-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.vd-scrub-chart-readout {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1B2F49;
+}
+
+body.dark .vd-scrub-chart-readout {
+  color: #f3c978;
+}
+
+.vd-scrub-svg {
+  display: block;
+  width: 100%;
+  height: 150px;
+  overflow: visible;
+  cursor: crosshair;
+}
+
+.vd-scrub-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vd-tap-ripple { display: none; }
+  .vd-tilt-card,
+  .vd-flip-inner {
+    transition: none !important;
+    transform: none !important;
+  }
+}
