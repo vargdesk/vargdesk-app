@@ -11,7 +11,7 @@
     <link rel="alternate" type="text/plain" href="https://vargdesk.co.in/llms.txt" title="VargDesk AI Summary">
     <meta property="og:site_name" content="VargDesk">
     <meta property="og:title" content="VargDesk — Online Classroom &amp; Attendance">
-    <meta property="og:description" content="Online classroom, live video teaching, attendance, aand batch management for teachers and students.">
+    <meta property="og:description" content="Online classroom, live video teaching, attendance, and batch management for teachers and students.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://vargdesk.co.in/">
     <meta property="og:image" content="https://vargdesk.co.in/logo.png">
@@ -22,7 +22,7 @@
     <link rel="icon" type="image/png" sizes="48x48" href="/logo.png">
     <link rel="icon" type="image/png" sizes="192x192" href="/logo.png">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="style.css?v=44">
+    <link rel="stylesheet" href="style.css?v=46">
 </head>
 
 <body>
@@ -110,6 +110,36 @@
             </div>
         </nav>
     </header>
+
+    <div id="vd-yt-banner" class="vd-yt-banner hidden" role="status" aria-live="polite">
+        <div class="vd-yt-banner-text">
+            <strong>Auto-Recordings Not Connected</strong>
+            <span>Connect your YouTube account so live class recordings upload automatically as Unlisted videos.</span>
+        </div>
+        <div class="vd-yt-banner-actions">
+            <button type="button" class="btn-primary btn-sm" onclick="openYouTubeExplainerModal()">Connect YouTube</button>
+            <button type="button" class="vd-yt-banner-close" aria-label="Dismiss" onclick="dismissYouTubeBanner()">&times;</button>
+        </div>
+    </div>
+
+    <div id="vd-yt-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="vd-yt-modal-title">
+        <div class="modal-card vd-yt-modal-card">
+            <div class="vd-yt-modal-head">
+                <span class="assign-type-badge">Auto-Recording Setup</span>
+                <h3 id="vd-yt-modal-title">Connect YouTube via Google OAuth</h3>
+            </div>
+            <p class="vd-yt-modal-desc">To store unlimited 1080p/4K class recordings at zero extra cost, VargDesk connects to your own YouTube channel using Google OAuth.</p>
+            <ul class="vd-yt-list">
+                <li><strong>What it does:</strong> Automatically uploads finished class recordings as <em>Unlisted</em> videos and shows them inside your batch's Recordings tab.</li>
+                <li><strong>What it stays out of:</strong> VargDesk only asks for <code>youtube.upload</code> permission — it cannot read your Gmail, contacts, or delete your existing videos.</li>
+                <li><strong>You stay in control:</strong> Videos remain on your own YouTube channel and you can disconnect anytime.</li>
+            </ul>
+            <div class="vd-yt-modal-actions">
+                <button type="button" class="btn-outline" onclick="closeYouTubeExplainerModal(true)">Maybe Later</button>
+                <button type="button" class="btn-primary" id="vd-yt-connect-btn" onclick="startYouTubeOAuth(this)">Connect Google / YouTube</button>
+            </div>
+        </div>
+    </div>
 
     <main class="container">
         <section id="screen-auth"><h1 class="sr-only">VargDesk — Online Classroom, Attendance &amp; Live Teaching App</h1></section>
@@ -728,7 +758,7 @@
 <div id="toast" class="toast hidden"></div>
 
     <script src="nanotransition.js?v=2"></script>
-    <script src="app.js?v=60"></script>
+    <script src="app.js?v=62"></script>
 </body>
 
 </html>

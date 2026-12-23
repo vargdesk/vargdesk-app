@@ -1755,6 +1755,7 @@
     if (!header) return;
     if (!state.user) {
       header.classList.add("hidden");
+      if (typeof vdSyncTestRoleToggle === "function") vdSyncTestRoleToggle();
       return;
     }
     header.classList.remove("hidden");
@@ -1771,6 +1772,7 @@
     const navSub = document.getElementById("nav-btn-subscription");
     const navAtt = document.getElementById("nav-btn-attendance");
     if (navSub) navSub.classList.toggle("hidden", state.user.role !== "teacher" && state.user.role !== "admin");
+    if (typeof vdSyncTestRoleToggle === "function") vdSyncTestRoleToggle();
     if (navAtt) navAtt.classList.toggle("hidden", state.user.role !== "teacher");
     updateNotifBadge();
   }
@@ -1929,6 +1931,150 @@
   }
 
 
+
+  const vdYtState = { loaded: false, configured: false, connected: false, dismissed: false };
+
+  function vdSyncYouTubeBanner() {
+    const banner = document.getElementById("vd-yt-banner");
+    if (!banner) return;
+    const isTeacher = Boolean(state.user && state.user.role === "teacher");
+    const isPrem = window.vdIsPremiumUser ? window.vdIsPremiumUser() : false;
+    const shouldShow = isTeacher && isPrem && !vdYtState.connected && !vdYtState.dismissed;
+    banner.classList.toggle("hidden", !shouldShow);
+  }
+
+  async function vdRefreshYouTubeStatus() {
+    if (!state.user || (state.user.role !== "teacher" && state.user.role !== "admin")) {
+      vdSyncYouTubeBanner();
+      return;
+    }
+    try {
+      const r = await apiFetch("/api/youtube/status");
+      vdYtState.configured = Boolean(r.configured);
+      vdYtState.connected = Boolean(r.connected);
+      vdYtState.loaded = true;
+    } catch (e) {}
+    vdSyncYouTubeBanner();
+  }
+
+  window.openYouTubeExplainerModal = function () {
+    const modal = document.getElementById("vd-yt-modal");
+    if (!modal) {
+      vdYtState.dismissed = false;
+      vdSyncYouTubeBanner();
+      return;
+    }
+    modal.classList.remove("hidden");
+  };
+
+  window.closeYouTubeExplainerModal = function (showBanner) {
+    const modal = document.getElementById("vd-yt-modal");
+    if (modal) modal.classList.add("hidden");
+    if (showBanner) {
+      vdYtState.dismissed = false;
+      vdSyncYouTubeBanner();
+    }
+  };
+
+  window.dismissYouTubeBanner = function () {
+    vdYtState.dismissed = true;
+    vdSyncYouTubeBanner();
+  };
+
+  window.startYouTubeOAuth = async function (btnEl) {
+    if (btnEl && window.vdSetBtnState) window.vdSetBtnState(btnEl, "loading", "Connecting...");
+    try {
+      const r = await apiFetch("/api/youtube/auth-url");
+      if (!r || !r.authUrl) throw new Error("Could not generate Google authorization URL.");
+      const popup = window.open(r.authUrl, "vd_youtube_oauth", "width=520,height=640");
+      if (!popup || popup.closed || typeof popup.closed === "undefined") {
+        window.closeYouTubeExplainerModal(true);
+        showToast("Popup blocked. Opening Google sign-in...");
+        window.location.href = r.authUrl;
+        return;
+      }
+      window.closeYouTubeExplainerModal(true);
+    } catch (err) {
+      if (btnEl && window.vdSetBtnState) window.vdSetBtnState(btnEl, "reset");
+      window.closeYouTubeExplainerModal(true);
+      showToast(err?.message || "Could not start Google OAuth.");
+    }
+  };
+
+  async function vdAutoUploadRecordingToYouTube(entry, blob) {
+    if (!entry || !blob || !vdYtState.connected) return false;
+    try {
+      showToast("Uploading recording to YouTube (Unlisted)...");
+      const sess = await apiFetch("/api/youtube/upload-session", {
+        method: "POST",
+        body: JSON.stringify({
+          title: entry.title || "VargDesk Live Class",
+          batchName: entry.batch_name || "",
+          mimeType: blob.type || "video/webm",
+          fileSize: blob.size || 0
+        })
+      });
+      if (!sess || !sess.uploadUrl) return false;
+      const upRes = await fetch(sess.uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": blob.type || "video/webm" },
+        body: blob
+      });
+      if (!upRes.ok) return false;
+      const upJson = await upRes.json().catch(() => ({}));
+      const ytId = upJson && upJson.id ? String(upJson.id).trim() : "";
+      if (!ytId) return false;
+      const ytUrl = "https://youtu.be/" + ytId;
+      await apiFetch("/api/recordings", {
+        method: "POST",
+        body: JSON.stringify({
+          teacher_id: state.user?.id || "",
+          title: entry.title || "VargDesk Live Class",
+          url: ytUrl,
+          batch_id: entry.batch_id || "",
+          batch_name: entry.batch_name || ""
+        })
+      });
+      entry.shared = true;
+      entry.url = ytUrl;
+      await syncRecordings();
+      showToast("Recording uploaded to YouTube and added to Batch Recordings!");
+      return true;
+    } catch (e) {
+      showToast("Saved locally. YouTube upload failed — retry from Batch Recordings.");
+      return false;
+    }
+  }
+
+  if (typeof window !== "undefined" && !window.__vdYtMsgBound) {
+    window.__vdYtMsgBound = true;
+    window.addEventListener("message", (ev) => {
+      const t = ev && ev.data && ev.data.type;
+      if (t === "vd_youtube_connected") {
+        vdYtState.connected = true;
+        vdYtState.dismissed = false;
+        vdSyncYouTubeBanner();
+        window.closeYouTubeExplainerModal(false);
+        showToast("YouTube connected! Recordings will now auto-upload.");
+      } else if (t === "vd_youtube_error") {
+        vdYtState.dismissed = false;
+        vdSyncYouTubeBanner();
+        showToast(ev.data.message || "YouTube connection failed.");
+      }
+    });
+    if (window.location.search.includes("yt=connected")) {
+      vdYtState.connected = true;
+      setTimeout(() => showToast("YouTube connected! Recordings will now auto-upload."), 400);
+      try {
+        const cleanUrl = window.location.pathname + window.location.hash;
+        history.replaceState(history.state || {}, "", cleanUrl);
+      } catch (e) {}
+    } else if (window.location.search.includes("yt=error")) {
+      vdYtState.dismissed = false;
+      setTimeout(() => { vdSyncYouTubeBanner(); showToast("Could not connect YouTube. Use the top banner to retry."); }, 400);
+    }
+  }
+
   let vdSubState = { loaded: false, plans: [], current: null, gateway: null, error: "", loading: false , billingCycle: "monthly" , detailPlanId: "" };
 
   function getDefaultTeacherPlans() {
@@ -2082,6 +2228,9 @@
               vdSubState.loaded = true;
               if (!document.getElementById("screen-subscription")?.classList.contains("hidden")) renderSubscriptionScreen();
               else renderSettingsContent();
+              vdRefreshYouTubeStatus().then(() => {
+                if (!vdYtState.connected) window.openYouTubeExplainerModal();
+              });
               const okBox = document.getElementById("vd-sub-msg");
               if (okBox) {
                 okBox.textContent = v.planName + " auto-renew is now active!";
@@ -2126,6 +2275,9 @@
             vdSubState.loaded = true;
             if (!document.getElementById("screen-subscription")?.classList.contains("hidden")) renderSubscriptionScreen();
             else renderSettingsContent();
+            vdRefreshYouTubeStatus().then(() => {
+              if (!vdYtState.connected) window.openYouTubeExplainerModal();
+            });
             const okBox = document.getElementById("vd-sub-msg");
             if (okBox) {
               okBox.textContent = v.planName + " plan is now active!";
@@ -2803,6 +2955,7 @@
       }
       saveState();
       startLiveStatusWatcher();
+      vdRefreshYouTubeStatus();
     } catch (e) { }
     finally {
       isSyncingData = false;
@@ -8275,11 +8428,51 @@
     document.getElementById("dock-rec")?.classList.toggle("is-active", on);
   }
 
+  window.vdIsTestAccount = function () {
+    const em = String(state.user?.email || "").trim().toLowerCase();
+    return em === "ekakshartiwari@gmail.com";
+  };
+
   window.vdIsPremiumUser = function () {
     if (state.user && state.user.role === "admin") return true;
+    if (window.vdIsTestAccount()) return true;
     const pid = String(vdSubState?.current?.planId || "plan_free");
     const status = String(vdSubState?.current?.status || "");
     return pid !== "plan_free" && (!status || status === "active");
+  };
+
+  function vdSyncTestRoleToggle() {
+    let pill = document.getElementById("vd-test-role-toggle");
+    if (!window.vdIsTestAccount()) {
+      if (pill) pill.remove();
+      return;
+    }
+    if (!pill) {
+      pill = document.createElement("div");
+      pill.id = "vd-test-role-toggle";
+      pill.className = "vd-test-role-pill";
+      pill.setAttribute("role", "group");
+      pill.setAttribute("aria-label", "Test role switcher");
+      document.body.appendChild(pill);
+    }
+    const isStu = state.user && state.user.role === "student";
+    pill.innerHTML = `<button type="button" class="${!isStu ? "is-active" : ""}" onclick="window.vdSwitchTestRole('teacher')">Teacher</button><button type="button" class="${isStu ? "is-active" : ""}" onclick="window.vdSwitchTestRole('student')">Student</button>`;
+  }
+
+  window.vdSwitchTestRole = function (targetRole) {
+    if (!window.vdIsTestAccount() || !state.user) return;
+    const next = targetRole === "student" ? "student" : "teacher";
+    if (state.user.role === next) return;
+    state.user.role = next;
+    if (next === "student" && state.batchTab === "attendance") state.batchTab = "assignments";
+    saveState();
+    updateHeader();
+    vdSyncTestRoleToggle();
+    vdSyncYouTubeBanner();
+    showToast("Switched to " + (next === "student" ? "Student" : "Teacher") + " view (Test Account)");
+    if (!document.getElementById("screen-batch")?.classList.contains("hidden")) renderBatchContent();
+    else if (!document.getElementById("screen-settings")?.classList.contains("hidden")) renderSettingsContent();
+    else window.goHome();
   };
 
   window.toggleRecording = function () {
@@ -8331,7 +8524,15 @@
               return;
             }
             const entry = await finalizeRecording(sessionId, chunks, rec.mimeType || "video/webm", meta);
-            if (entry) showToast("Recording saved to Recordings tab.");
+            if (entry) {
+              if (vdYtState.connected) {
+                const ytBlob = new Blob(chunks, { type: rec.mimeType || "video/webm" });
+                const uploaded = await vdAutoUploadRecordingToYouTube(entry, ytBlob);
+                if (!uploaded) showToast("Recording saved locally in Batch Recordings.");
+              } else {
+                showToast("Recording saved locally. Connect YouTube to auto-share with students.");
+              }
+            }
           } finally {
             if (window._vdRecRelease) { window._vdRecRelease(); window._vdRecRelease = null; }
           }
