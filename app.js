@@ -46,7 +46,7 @@
     return true;
   }
 
-  function vdIsEmailField(el) {
+  function vdIsEmailField(el) { 
     if (!el || el.tagName !== "INPUT") return false;
     if (String(el.type || "").toLowerCase() === "email") return true;
     const hint = (String(el.id || "") + " " + String(el.name || "")).toLowerCase();
@@ -8434,6 +8434,13 @@
     state.live.recording = on;
     document.getElementById("live-rec-badge")?.classList.toggle("hidden", !on);
     document.getElementById("dock-rec")?.classList.toggle("is-active", on);
+    const moreRec = document.getElementById("dock-more-rec-btn");
+    const moreLbl = document.getElementById("dock-more-rec-label");
+    if (moreRec) {
+      moreRec.classList.toggle("is-active", on);
+      moreRec.classList.toggle("hidden", Boolean(state.user && state.user.role === "student"));
+    }
+    if (moreLbl) moreLbl.textContent = on ? "Stop Rec" : "Record";
   }
 
   window.vdIsTestAccount = function () {
@@ -8483,16 +8490,94 @@
     else window.goHome();
   };
 
+  function createCompositeRecordStream() {
+    if (typeof document === "undefined" || typeof MediaStream === "undefined") return null;
+    const cvs = document.createElement("canvas");
+    cvs.width = 1280;
+    cvs.height = 720;
+    const ctx = cvs.getContext("2d");
+    if (!ctx) return null;
+    const camVideo = document.createElement("video");
+    camVideo.muted = true;
+    camVideo.playsInline = true;
+    const scrVideo = document.createElement("video");
+    scrVideo.muted = true;
+    scrVideo.playsInline = true;
+    const drawContain = (src, sw, sh) => {
+      if (!sw || !sh) return;
+      const cw = cvs.width;
+      const ch = cvs.height;
+      const scale = Math.min(cw / sw, ch / sh);
+      const dw = sw * scale;
+      const dh = sh * scale;
+      ctx.drawImage(src, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+    };
+    const renderFrame = () => {
+      ctx.fillStyle = "#0F172A";
+      ctx.fillRect(0, 0, cvs.width, cvs.height);
+      const hasScreen = Boolean((state.live.sharing || (screenStream && screenStream.active)) && screenStream && screenStream.getVideoTracks().some((t) => t.readyState === "live"));
+      const wbCanvas = document.getElementById("vargdesk-wb-canvas");
+      const hasWb = Boolean(state.live.whiteboard && wbCanvas && wbCanvas.width > 0 && wbCanvas.height > 0);
+      if (hasScreen) {
+        if (scrVideo.srcObject !== screenStream) {
+          scrVideo.srcObject = screenStream;
+          scrVideo.play().catch(() => {});
+        }
+        if (scrVideo.readyState >= 2) drawContain(scrVideo, scrVideo.videoWidth, scrVideo.videoHeight);
+      } else if (hasWb) {
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, cvs.width, cvs.height);
+        drawContain(wbCanvas, wbCanvas.width, wbCanvas.height);
+      } else if (localStream && localStream.getVideoTracks().some((t) => t.readyState === "live" && t.enabled)) {
+        if (camVideo.srcObject !== localStream) {
+          camVideo.srcObject = localStream;
+          camVideo.play().catch(() => {});
+        }
+        if (camVideo.readyState >= 2) drawContain(camVideo, camVideo.videoWidth, camVideo.videoHeight);
+      } else {
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = "bold 36px system-ui, sans-serif";
+        ctx.fillText("VargDesk Live Class", 64, 340);
+        ctx.fillStyle = "#94A3B8";
+        ctx.font = "20px system-ui, sans-serif";
+        ctx.fillText("Recording in progress", 64, 384);
+      }
+    };
+    renderFrame();
+    if (window._vdCompTimer) clearInterval(window._vdCompTimer);
+    window._vdCompTimer = setInterval(renderFrame, 66);
+    const outStream = cvs.captureStream ? cvs.captureStream(15) : null;
+    if (!outStream) {
+      clearInterval(window._vdCompTimer);
+      window._vdCompTimer = null;
+      return null;
+    }
+    const addedAudio = [];
+    if (localStream) {
+      localStream.getAudioTracks().forEach((t) => {
+        if (t.readyState === "live") { outStream.addTrack(t.clone()); addedAudio.push(t); }
+      });
+    }
+    if (screenStream && !addedAudio.length) {
+      screenStream.getAudioTracks().forEach((t) => {
+        if (t.readyState === "live") outStream.addTrack(t.clone());
+      });
+    }
+    window._vdCompCleanup = () => {
+      if (window._vdCompTimer) { clearInterval(window._vdCompTimer); window._vdCompTimer = null; }
+      try { camVideo.srcObject = null; scrVideo.srcObject = null; } catch (e) {}
+      outStream.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} });
+    };
+    return outStream;
+  }
+
   window.toggleRecording = function () {
     if (!state.live.recording) {
       if (state.user && state.user.role === "teacher" && !window.vdIsPremiumUser()) {
         showToast("Recording is a Premium feature. Upgrade to Pro Teacher or Teacher Plus to record classes.");
         return;
       }
-      const wbCanvas = document.getElementById("vargdesk-wb-canvas");
-      const stream = (state.live.sharing && screenStream)
-        ? screenStream
-        : localStream || (wbCanvas && wbCanvas.captureStream ? wbCanvas.captureStream(15) : createFallbackRecordStream());
+      const stream = createCompositeRecordStream() || (screenStream || localStream || createFallbackRecordStream());
       if (!stream || typeof MediaRecorder === "undefined") {
         showToast("Recording is not supported on this device.");
         return;
@@ -8523,6 +8608,7 @@
           recDbPut("chunks", key, e.data).catch(() => { });
         };
         rec.onstop = async () => {
+          if (window._vdCompCleanup) { window._vdCompCleanup(); window._vdCompCleanup = null; }
           if (window._vdFallbackTimer) { clearInterval(window._vdFallbackTimer); window._vdFallbackTimer = null; }
           if (window._vdFallbackStream) { window._vdFallbackStream.getTracks().forEach((t) => t.stop()); window._vdFallbackStream = null; }
           try {
