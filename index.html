@@ -22,7 +22,7 @@
     <link rel="icon" type="image/png" sizes="48x48" href="/logo.png">
     <link rel="icon" type="image/png" sizes="192x192" href="/logo.png">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="style.css?v=46">
+    <link rel="stylesheet" href="style.css?v=47">
 </head>
 
 <body>
@@ -123,7 +123,7 @@
     </div>
 
     <div id="vd-yt-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="vd-yt-modal-title">
-        <div class="modal-card vd-yt-modal-card">
+        <div class="modal-box vd-yt-modal-card">
             <div class="vd-yt-modal-head">
                 <span class="assign-type-badge">Auto-Recording Setup</span>
                 <h3 id="vd-yt-modal-title">Connect YouTube via Google OAuth</h3>
@@ -134,6 +134,7 @@
                 <li><strong>What it stays out of:</strong> VargDesk only asks for <code>youtube.upload</code> permission — it cannot read your Gmail, contacts, or delete your existing videos.</li>
                 <li><strong>You stay in control:</strong> Videos remain on your own YouTube channel and you can disconnect anytime.</li>
             </ul>
+            <div id="vd-yt-modal-err" class="vd-yt-modal-err hidden" role="alert"></div>
             <div class="vd-yt-modal-actions">
                 <button type="button" class="btn-outline" onclick="closeYouTubeExplainerModal(true)">Maybe Later</button>
                 <button type="button" class="btn-primary" id="vd-yt-connect-btn" onclick="startYouTubeOAuth(this)">Connect Google / YouTube</button>
@@ -758,7 +759,7 @@
 <div id="toast" class="toast hidden"></div>
 
     <script src="nanotransition.js?v=2"></script>
-    <script src="app.js?v=62"></script>
+    <script src="app.js?v=63"></script>
 </body>
 
 </html>

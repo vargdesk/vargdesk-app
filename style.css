@@ -8220,10 +8220,39 @@ body.dark .vd-yt-banner {
 }
 
 .vd-yt-modal-card {
+  width: min(480px, calc(100vw - 32px));
   max-width: 480px;
   padding: 24px;
   display: grid;
   gap: 14px;
+  background: #ffffff;
+  color: #16202e;
+  border: 1px solid #e2ddd3;
+  border-radius: 18px;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
+}
+
+body.dark .vd-yt-modal-card {
+  background: #16202e;
+  color: #f3f6fb;
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.56);
+}
+
+.vd-yt-modal-err {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+body.dark .vd-yt-modal-err {
+  background: rgba(220, 38, 38, 0.16);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fecaca;
 }
 
 .vd-yt-modal-head {

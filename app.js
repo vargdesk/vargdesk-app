@@ -1982,22 +1982,30 @@
   };
 
   window.startYouTubeOAuth = async function (btnEl) {
+    const errEl = document.getElementById("vd-yt-modal-err");
+    const showErr = (msg) => {
+      if (errEl) {
+        errEl.textContent = msg;
+        errEl.classList.remove("hidden");
+      }
+      showToast(msg);
+    };
+    if (errEl) { errEl.textContent = ""; errEl.classList.add("hidden"); }
     if (btnEl && window.vdSetBtnState) window.vdSetBtnState(btnEl, "loading", "Connecting...");
     try {
       const r = await apiFetch("/api/youtube/auth-url");
       if (!r || !r.authUrl) throw new Error("Could not generate Google authorization URL.");
       const popup = window.open(r.authUrl, "vd_youtube_oauth", "width=520,height=640");
       if (!popup || popup.closed || typeof popup.closed === "undefined") {
-        window.closeYouTubeExplainerModal(true);
-        showToast("Popup blocked. Opening Google sign-in...");
+        showToast("Opening Google sign-in...");
         window.location.href = r.authUrl;
         return;
       }
+      if (btnEl && window.vdSetBtnState) window.vdSetBtnState(btnEl, "reset");
       window.closeYouTubeExplainerModal(true);
     } catch (err) {
       if (btnEl && window.vdSetBtnState) window.vdSetBtnState(btnEl, "reset");
-      window.closeYouTubeExplainerModal(true);
-      showToast(err?.message || "Could not start Google OAuth.");
+      showErr(err?.message || "Could not start Google OAuth. Check Render env vars and redeploy.");
     }
   };
 
