@@ -46,7 +46,7 @@
     return true;
   }
 
-  function vdIsEmailField(el) { 
+  function vdIsEmailField(el) {
     if (!el || el.tagName !== "INPUT") return false;
     if (String(el.type || "").toLowerCase() === "email") return true;
     const hint = (String(el.id || "") + " " + String(el.name || "")).toLowerCase();
@@ -2087,10 +2087,10 @@
 
   function getDefaultTeacherPlans() {
     return [
-      { id: "plan_free", name: "Free", price: 0, monthlyPrice: 0, annualPrice: 0, cycle: "monthly", maxBatches: 2, maxStudents: 30, badge: "Starter" },
-      { id: "plan_pro", name: "Pro Teacher", price: 499, monthlyPrice: 499, annualPrice: 4790, annualMonthlyEquivalent: 399, discountPercent: 20, cycle: "monthly", maxBatches: 10, maxStudents: 500, badge: "Popular" },
-      { id: "plan_coaching", name: "Teacher Plus", price: 675, monthlyPrice: 675, annualPrice: 6480, annualMonthlyEquivalent: 540, discountPercent: 20, cycle: "monthly", maxBatches: 50, maxStudents: 1500, badge: "Best Value" },
-      { id: "plan_coaching_plus", name: "Coaching Plus", price: 1725, monthlyPrice: 1725, annualPrice: 16560, annualMonthlyEquivalent: 1380, discountPercent: 20, cycle: "monthly", maxBatches: 100, maxStudents: 5000, comingSoon: true, badge: "Coming Soon" }
+      { id: "plan_free", name: "Free", price: 0, monthlyPrice: 0, annualPrice: 0, cycle: "monthly", maxBatches: 2, maxStudents: 30, maxLiveMinutes: 40, badge: "Starter" },
+      { id: "plan_pro", name: "Pro Teacher", price: 499, monthlyPrice: 499, annualPrice: 4790, annualMonthlyEquivalent: 399, discountPercent: 20, cycle: "monthly", maxBatches: 10, maxStudents: 500, maxLiveMinutes: 90, badge: "Popular" },
+      { id: "plan_coaching", name: "Teacher Plus", price: 675, monthlyPrice: 675, annualPrice: 6480, annualMonthlyEquivalent: 540, discountPercent: 20, cycle: "monthly", maxBatches: 50, maxStudents: 1500, maxLiveMinutes: 0, badge: "Best Value" },
+      { id: "plan_coaching_plus", name: "Coaching Plus", price: 1725, monthlyPrice: 1725, annualPrice: 16560, annualMonthlyEquivalent: 1380, discountPercent: 20, cycle: "monthly", maxBatches: 100, maxStudents: 5000, maxLiveMinutes: 0, comingSoon: true, badge: "Coming Soon" }
     ];
   }
 
@@ -2379,7 +2379,7 @@
             rows: [
               ["Active batches", "Up to 50 batches across your institute"],
               ["Total students", "Up to 1,500 unique students across all batches"],
-              ["Live classes", "Unlimited scheduled and instant live sessions"],
+              ["Live class duration", "Unlimited duration per live session"],
               ["Batch join codes", "Unique join codes with automatic seat counting"]
             ]
           },
@@ -2410,7 +2410,7 @@
             rows: [
               ["Active batches", "Up to 10 batches"],
               ["Total students", "Up to 500 unique students across all batches"],
-              ["Live classes", "Scheduled and instant live classrooms"],
+              ["Live class duration", "Up to 90 minutes per live session"],
               ["Batch join codes", "One-tap join codes with automatic limit checks"]
             ]
           },
@@ -2440,7 +2440,7 @@
           rows: [
             ["Active batches", "Up to 2 batches"],
             ["Total students", "Up to 30 unique students across all batches"],
-            ["Live classes", "Core live classroom hosting"],
+            ["Live class duration", "Up to 40 minutes per live session"],
             ["Batch join codes", "Simple join codes for quick onboarding"]
           ]
         },
@@ -2595,9 +2595,12 @@
       const isCurrent = pid === String(curId) && (isFree || curCycle === cycle);
       const meta = vdSubPlanMeta(pid);
       const isSoon = Boolean(p.comingSoon || pid === "plan_coaching_plus");
+      const liveLimitMin = p.maxLiveMinutes !== undefined && p.maxLiveMinutes !== null ? Number(p.maxLiveMinutes) : (pid === "plan_free" ? 40 : (pid === "plan_pro" ? 90 : 0));
+      const liveLimitLabel = liveLimitMin > 0 ? `${liveLimitMin} min live class limit` : "Unlimited live class duration";
       const featItems = [
         (isSoon ? "Institute-scale batches" : `${Number(p.maxBatches || 0)} batches`),
         (isSoon ? "Expanded student limit" : `${Number(p.maxStudents || 0)} students`),
+        liveLimitLabel,
         ...meta.extras
       ].map((item) => `<li>${vdSubCheckIcon()}<span>${item}</span></li>`).join("");
       const ctaHtml = isSoon
@@ -3952,8 +3955,12 @@
         const r = await apiFetch("/api/admin/content");
         adminDataCache.content = r.content || null;
       } else if (tab === "security") {
-        const r = await apiFetch("/api/admin/security");
+        const [r, pr] = await Promise.all([
+          apiFetch("/api/admin/security"),
+          apiFetch("/api/admin/security/probes").catch(() => ({ total404: 0, suspiciousHits: 0, trackedPaths: 0, topPaths: [] }))
+        ]);
         adminDataCache.security = r;
+        adminDataCache.probes = pr;
       } else if (tab === "settings") {
         const r = await apiFetch("/api/admin/settings");
         adminDataCache.settings = r.settings || null;
@@ -4246,6 +4253,29 @@
       await loadAdminTabData("security");
       renderHomeContent();
     } catch (e) { alert(e.message); }
+  };
+
+
+  window.adminRefreshProbes = async function () {
+    try {
+      const pr = await apiFetch("/api/admin/security/probes");
+      adminDataCache.probes = pr;
+      renderAdminPanel();
+      showToast("Security probe logs refreshed.");
+    } catch (e) {
+      showToast(e?.message || "Could not refresh probe logs.");
+    }
+  };
+
+  window.adminClearProbes = async function () {
+    try {
+      await apiFetch("/api/admin/security/probes/clear", { method: "POST" });
+      adminDataCache.probes = { total404: 0, suspiciousHits: 0, trackedPaths: 0, topPaths: [] };
+      renderAdminPanel();
+      showToast("404 & bot scanner logs cleared.");
+    } catch (e) {
+      showToast(e?.message || "Could not clear probe logs.");
+    }
   };
 
   window.adminChangePrimaryPassword = async function () {
@@ -4824,9 +4854,42 @@
         `;
       } else if (tab === "security") {
         const sec = adminDataCache.security || { subAdmins: [], auditLogs: [] };
+        const pr = adminDataCache.probes || { total404: 0, suspiciousHits: 0, trackedPaths: 0, topPaths: [] };
+        const probeRows = (pr.topPaths || []).map((item) => `
+          <div class="admin-row-card" style="gap:10px;">
+            <div style="min-width:0;">
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <code style="font-size:12.5px;word-break:break-all;">${escapeHtml(item.path || "/")}</code>
+                ${item.suspicious ? `<span class="status-pill" style="background:rgba(185,28,28,0.14);color:#b91c1c;">Suspicious</span>` : `<span class="id-badge">404</span>`}
+              </div>
+              <div style="font-size:11.5px;color:var(--muted);margin-top:3px;">${escapeHtml(item.lastMethod || "GET")} · IP #${escapeHtml(item.lastIpHash || "unknown")} · ${escapeHtml(formatReviewTime(item.lastSeen))}</div>
+            </div>
+            <strong style="white-space:nowrap;">${Number(item.count || 0)} req</strong>
+          </div>
+        `).join("");
         mainHtml = `
           <div class="card" style="padding:18px;display:grid;gap:14px;">
             <h3>Security &amp; Admin Access</h3>
+            <div class="card" style="padding:14px;display:grid;gap:12px;">
+              <div class="host-card-head">
+                <div>
+                  <h4 style="margin:0;">404 &amp; Bot Scanner Monitor</h4>
+                  <div style="font-size:12px;color:var(--muted);margin-top:2px;">Detects probes looking for .env, config, API keys, and hidden files.</div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn-outline btn-sm" onclick="adminRefreshProbes()">Refresh</button>
+                  <button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="adminClearProbes()">Clear Logs</button>
+                </div>
+              </div>
+              <div class="host-stats-grid" style="margin-bottom:0;">
+                <div class="card stat-box"><div class="stat-label">Total 404 Hits</div><div class="stat-val">${Number(pr.total404 || 0)}</div></div>
+                <div class="card stat-box"><div class="stat-label">Suspicious Probes</div><div class="stat-val" style="color:${Number(pr.suspiciousHits || 0) > 0 ? "#b91c1c" : "inherit"};">${Number(pr.suspiciousHits || 0)}</div></div>
+                <div class="card stat-box"><div class="stat-label">Tracked Paths</div><div class="stat-val">${Number(pr.trackedPaths || 0)}</div></div>
+              </div>
+              <div class="card" style="max-height:280px;overflow:auto;">
+                ${probeRows || `<div class="admin-row-card" style="color:var(--muted);">No 404 or bot probes recorded yet.</div>`}
+              </div>
+            </div>
             <div class="card" style="padding:14px;display:grid;gap:10px;">
               <h4>Change Primary Admin Password</h4>
               <input id="adm-cur-pass" type="password" placeholder="Current Admin Password" />
@@ -7427,6 +7490,9 @@
                 })
                 .catch(() => { });
             }
+            if (typeof startLiveDurationTimer === "function") {
+              startLiveDurationTimer(res && res.startedAt ? res.startedAt : Date.now(), res && res.maxLiveMinutes ? Number(res.maxLiveMinutes) : 0);
+            }
             if (res && res.peers) {
               setRtcStatus("Room: " + (state.selectedBatchId || "open") + " (" + res.peers.length + " in room)");
               const tPeer = res.peers.find((p) => p.role === "teacher");
@@ -7456,6 +7522,16 @@
             }
           }
         );
+      });
+
+      socket.on("class-time-warning", (payload) => {
+        const mins = Math.max(1, Math.round(Number(payload?.remainingSeconds || 300) / 60));
+        showToast(mins + " min left in this live class (" + Number(payload?.maxLiveMinutes || 0) + " min plan limit).");
+      });
+
+      socket.on("class-time-limit", (payload) => {
+        showToast(payload?.message || "Live class duration limit reached.");
+        window.closeLiveWindow();
       });
 
       socket.on("peer-joined", async ({ socketId, userName, role }) => {
@@ -7778,6 +7854,49 @@
     });
   }
 
+  let liveDurationInterval = null;
+  let liveDurationStartedAt = null;
+  let liveDurationMaxMin = 0;
+
+  function formatLiveClock(totalSec) {
+    const s = Math.max(0, Math.floor(totalSec));
+    const hrs = Math.floor(s / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    const secs = s % 60;
+    const pad = (n) => String(n).padStart(2, "0");
+    return hrs > 0 ? (pad(hrs) + ":" + pad(mins) + ":" + pad(secs)) : (pad(mins) + ":" + pad(secs));
+  }
+
+  function updateLiveTimerUI() {
+    const el = document.getElementById("live-timer");
+    if (!el || !liveDurationStartedAt) return;
+    const elapsedSec = Math.max(0, Math.floor((Date.now() - liveDurationStartedAt) / 1000));
+    if (liveDurationMaxMin > 0) {
+      el.textContent = formatLiveClock(elapsedSec) + " / " + formatLiveClock(liveDurationMaxMin * 60);
+      const remainSec = liveDurationMaxMin * 60 - elapsedSec;
+      el.style.color = remainSec <= 300 ? "#ef4444" : "";
+    } else {
+      el.textContent = formatLiveClock(elapsedSec) + " · Unlimited";
+      el.style.color = "";
+    }
+  }
+
+  function startLiveDurationTimer(startedAt, maxLiveMinutes) {
+    stopLiveDurationTimer();
+    liveDurationStartedAt = Number(startedAt) || Date.now();
+    liveDurationMaxMin = Number(maxLiveMinutes) > 0 ? Number(maxLiveMinutes) : 0;
+    updateLiveTimerUI();
+    liveDurationInterval = setInterval(updateLiveTimerUI, 1000);
+  }
+
+  function stopLiveDurationTimer() {
+    if (liveDurationInterval) { clearInterval(liveDurationInterval); liveDurationInterval = null; }
+    liveDurationStartedAt = null;
+    liveDurationMaxMin = 0;
+    const el = document.getElementById("live-timer");
+    if (el) { el.textContent = "00:00"; el.style.color = ""; }
+  }
+
   window.openLiveWindow = async function (batchId, ev) {
     if (!checkRateLimit("opening live classroom")) return;
     const targetBatchId = String(batchId || state.selectedBatchId || (state.batches && state.batches[0] && state.batches[0].id) || "b1");
@@ -7846,6 +7965,7 @@
   };
 
   window.closeLiveWindow = function (ev) {
+    stopLiveDurationTimer();
     window.closeLiveMoreMenu();
     const wasRecording = Boolean(state.live.recording);
     if (wasRecording) {
