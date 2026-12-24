@@ -43,6 +43,7 @@ jobs:
         run: |
           npm install
           npm install @capacitor-community/text-to-speech@^4.1.0 @capacitor/push-notifications@^6.0.0
+          chmod -R +x node_modules/.bin 2>/dev/null || true
           npx cap add android
 
       - name: Configure Firebase (google-services.json)
@@ -553,10 +554,19 @@ jobs:
           """
               open(ma_path, "w").write(textwrap.dedent(new_ma))
 
+          import json
+          app_ver = f'1.0.{os.environ["RUN_NUMBER"]}'
+          if os.path.exists("package.json"):
+              try:
+                  pv = str(json.load(open("package.json", encoding="utf-8")).get("version", "")).strip()
+                  if pv:
+                      app_ver = pv
+              except Exception:
+                  pass
           g = "android/app/build.gradle"
           gs = open(g).read()
           gs = re.sub(r'versionCode\s+\d+', f'versionCode {os.environ["RUN_NUMBER"]}', gs)
-          gs = re.sub(r'versionName\s+"[^"]*"', f'versionName "1.0.{os.environ["RUN_NUMBER"]}"', gs)
+          gs = re.sub(r'versionName\s+"[^"]*"', f'versionName "{app_ver}"', gs)
           open(g, "w").write(gs)
           EOF
 
@@ -632,5 +642,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.0.${{ github.run_number }}"
-          gh release create "$TAG" vargdesk.apk --title "VargDesk $TAG" --notes "Official VargDesk Android APK" --latest
+          APP_VER=$(node -p "try { require('./package.json').version || '' } catch (e) { '' }")
+          if [ -z "$APP_VER" ]; then APP_VER="1.0.${{ github.run_number }}"; fi
+          TAG="v${APP_VER}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" vargdesk.apk --clobber
+          else
+            gh release create "$TAG" vargdesk.apk --title "VargDesk $TAG" --notes "Official VargDesk Android APK ($TAG)" --latest
+          fi
