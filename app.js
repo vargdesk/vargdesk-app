@@ -5018,7 +5018,7 @@
             <div class="batch-swipe-wrap" data-batch-wrap="${escapeHtml(b.id)}">
               ${isTeacher && !batchSelectMode ? `<button type="button" class="batch-swipe-action" onclick="deleteBatch('${escapeHtml(b.id)}', event)">Delete</button>` : ""}
               <div class="card batch-card batch-swipe-card ${isSel ? "batch-selected" : ""}" data-batch-id="${escapeHtml(b.id)}" onclick="${batchSelectMode ? `toggleBatchSelected('${escapeHtml(b.id)}', event)` : `openBatch('${b.id}', 'assignments', event)`}">
-                <div class="batch-strip" style="background:${b.color || "#2C4A6E"};"></div>
+                <div class="batch-strip" style="background:${escapeHtml(b.color || "#2C4A6E")};"></div>
                 <div class="batch-body">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                     <div style="display:flex;align-items:center;gap:8px;min-width:0;">
@@ -5162,17 +5162,17 @@
           <p style="font-size:13px;color:var(--muted);margin-top:4px;">${escapeHtml(batch.schedule)}</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" id="batch-join-live-btn" data-batch-id="${escapeHtml(batch.id)}" class="${getJoinBtnClass(batch.id, isTeacher, "btn-sm")}" onclick="openLiveWindow('${batch.id}', event)">${isTeacher ? "Start Live Class" : "Join Live Class"}</button>
+          <button type="button" id="batch-join-live-btn" data-batch-id="${escapeHtml(batch.id)}" class="${getJoinBtnClass(batch.id, isTeacher, "btn-sm")}" onclick="openLiveWindow('${escapeHtml(batch.id)}', event)">${isTeacher ? "Start Live Class" : "Join Live Class"}</button>
           ${isTeacher ? `<button type="button" class="btn-outline btn-sm" onclick="openAssignmentModal()">+ Add Assignment</button>` : ""}
           ${isTeacher ? `<button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="deleteBatch('${escapeHtml(batch.id)}', event)">Delete Batch</button>` : ""}
         </div>
       </div>
 
       <div class="pill-switch" style="margin-bottom:16px;">
-        <button type="button" class="pill-btn ${state.batchTab === "students" ? "active" : ""}" onclick="openBatch('${batch.id}', 'students', event)">Students</button>
-        <button type="button" class="pill-btn ${state.batchTab === "assignments" ? "active" : ""}" onclick="openBatch('${batch.id}', 'assignments', event)">Assignments</button>
-        <button type="button" class="pill-btn ${state.batchTab === "recordings" ? "active" : ""}" onclick="openBatch('${batch.id}', 'recordings', event)">Recordings</button>
-        ${isTeacher ? `<button type="button" class="pill-btn ${state.batchTab === "attendance" ? "active" : ""}" onclick="openBatch('${batch.id}', 'attendance', event)">Attendance &amp; Focus</button>` : ""}
+        <button type="button" class="pill-btn ${state.batchTab === "students" ? "active" : ""}" onclick="openBatch('${escapeHtml(batch.id)}', 'students', event)">Students</button>
+        <button type="button" class="pill-btn ${state.batchTab === "assignments" ? "active" : ""}" onclick="openBatch('${escapeHtml(batch.id)}', 'assignments', event)">Assignments</button>
+        <button type="button" class="pill-btn ${state.batchTab === "recordings" ? "active" : ""}" onclick="openBatch('${escapeHtml(batch.id)}', 'recordings', event)">Recordings</button>
+        ${isTeacher ? `<button type="button" class="pill-btn ${state.batchTab === "attendance" ? "active" : ""}" onclick="openBatch('${escapeHtml(batch.id)}', 'attendance', event)">Attendance &amp; Focus</button>` : ""}
       </div>
 
       ${state.batchTab === "attendance" && isTeacher
@@ -9345,7 +9345,7 @@
   window.closeModal = function (id) { document.getElementById(id)?.classList.add("hidden"); };
 
   function escapeHtml(str) {
-    return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
   const deadBefore = state.recordings.length;
