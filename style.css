@@ -8,6 +8,11 @@
     --primary: #2C4A6E;
     --primary-hover: #203754;
     --primary-soft: #EBF0F6;
+  --vd-palette-light: #9FB5CF;
+  --vd-palette-dark: #111C2A;
+  --vd-accent: #CDF261;
+  --vd-accent-ink: #111C2A;
+  --vd-primary-ink: #FFFFFF;
     --ochre: #C58B2A;
     --ochre-soft: #FBF3E4;
     --slate: #3B5B78;
@@ -8321,4 +8326,48 @@ body.dark .vd-yt-modal-err {
 .vd-test-role-pill button.is-active {
   background: #f3c978;
   color: #1B2F49;
+}
+
+.btn-primary,
+.vd-plan-btn.is-primary {
+  background: var(--vd-accent, var(--primary));
+  color: var(--vd-accent-ink, #FFFFFF);
+  border-color: var(--vd-accent, var(--primary));
+}
+.btn-primary:hover,
+.vd-plan-btn.is-primary:hover {
+  filter: brightness(0.94);
+}
+.vd-palette-preview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+.vd-pal-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  font-size: 11px;
+  color: var(--muted);
+}
+.vd-pal-chip strong {
+  color: var(--text);
+  font-size: 11.5px;
+}
+.vd-pal-dot {
+  width: 100%;
+  height: 18px;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  margin-bottom: 2px;
+}
+@media (max-width: 520px) {
+  .vd-palette-preview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

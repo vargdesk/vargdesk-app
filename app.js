@@ -1754,11 +1754,96 @@
     if (el) el.classList.add("hidden");
   }
 
+  function vdHexToRgb(hex) {
+    const clean = String(hex || "").trim().replace(/^#/, "");
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return { r: 44, g: 74, b: 110 };
+    return {
+      r: parseInt(clean.slice(0, 2), 16),
+      g: parseInt(clean.slice(2, 4), 16),
+      b: parseInt(clean.slice(4, 6), 16)
+    };
+  }
+
+  function vdRgbToHsv(r, g, b) {
+    const rn = r / 255;
+    const gn = g / 255;
+    const bn = b / 255;
+    const max = Math.max(rn, gn, bn);
+    const min = Math.min(rn, gn, bn);
+    const d = max - min;
+    let h = 0;
+    if (d !== 0) {
+      if (max === rn) h = ((gn - bn) / d) % 6;
+      else if (max === gn) h = (bn - rn) / d + 2;
+      else h = (rn - gn) / d + 4;
+      h *= 60;
+      if (h < 0) h += 360;
+    }
+    const s = max === 0 ? 0 : d / max;
+    return { h, s, v: max };
+  }
+
+  function vdHsvToHex(h, s, v) {
+    const hn = ((h % 360) + 360) % 360;
+    const sn = Math.max(0, Math.min(1, s));
+    const vn = Math.max(0, Math.min(1, v));
+    const c = vn * sn;
+    const x = c * (1 - Math.abs(((hn / 60) % 2) - 1));
+    const m = vn - c;
+    let r = 0, g = 0, b = 0;
+    if (hn < 60) { r = c; g = x; }
+    else if (hn < 120) { r = x; g = c; }
+    else if (hn < 180) { g = c; b = x; }
+    else if (hn < 240) { g = x; b = c; }
+    else if (hn < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    const toHex = (n) => Math.round((n + m) * 255).toString(16).padStart(2, "0").toUpperCase();
+    return "#" + toHex(r) + toHex(g) + toHex(b);
+  }
+
+  function vdBestInkOn(hex) {
+    const { r, g, b } = vdHexToRgb(hex);
+    const lin = (c) => {
+      const s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    const lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    const whiteCr = 1.05 / (lum + 0.05);
+    const darkCr = (lum + 0.05) / (0.011 + 0.05);
+    return darkCr >= whiteCr ? "#111C2A" : "#FFFFFF";
+  }
+
+  function vdComputeGoldenPalette(mainHex) {
+    const safeMain = /^#[0-9a-fA-F]{6}$/.test(String(mainHex || "").trim())
+      ? String(mainHex).trim().toUpperCase()
+      : "#2C4A6E";
+    const { r, g, b } = vdHexToRgb(safeMain);
+    const { h, s, v } = vdRgbToHsv(r, g, b);
+    const accent = vdHsvToHex(h - 137.5, s, 0.95);
+    const light = vdHsvToHex(h, s * 0.382, 0.81);
+    const dark = vdHsvToHex(h, s, v * 0.382);
+    return {
+      main: safeMain,
+      accent,
+      light,
+      dark,
+      mainInk: vdBestInkOn(safeMain),
+      accentInk: vdBestInkOn(accent)
+    };
+  }
+
   function applyTheme() {
     document.body.classList.toggle("dark", Boolean(state.dark));
-    if (state.accentColor) {
-      document.documentElement.style.setProperty("--primary", state.accentColor);
-    }
+    const rootStyle = document.documentElement.style;
+    const pal = vdComputeGoldenPalette(state.accentColor || "#2C4A6E");
+    rootStyle.setProperty("--primary", pal.main);
+    rootStyle.setProperty("--primary-hover", pal.dark);
+    rootStyle.setProperty("--primary-soft", pal.light);
+    rootStyle.setProperty("--vd-palette-light", pal.light);
+    rootStyle.setProperty("--vd-palette-dark", pal.dark);
+    rootStyle.setProperty("--vd-accent", pal.accent);
+    rootStyle.setProperty("--vd-accent-ink", pal.accentInk);
+    rootStyle.setProperty("--vd-primary-ink", pal.mainInk);
     window.nanoEnabled = state.nanoEnabled !== false;
   }
 
@@ -5768,9 +5853,21 @@
             <div><strong>Page Transitions</strong><div style="font-size:12px;color:var(--muted);">Turn droplet &amp; nano-wave screen animations on or off</div></div>
             <div class="toggle-track ${state.nanoEnabled !== false ? "on" : ""}" onclick="toggleTransitions()"><div class="toggle-thumb"></div></div>
           </div>
-          <div class="setting-row">
-            <div><strong>Theme Accent Color</strong><div style="font-size:12px;color:var(--muted);">Customize primary buttons and highlights</div></div>
-            <input type="color" value="${state.accentColor}" onchange="changeAccentColor(this.value)" style="width:48px;padding:2px;" />
+          <div class="setting-row" style="flex-wrap:wrap;gap:12px;">
+            <div><strong>Theme Base Color</strong><div style="font-size:12px;color:var(--muted);">Auto-generates Main, Accent (clicks only), Light &amp; Dark palette</div></div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" value="${escapeHtml(state.accentColor || "#2C4A6E")}" oninput="changeAccentColor(this.value, true)" onchange="changeAccentColor(this.value, false)" style="width:48px;padding:2px;cursor:pointer;" />
+              <button type="button" class="btn-outline btn-sm" onclick="resetAccentColor()">Reset</button>
+            </div>
+            ${(() => {
+              const p = vdComputeGoldenPalette(state.accentColor || "#2C4A6E");
+              return `<div id="vd-palette-preview" class="vd-palette-preview" style="width:100%;">
+                <div class="vd-pal-chip"><span class="vd-pal-dot" style="background:${p.main};"></span><strong>Main</strong><span>${p.main}</span></div>
+                <div class="vd-pal-chip"><span class="vd-pal-dot" style="background:${p.accent};"></span><strong>Accent</strong><span>${p.accent}</span></div>
+                <div class="vd-pal-chip"><span class="vd-pal-dot" style="background:${p.light};"></span><strong>Light</strong><span>${p.light}</span></div>
+                <div class="vd-pal-chip"><span class="vd-pal-dot" style="background:${p.dark};"></span><strong>Dark</strong><span>${p.dark}</span></div>
+              </div>`;
+            })()}
           </div>
         </div>
       `;
@@ -6049,7 +6146,27 @@
     });
   };
   window.toggleTransitions = function () { state.nanoEnabled = state.nanoEnabled === false; saveState(); applyTheme(); renderSettingsContent(); showToast(state.nanoEnabled ? "Page transitions enabled." : "Page transitions turned off."); };
-  window.changeAccentColor = function (val) { state.accentColor = val; saveState(); applyTheme(); };
+  window.changeAccentColor = function (val, previewOnly) {
+    state.accentColor = val;
+    applyTheme();
+    const pv = document.getElementById("vd-palette-preview");
+    if (pv) {
+      const p = vdComputeGoldenPalette(val);
+      pv.innerHTML =
+        '<div class="vd-pal-chip"><span class="vd-pal-dot" style="background:' + p.main + ';"></span><strong>Main</strong><span>' + p.main + '</span></div>' +
+        '<div class="vd-pal-chip"><span class="vd-pal-dot" style="background:' + p.accent + ';"></span><strong>Accent</strong><span>' + p.accent + '</span></div>' +
+        '<div class="vd-pal-chip"><span class="vd-pal-dot" style="background:' + p.light + ';"></span><strong>Light</strong><span>' + p.light + '</span></div>' +
+        '<div class="vd-pal-chip"><span class="vd-pal-dot" style="background:' + p.dark + ';"></span><strong>Dark</strong><span>' + p.dark + '</span></div>';
+    }
+    if (!previewOnly) saveState();
+  };
+  window.resetAccentColor = function () {
+    state.accentColor = "#2C4A6E";
+    saveState();
+    applyTheme();
+    renderSettingsContent();
+    showToast("Default theme color restored.");
+  };
   window.replayPolicyFromSettings = function () { openLegalModal(); };
   window.submitFeedback = async function () {
     if (!checkRateLimit("submitting feedback")) return;
