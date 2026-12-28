@@ -8438,3 +8438,116 @@ body.dark .vd-yt-modal-err {
     animation: none;
   }
 }
+
+.vd-rec-modal-box {
+  max-width: 780px;
+  width: 95vw;
+}
+.vd-rec-stage-box {
+  position: relative;
+  width: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0F1115;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.vd-rec-stage-box video {
+  width: 100%;
+  max-height: 58vh;
+  display: block;
+  background: #0F1115;
+}
+.vd-rec-stage-box.is-yt {
+  display: block;
+  padding-top: 56.25%;
+}
+.vd-rec-yt-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.vd-rec-yt-wrap iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.vd-rec-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--primary);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.vd-rec-controls {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vd-rec-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.vd-rec-toolbar-meta {
+  justify-content: space-between;
+  gap: 10px;
+}
+.vd-rec-btn {
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text);
+  cursor: pointer;
+}
+.vd-rec-btn.is-active {
+  background: var(--primary);
+  color: #FFFFFF;
+  border-color: var(--primary);
+}
+.vd-rec-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.vd-rec-select {
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text);
+  font-size: 12px;
+}
+.vd-rec-vol {
+  width: 82px;
+  accent-color: var(--primary);
+}
+.vd-rec-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+@media (max-width: 560px) {
+  .vd-rec-vol-wrap {
+    width: 100%;
+  }
+  .vd-rec-vol {
+    flex: 1;
+  }
+}

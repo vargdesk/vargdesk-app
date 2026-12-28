@@ -8842,11 +8842,31 @@
     else window.goHome();
   };
 
+  function vdGetRecQualityConfig(key) {
+    const q = String(key || localStorage.getItem("vd_rec_quality") || "720p");
+    const map = {
+      "1080p": { key: "1080p", label: "1080p HD", width: 1920, height: 1080, bitrate: 3000000 },
+      "720p": { key: "720p", label: "720p HD", width: 1280, height: 720, bitrate: 1800000 },
+      "480p": { key: "480p", label: "480p SD", width: 854, height: 480, bitrate: 900000 },
+      "360p": { key: "360p", label: "360p Data Saver", width: 640, height: 360, bitrate: 500000 }
+    };
+    return map[q] || map["720p"];
+  }
+
+  window.setRecQuality = function (q) {
+    const cfg = vdGetRecQualityConfig(q);
+    try { localStorage.setItem("vd_rec_quality", cfg.key); } catch (e) { }
+    const badge = document.getElementById("vd-rec-quality-badge");
+    if (badge) badge.textContent = cfg.label;
+    showToast("Recording quality set to " + cfg.label + " for upcoming recordings.");
+  };
+
   function createCompositeRecordStream() {
     if (typeof document === "undefined" || typeof MediaStream === "undefined") return null;
+    const qCfg = vdGetRecQualityConfig();
     const cvs = document.createElement("canvas");
-    cvs.width = 1280;
-    cvs.height = 720;
+    cvs.width = qCfg.width;
+    cvs.height = qCfg.height;
     const ctx = cvs.getContext("2d");
     if (!ctx) return null;
     const camVideo = document.createElement("video");
@@ -8951,7 +8971,13 @@
         if (navigator.locks && navigator.locks.request) {
           navigator.locks.request("vd-rec-" + sessionId, () => new Promise((resolve) => { window._vdRecRelease = resolve; })).catch(() => { });
         }
-        const rec = new MediaRecorder(stream);
+        const recQ = vdGetRecQualityConfig();
+        let rec;
+        try {
+          rec = new MediaRecorder(stream, { videoBitsPerSecond: recQ.bitrate });
+        } catch (e) {
+          rec = new MediaRecorder(stream);
+        }
         mediaRecorder = rec;
         rec.ondataavailable = (e) => {
           if (!e.data || e.data.size <= 0) return;
@@ -9269,21 +9295,123 @@
     }
   };
 
+  let vdRecRotateDeg = 0;
+  let vdRecKeyHandler = null;
+  let vdRecActiveId = "";
+
+  function vdGetRecVideoEl() {
+    return document.getElementById("vd-rec-video-el");
+  }
+
+  window.vdSetRecSpeed = function (rate) {
+    const v = vdGetRecVideoEl();
+    const r = Number(rate) || 1;
+    try { localStorage.setItem("vd_rec_speed", String(r)); } catch (e) { }
+    if (v) v.playbackRate = r;
+    showToast("Speed: " + r + "x");
+  };
+
+  window.vdSeekRec = function (deltaSec) {
+    const v = vdGetRecVideoEl();
+    if (!v || !isFinite(v.duration)) return;
+    v.currentTime = Math.max(0, Math.min(v.duration, v.currentTime + Number(deltaSec || 0)));
+  };
+
+  window.vdToggleRecPlay = function () {
+    const v = vdGetRecVideoEl();
+    if (!v) return;
+    if (v.paused) v.play().catch(() => { });
+    else v.pause();
+  };
+
+  window.vdToggleRecLoop = function (btn) {
+    const v = vdGetRecVideoEl();
+    if (!v) return;
+    v.loop = !v.loop;
+    if (btn) btn.classList.toggle("is-active", v.loop);
+    showToast(v.loop ? "Loop enabled" : "Loop turned off");
+  };
+
+  window.vdToggleRecMute = function (btn) {
+    const v = vdGetRecVideoEl();
+    if (!v) return;
+    v.muted = !v.muted;
+    if (btn) btn.textContent = v.muted ? "Unmute" : "Mute";
+  };
+
+  window.vdSetRecVolume = function (val) {
+    const v = vdGetRecVideoEl();
+    if (!v) return;
+    const n = Math.max(0, Math.min(1, Number(val)));
+    v.volume = n;
+    v.muted = n === 0;
+  };
+
+  window.vdRotateRec = function () {
+    vdRecRotateDeg = (vdRecRotateDeg + 90) % 360;
+    const target = vdGetRecVideoEl() || document.getElementById("vd-rec-yt-wrap");
+    if (target) {
+      target.style.transform = vdRecRotateDeg ? "rotate(" + vdRecRotateDeg + "deg)" : "";
+      target.style.transition = "transform 0.25s ease";
+    }
+  };
+
+  window.vdToggleRecPip = async function () {
+    const v = vdGetRecVideoEl();
+    if (!v || !document.pictureInPictureEnabled || typeof v.requestPictureInPicture !== "function") {
+      showToast("Picture-in-Picture is not supported on this device.");
+      return;
+    }
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else await v.requestPictureInPicture();
+    } catch (e) {
+      showToast("Could not open Picture-in-Picture.");
+    }
+  };
+
+  window.vdToggleRecFullscreen = function () {
+    const box = document.getElementById("vd-rec-stage-box") || vdGetRecVideoEl();
+    if (!box) return;
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (box.requestFullscreen) box.requestFullscreen();
+      else if (box.webkitRequestFullscreen) box.webkitRequestFullscreen();
+    } catch (e) { }
+  };
+
   window.closePlayRecording = function () {
+    if (vdRecKeyHandler) {
+      document.removeEventListener("keydown", vdRecKeyHandler);
+      vdRecKeyHandler = null;
+    }
+    vdRecRotateDeg = 0;
     const modal = document.getElementById("modal-play-recording");
     if (modal) {
       const v = modal.querySelector("video");
-      if (v) { try { v.pause(); } catch (e) { } }
+      if (v) {
+        if (vdRecActiveId && isFinite(v.currentTime) && v.currentTime > 5 && (!isFinite(v.duration) || v.currentTime < v.duration - 5)) {
+          try { localStorage.setItem("vd_rec_pos_" + vdRecActiveId, String(Math.floor(v.currentTime))); } catch (e) { }
+        }
+        try { v.pause(); } catch (e) { }
+      }
       modal.innerHTML = "";
       modal.classList.add("hidden");
     }
+    vdRecActiveId = "";
     if (window._vdPlayUrl) { URL.revokeObjectURL(window._vdPlayUrl); window._vdPlayUrl = null; }
   };
 
   window.playRecording = async function (id) {
     const rec = state.recordings.find((r) => r.id === id) || (state.serverRecordings || []).find((r) => r.id === id);
     if (!rec) return;
+    vdRecRotateDeg = 0;
+    vdRecActiveId = String(rec.id || "");
+    const savedSpeed = Number(localStorage.getItem("vd_rec_speed") || 1) || 1;
+    const savedQuality = vdGetRecQualityConfig();
     let media = "";
+    let isNativeVideo = false;
+    let isYouTube = false;
     let externalLink = "";
     if (rec.local) {
       let blob = null;
@@ -9291,16 +9419,19 @@
       if (!blob) { showToast("This recording's video file is not available on this device."); return; }
       if (window._vdPlayUrl) URL.revokeObjectURL(window._vdPlayUrl);
       window._vdPlayUrl = URL.createObjectURL(blob);
-      media = `<video src="${escapeHtml(window._vdPlayUrl)}" controls autoplay playsinline style="width:100%;max-height:60vh;border-radius:10px;background:#0F1115;"></video>`;
+      isNativeVideo = true;
+      media = `<div id="vd-rec-stage-box" class="vd-rec-stage-box"><video id="vd-rec-video-el" src="${escapeHtml(window._vdPlayUrl)}" controls autoplay playsinline></video></div>`;
     } else {
       const link = safeHttpUrl(rec.url);
       if (!link) { showToast("This recording has an invalid link."); return; }
       externalLink = link;
       const yt = youtubeId(link);
       if (yt) {
-        media = `<div style="position:relative;padding-top:56.25%;border-radius:10px;overflow:hidden;background:#0F1115;"><iframe src="https://www.youtube-nocookie.com/embed/${yt}?rel=0&playsinline=1" title="${escapeHtml(rec.title)}" style="position:absolute;inset:0;width:100%;height:100%;border:0;" allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
+        isYouTube = true;
+        media = `<div id="vd-rec-stage-box" class="vd-rec-stage-box is-yt"><div id="vd-rec-yt-wrap" class="vd-rec-yt-wrap"><iframe src="https://www.youtube-nocookie.com/embed/${yt}?rel=0&playsinline=1&modestbranding=1&enablejsapi=1" title="${escapeHtml(rec.title)}" allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div></div>`;
       } else if (/\.(mp4|webm|ogg)(\?|$)/i.test(link)) {
-        media = `<video src="${escapeHtml(link)}" controls autoplay playsinline style="width:100%;max-height:60vh;border-radius:10px;background:#0F1115;"></video>`;
+        isNativeVideo = true;
+        media = `<div id="vd-rec-stage-box" class="vd-rec-stage-box"><video id="vd-rec-video-el" src="${escapeHtml(link)}" controls autoplay playsinline></video></div>`;
       } else {
         media = `<p style="font-size:13px;color:var(--muted);">Tap below to open this class recording.</p>`;
       }
@@ -9312,22 +9443,83 @@
       modal.className = "modal-backdrop";
       document.body.appendChild(modal);
     }
+    const speedOptions = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((s) => `<option value="${s}" ${savedSpeed === s ? "selected" : ""}>${s}x</option>`).join("");
+    const qualityOptions = ["1080p", "720p", "480p", "360p"].map((q) => `<option value="${q}" ${savedQuality.key === q ? "selected" : ""}>${q}</option>`).join("");
+    const controlsHtml = isNativeVideo ? `
+      <div class="vd-rec-controls">
+        <div class="vd-rec-toolbar">
+          <button type="button" class="vd-rec-btn" onclick="vdSeekRec(-10)" title="Rewind 10s">-10s</button>
+          <button type="button" class="vd-rec-btn" onclick="vdToggleRecPlay()" title="Play/Pause">Play/Pause</button>
+          <button type="button" class="vd-rec-btn" onclick="vdSeekRec(10)" title="Forward 10s">+10s</button>
+          <button type="button" class="vd-rec-btn" onclick="vdToggleRecLoop(this)" title="Loop">Loop</button>
+          <button type="button" class="vd-rec-btn" onclick="vdRotateRec()" title="Rotate 90°">Rotate</button>
+          <button type="button" class="vd-rec-btn" onclick="vdToggleRecPip()" title="Picture in Picture">PiP</button>
+          <button type="button" class="vd-rec-btn" onclick="vdToggleRecFullscreen()" title="Fullscreen">Full</button>
+        </div>
+        <div class="vd-rec-toolbar vd-rec-toolbar-meta">
+          <label class="vd-rec-field"><span>Speed</span><select class="vd-rec-select" onchange="vdSetRecSpeed(this.value)">${speedOptions}</select></label>
+          <label class="vd-rec-field"><span>Record Quality</span><select class="vd-rec-select" onchange="setRecQuality(this.value)">${qualityOptions}</select></label>
+          <label class="vd-rec-field vd-rec-vol-wrap"><button type="button" class="vd-rec-btn" onclick="vdToggleRecMute(this)">Mute</button><input type="range" min="0" max="1" step="0.05" value="1" class="vd-rec-vol" oninput="vdSetRecVolume(this.value)" /></label>
+        </div>
+        <div class="vd-rec-hint">Shortcuts: Space Play/Pause &middot; &larr;/&rarr; 10s &middot; M Mute &middot; F Fullscreen &middot; Quality applies to new recordings</div>
+      </div>
+    ` : isYouTube ? `
+      <div class="vd-rec-controls">
+        <div class="vd-rec-toolbar vd-rec-toolbar-meta">
+          <span class="vd-rec-hint" style="margin:0;">Use the player gear icon for <strong>HD Quality (1080p/720p/480p)</strong> &amp; <strong>Speed (0.5x–2x)</strong>.</span>
+          <button type="button" class="vd-rec-btn" onclick="vdRotateRec()" title="Rotate 90°">Rotate</button>
+          <button type="button" class="vd-rec-btn" onclick="vdToggleRecFullscreen()" title="Fullscreen">Full</button>
+        </div>
+      </div>
+    ` : "";
     modal.innerHTML = `
-      <div class="card modal-box" style="max-width:640px;">
+      <div class="card modal-box vd-rec-modal-box">
         <div class="modal-head">
-          <h3>${escapeHtml(rec.title)}</h3>
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <h3 style="margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(rec.title)}</h3>
+            ${isNativeVideo ? `<span id="vd-rec-quality-badge" class="vd-rec-badge">${escapeHtml(savedQuality.label)}</span>` : ""}
+          </div>
           <button type="button" class="close-modal" onclick="closePlayRecording()">&times;</button>
         </div>
         ${media}
+        ${controlsHtml}
         <div class="modal-actions">
           ${rec.local
         ? `<button type="button" class="btn-outline btn-sm" onclick="downloadRecording('${escapeHtml(rec.id)}')">Download</button>`
-        : `<a href="${escapeHtml(externalLink)}" target="_blank" rel="noopener" class="btn-outline btn-sm" style="text-decoration:none;">${youtubeId(externalLink) ? "Open in YouTube" : "Open Link"}</a>`}
+        : `<a href="${escapeHtml(externalLink)}" target="_blank" rel="noopener" class="btn-outline btn-sm" style="text-decoration:none;">${isYouTube ? "Open in YouTube" : "Open Link"}</a>`}
           <button type="button" class="btn-primary btn-sm" onclick="closePlayRecording()">Close</button>
         </div>
       </div>
     `;
     modal.classList.remove("hidden");
+    const vid = vdGetRecVideoEl();
+    if (vid) {
+      vid.playbackRate = savedSpeed;
+      vid.addEventListener("loadedmetadata", () => {
+        try {
+          const savedPos = Number(localStorage.getItem("vd_rec_pos_" + vdRecActiveId) || 0);
+          if (savedPos > 5 && isFinite(vid.duration) && savedPos < vid.duration - 5) {
+            vid.currentTime = savedPos;
+            showToast("Resumed from " + Math.floor(savedPos / 60) + "m " + (savedPos % 60) + "s");
+          }
+        } catch (e) { }
+      }, { once: true });
+      vid.addEventListener("ended", () => {
+        try { localStorage.removeItem("vd_rec_pos_" + vdRecActiveId); } catch (e) { }
+      });
+    }
+    if (vdRecKeyHandler) document.removeEventListener("keydown", vdRecKeyHandler);
+    vdRecKeyHandler = (e) => {
+      if (["INPUT", "TEXTAREA", "SELECT"].includes((e.target?.tagName || "").toUpperCase())) return;
+      if (e.key === "Escape") { window.closePlayRecording(); return; }
+      if (!vdGetRecVideoEl()) return;
+      if (e.key === " " || e.key.toLowerCase() === "k") { e.preventDefault(); window.vdToggleRecPlay(); }
+      else if (e.key === "ArrowLeft" || e.key.toLowerCase() === "j") { e.preventDefault(); window.vdSeekRec(-10); }
+      else if (e.key === "ArrowRight" || e.key.toLowerCase() === "l") { e.preventDefault(); window.vdSeekRec(10); }
+      else if (e.key.toLowerCase() === "m") { window.vdToggleRecMute(); }
+      else if (e.key.toLowerCase() === "f") { window.vdToggleRecFullscreen(); }
+    };
+    document.addEventListener("keydown", vdRecKeyHandler);
   };
 
   window.downloadRecording = async function (id) {
