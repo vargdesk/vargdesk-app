@@ -8422,10 +8422,14 @@ body.dark .vd-yt-modal-err {
 }
 .toggle-track.on .toggle-thumb {
   left: 23px;
-  animation: vdToggleStretchOn 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 .toggle-track:not(.on) .toggle-thumb {
   left: 3px;
+}
+.toggle-track.on.is-toggling .toggle-thumb {
+  animation: vdToggleStretchOn 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.toggle-track:not(.on).is-toggling .toggle-thumb {
   animation: vdToggleStretchOff 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 @media (prefers-reduced-motion: reduce) {

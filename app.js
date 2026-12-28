@@ -5847,11 +5847,11 @@
         <div class="card">
           <div class="setting-row">
             <div><strong>Dark Mode</strong><div style="font-size:12px;color:var(--muted);">Switch between Warm Stone &amp; Dark Slate</div></div>
-            <div class="toggle-track ${state.dark ? "on" : ""}" onclick="toggleDarkMode(event)"><div class="toggle-thumb"></div></div>
+            <div id="vd-toggle-dark" class="toggle-track ${state.dark ? "on" : ""}" onclick="toggleDarkMode(event)"><div class="toggle-thumb"></div></div>
           </div>
           <div class="setting-row">
             <div><strong>Page Transitions</strong><div style="font-size:12px;color:var(--muted);">Turn droplet &amp; nano-wave screen animations on or off</div></div>
-            <div class="toggle-track ${state.nanoEnabled !== false ? "on" : ""}" onclick="toggleTransitions()"><div class="toggle-thumb"></div></div>
+            <div id="vd-toggle-transitions" class="toggle-track ${state.nanoEnabled !== false ? "on" : ""}" onclick="toggleTransitions(event)"><div class="toggle-thumb"></div></div>
           </div>
           <div class="setting-row" style="flex-wrap:wrap;gap:12px;">
             <div><strong>Theme Base Color</strong><div style="font-size:12px;color:var(--muted);">Auto-generates Main, Accent (clicks only), Light &amp; Dark palette</div></div>
@@ -6104,13 +6104,29 @@
 
   window.switchSettingsTab = function (tab, ev) { state.settingsTab = tab; profilePassBoxOpen = false; profileVerifiedPass = ""; vdPushRoute("#settings/" + encodeURIComponent(tab || "profile"), { screen: "settings", tab: tab || "profile" }); runTransition(renderSettingsContent, ev, false, false); };
   window.updateCoachingName = function (v) { state.coachingName = v || "VargDesk"; saveState(); updateHeader(); showToast("Coaching name updated."); };
+  function vdFlipToggleEl(el, isOn) {
+    if (!el) return;
+    el.classList.remove("is-toggling");
+    void el.offsetWidth;
+    el.classList.toggle("on", Boolean(isOn));
+    el.classList.add("is-toggling");
+    if (el.__vdToggleTimer) clearTimeout(el.__vdToggleTimer);
+    el.__vdToggleTimer = setTimeout(() => {
+      el.classList.remove("is-toggling");
+      el.__vdToggleTimer = null;
+    }, 420);
+  }
+
   window.toggleDarkMode = function (ev) {
     const nextDark = !state.dark;
+    const trackEl = (ev && ev.currentTarget && ev.currentTarget.classList && ev.currentTarget.classList.contains("toggle-track"))
+      ? ev.currentTarget
+      : document.getElementById("vd-toggle-dark");
     const applyNext = () => {
       state.dark = nextDark;
       saveState();
       applyTheme();
-      renderSettingsContent();
+      vdFlipToggleEl(trackEl, nextDark);
     };
     const reduced = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     if (reduced || typeof document.startViewTransition !== "function") {
@@ -6145,7 +6161,17 @@
       root.classList.remove("vd-theme-vt");
     });
   };
-  window.toggleTransitions = function () { state.nanoEnabled = state.nanoEnabled === false; saveState(); applyTheme(); renderSettingsContent(); showToast(state.nanoEnabled ? "Page transitions enabled." : "Page transitions turned off."); };
+  window.toggleTransitions = function (ev) {
+    const nextOn = state.nanoEnabled === false;
+    state.nanoEnabled = nextOn;
+    saveState();
+    applyTheme();
+    const trackEl = (ev && ev.currentTarget && ev.currentTarget.classList && ev.currentTarget.classList.contains("toggle-track"))
+      ? ev.currentTarget
+      : document.getElementById("vd-toggle-transitions");
+    vdFlipToggleEl(trackEl, nextOn);
+    showToast(nextOn ? "Page transitions enabled." : "Page transitions turned off.");
+  };
   window.changeAccentColor = function (val, previewOnly) {
     state.accentColor = val;
     applyTheme();
