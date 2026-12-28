@@ -1251,6 +1251,18 @@
     }
   }
 
+  function vdNanoEnterApp(originEl, fn) {
+    if (state.nanoEnabled !== false && typeof window.triggerNano === "function") {
+      const fakeEv = originEl && typeof originEl.getBoundingClientRect === "function"
+        ? { currentTarget: originEl, target: originEl }
+        : null;
+      const toDark = document.body.classList.contains("dark-theme") || document.documentElement.getAttribute("data-theme") === "dark";
+      window.triggerNano(fakeEv, fn, toDark, false);
+    } else {
+      fn();
+    }
+  }
+
   let admin2faSession = null;
   let admin2faCooldownLeft = 0;
   let admin2faCooldownTimer = null;
@@ -2833,6 +2845,55 @@
     }
   }
 
+  window.vdHandleAppBack = function () {
+    const notif = document.getElementById("vd-notif-modal");
+    if (notif && !notif.classList.contains("hidden")) {
+      if (typeof window.closeNotificationCenter === "function") window.closeNotificationCenter();
+      else notif.classList.add("hidden");
+      return true;
+    }
+    const ytModal = document.getElementById("vd-yt-modal");
+    if (ytModal && !ytModal.classList.contains("hidden")) {
+      if (typeof window.closeYouTubeModal === "function") window.closeYouTubeModal();
+      else ytModal.classList.add("hidden");
+      return true;
+    }
+    const openModal = document.querySelector(".modal-overlay:not(.hidden), .modal-backdrop:not(.hidden)");
+    if (openModal) {
+      openModal.classList.add("hidden");
+      return true;
+    }
+    const liveWin = document.getElementById("live-window");
+    if (liveWin && !liveWin.classList.contains("hidden")) {
+      if (typeof window.closeLiveWindow === "function") window.closeLiveWindow();
+      else liveWin.classList.add("hidden");
+      return true;
+    }
+    if (!state.user) return false;
+    const h = String(window.location.hash || "#home").replace(/^#/, "");
+    const onSub = !document.getElementById("screen-subscription")?.classList.contains("hidden");
+    const onBatch = !document.getElementById("screen-batch")?.classList.contains("hidden");
+    const onSettings = !document.getElementById("screen-settings")?.classList.contains("hidden");
+    if (onSub && vdSubState && vdSubState.detailPlanId) {
+      vdSubState.detailPlanId = "";
+      if (typeof history !== "undefined" && h.startsWith("plans/")) {
+        history.back();
+      } else if (typeof window.openSubscription === "function") {
+        window.openSubscription();
+      }
+      return true;
+    }
+    if (onBatch || onSub || onSettings || (h && h !== "home")) {
+      if (typeof history !== "undefined" && history.length > 1 && h && h !== "home") {
+        history.back();
+      } else if (typeof window.goHome === "function") {
+        window.goHome();
+      }
+      return true;
+    }
+    return false;
+  };
+
   if (typeof window !== "undefined" && !window.__vdRouterBound) {
     window.__vdRouterBound = true;
     window.addEventListener("popstate", (ev) => vdApplyPopRoute(ev.state));
@@ -3568,7 +3629,8 @@
               window.vdSetBtnState(launchBtn, "success", "Welcome!");
             }
             tourLoginFlag = true;
-            vdPlayLoginArrowTransition(launchBtn, () => {
+            vdNanoEnterApp(launchBtn, () => {
+              if (typeof window.vdSetBtnState === "function") window.vdSetBtnState(launchBtn, "reset");
               goHome();
               if (state.needsCoachingSetup) openCoachingSetupModal();
             });
@@ -3582,28 +3644,55 @@
               showToast("Parent/Guardian details required for under-18 students.");
               return;
             }
-            const res = await apiFetch("/api/auth/signup", {
-              method: "POST",
-              body: JSON.stringify({
-                name,
-                email: contactChannel === "email" ? identifier : null,
-                phone: contactChannel === "phone" ? identifier : null,
-                password,
-                role: signupRole,
-                batchId: null,
-                isMinor,
-                guardianName,
-                guardianContact,
-                otp,
-                website: hp
-              })
-            });
+            const signupBtn = document.getElementById("auth-submit-btn");
+            if (typeof window.vdSetBtnState === "function") {
+              window.vdSetBtnState(signupBtn, "loading", "Creating account...");
+            } else if (signupBtn) {
+              signupBtn.disabled = true;
+            }
+            let res;
+            try {
+              res = await apiFetch("/api/auth/signup", {
+                method: "POST",
+                body: JSON.stringify({
+                  name,
+                  email: contactChannel === "email" ? identifier : null,
+                  phone: contactChannel === "phone" ? identifier : null,
+                  password,
+                  role: signupRole,
+                  batchId: null,
+                  isMinor,
+                  guardianName,
+                  guardianContact,
+                  otp,
+                  website: hp
+                })
+              });
+            } catch (signupErr) {
+              if (typeof window.vdSetBtnState === "function") {
+                window.vdSetBtnState(signupBtn, "reset");
+              } else if (signupBtn) {
+                signupBtn.disabled = false;
+              }
+              throw signupErr;
+            }
             state.user = res.user;
             state.userToken = res.token || "";
+            if (res.user?.role === "teacher" && !state.coaching?.name) state.needsCoachingSetup = true;
             saveState();
-            await syncFromBackend();
+            await Promise.race([
+              syncFromBackend().catch(() => {}),
+              new Promise((resolve) => setTimeout(resolve, 6000))
+            ]);
+            if (typeof window.vdSetBtnState === "function") {
+              window.vdSetBtnState(signupBtn, "success", "Welcome!");
+            }
             tourLoginFlag = true;
-            goHome();
+            vdNanoEnterApp(signupBtn, () => {
+              if (typeof window.vdSetBtnState === "function") window.vdSetBtnState(signupBtn, "reset");
+              goHome();
+              if (state.needsCoachingSetup) openCoachingSetupModal();
+            });
           }
         } catch (err) {
           showToast(err.message);

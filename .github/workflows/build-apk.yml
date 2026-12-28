@@ -240,6 +240,22 @@ jobs:
               }}
 
               @Override
+              public void onBackPressed() {{
+                  if (this.bridge != null && this.bridge.getWebView() != null) {{
+                      this.bridge.getWebView().evaluateJavascript(
+                          "(function(){{try{{return window.vdHandleAppBack?!!window.vdHandleAppBack():false;}}catch(e){{return false;}}}})();",
+                          value -> {{
+                              if (!"true".equals(value)) {{
+                                  runOnUiThread(() -> MainActivity.super.onBackPressed());
+                              }}
+                          }}
+                      );
+                      return;
+                  }}
+                  super.onBackPressed();
+              }}
+
+              @Override
               public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {{
                   super.onRequestPermissionsResult(requestCode, permissions, grantResults);
                   if (requestCode == 9002) {{
