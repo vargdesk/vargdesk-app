@@ -209,7 +209,7 @@
     return isAndroid && !isNative;
   }
 
-  if (isAndroidBrowser()) {
+  if (isAndroidBrowser() && window.location.hostname.toLowerCase() === "web.vargdesk.co.in") {
     window.location.replace("https://vargdesk.co.in");
     return;
   }
