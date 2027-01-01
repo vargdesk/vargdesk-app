@@ -204,14 +204,21 @@
 
   function isAndroidBrowser() {
     const ua = navigator.userAgent || "";
-    const isAndroid = /Android/i.test(ua);
-    const isNative = isCapacitorApp() || /; wv\)/i.test(ua);
-    return isAndroid && !isNative;
+    if (isCapacitorApp() || /; wv\)/i.test(ua)) return false;
+    if (/Android/i.test(ua)) return true;
+    if (navigator.userAgentData && navigator.userAgentData.platform === "Android") return true;
+    // "Desktop site" mode hides "Android" and reports desktop Linux, so check the hardware too.
+    const platform = navigator.platform || "";
+    if (!/Linux/i.test(platform + " " + ua) || /CrOS/i.test(ua) || !(navigator.maxTouchPoints > 0)) return false;
+    return /arm|aarch/i.test(platform) || Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
   }
 
-  if (isAndroidBrowser() && window.location.hostname.toLowerCase() === "web.vargdesk.co.in") {
-    window.location.replace("https://vargdesk.co.in");
-    return;
+  if (isAndroidBrowser()) {
+    // Loop guard: if this file is itself served on vargdesk.co.in, do not redirect to the same site.
+    if (!/^(www\.)?vargdesk\.co\.in$/i.test(window.location.hostname)) {
+      window.location.replace("https://vargdesk.co.in/");
+      return;
+    }
   }
 
   function getProfilePhoto() {

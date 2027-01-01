@@ -769,7 +769,781 @@
 <div id="toast" class="toast hidden"></div>
 
     <script src="nanotransition.js?v=2"></script>
-    <script src="app.js?v=72"></script>
+    <script src="app.js?v=74"></script>
+</body>
+
+</html><!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VargDesk — Online Classroom &amp; Attendance</title>
+    <meta name="application-name" content="VargDesk">
+    <meta name="description" content="VargDesk is an online classroom, live video teaching, attendance, and batch management platform for teachers and students.">
+    <link rel="canonical" href="https://vargdesk.co.in/">
+    <link rel="alternate" type="text/plain" href="https://vargdesk.co.in/llms.txt" title="VargDesk AI Summary">
+    <meta property="og:site_name" content="VargDesk">
+    <meta property="og:title" content="VargDesk — Online Classroom &amp; Attendance">
+    <meta property="og:description" content="Online classroom, live video teaching, attendance, and batch management for teachers and students.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://vargdesk.co.in/">
+    <meta property="og:image" content="https://vargdesk.co.in/logo.png">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:image" content="https://vargdesk.co.in/logo.png">
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"VargDesk","alternateName":["VargDesk App","VargDesk Classroom"],"url":"https://vargdesk.co.in/","inLanguage":"en-IN"},{"@type":"Organization","name":"VargDesk","url":"https://vargdesk.co.in/","logo":"https://vargdesk.co.in/logo.png","description":"VargDesk is an Indian online classroom, live video teaching, attendance tracking, and batch management platform built for teachers and coaching institutes.","areaServed":"IN"},{"@type":"SoftwareApplication","name":"VargDesk","applicationCategory":"EducationalApplication","operatingSystem":"Web, Android","url":"https://vargdesk.co.in/","image":"https://vargdesk.co.in/logo.png","description":"All-in-one online classroom app for coaching institutes and teachers in India with live classes, attendance logs, batch join codes, and student management.","offers":[{"@type":"Offer","name":"Free","price":"0","priceCurrency":"INR","description":"Up to 2 batches and 30 unique students."},{"@type":"Offer","name":"Pro Teacher","price":"499","priceCurrency":"INR","description":"Up to 10 batches and 500 unique students. Annual billing INR 4,790/year."},{"@type":"Offer","name":"Teacher Plus","price":"675","priceCurrency":"INR","description":"Up to 50 batches and 1,500 unique students. Annual billing INR 6,480/year."},{"@type":"Offer","name":"Coaching Plus (Coming Soon)","price":"1725","priceCurrency":"INR","description":"Upcoming institute-grade plan. Annual billing INR 16,560/year."}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is VargDesk?","acceptedAnswer":{"@type":"Answer","text":"VargDesk is an online classroom, live video teaching, attendance tracking, and batch management platform designed for independent teachers and coaching institutes in India."}},{"@type":"Question","name":"How much does VargDesk cost?","acceptedAnswer":{"@type":"Answer","text":"VargDesk offers Free (INR 0, up to 2 batches and 30 students), Pro Teacher (INR 499/month or INR 4,790/year, up to 10 batches and 500 students), Teacher Plus (INR 675/month or INR 6,480/year, up to 50 batches and 1,500 students), and Coaching Plus (INR 1,725/month, coming soon)."}},{"@type":"Question","name":"Is VargDesk available on Android and web?","acceptedAnswer":{"@type":"Answer","text":"Yes. VargDesk works directly in desktop and mobile web browsers at https://vargdesk.co.in/ and is also packaged as an Android app."}},{"@type":"Question","name":"Are student limits per batch or across the entire plan?","acceptedAnswer":{"@type":"Answer","text":"Student limits apply across the entire plan. Each unique student enrolled across multiple batches in the same coaching account is counted once."}},{"@type":"Question","name":"Do students have to pay for VargDesk?","acceptedAnswer":{"@type":"Answer","text":"No. Subscription plans and billing are only for teachers and coaching institute administrators. Students join batches for free using a batch code."}}]}]}</script>
+    <link rel="shortcut icon" href="/logo.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/logo.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/logo.png">
+    <link rel="apple-touch-icon" href="/logo.png">
+    <link rel="stylesheet" href="style.css?v=51">
+</head>
+
+<body>
+    <header id="app-header" class="main-dock-wrap hidden">
+        <nav class="main-dock" aria-label="Main Navigation">
+            <div class="dock-brand" onclick="goHome(event)" title="Return to Dashboard">
+                <div class="dock-brand-logo" style="width:34px; height:34px; overflow:hidden; flex-shrink:0;">
+                    <img src="logo.png" alt="VargDesk" class="dock-brand-logo-img" width="34" height="34"
+                        style="width:34px; height:34px; max-width:34px; max-height:34px; object-fit:contain; display:block;">
+                </div>
+                <div class="dock-brand-info">
+                    <span class="dock-brand-title">VargDesk</span>
+                    <span class="dock-brand-sub" id="header-coaching">Sharma Maths Coaching</span>
+                </div>
+            </div>
+
+            <button id="top-btn-notifs" type="button" class="vd-top-notif-btn" onclick="openNotificationCenter(event)"
+                title="Notifications" aria-label="Notifications">
+                <span class="vd-notif-icon-wrap">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                    </svg>
+                    <span id="notif-badge-top" class="vd-notif-badge hidden">0</span>
+                </span>
+            </button>
+
+            <div class="dock-nav-links">
+                <button id="nav-btn-home" type="button" class="dock-nav-item active" onclick="goHome(event)">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                        <polyline points="9 22 9 12 15 12 15 22" />
+                    </svg>
+                    <span>Batches</span>
+                </button>
+
+                <button id="nav-btn-subscription" type="button" class="dock-nav-item hidden" onclick="openSubscription(event)"
+                    title="Plans &amp; Billing" aria-label="Plans &amp; Billing">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M2 7l4.5 4 5.5-7 5.5 7L22 7l-2 12H4L2 7z" />
+                        <path d="M6 19h12" />
+                    </svg>
+                    <span>Plans</span>
+                </button>
+
+                <button id="nav-btn-attendance" type="button" class="dock-nav-item"
+                    onclick="openBatch(state.selectedBatchId, 'attendance', event)">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                        <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
+                        <path d="m9 14 2 2 4-4" />
+                    </svg>
+                    <span>Attendance</span>
+                </button>
+
+                <button id="nav-btn-notifs" type="button" class="dock-nav-item" onclick="openNotificationCenter(event)"
+                    title="Notifications" aria-label="Notifications">
+                    <span class="vd-notif-icon-wrap">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                        </svg>
+                        <span id="notif-badge" class="vd-notif-badge hidden">0</span>
+                    </span>
+                    <span>Alerts</span>
+                </button>
+
+                <button id="nav-btn-settings" type="button" class="dock-nav-item" onclick="openSettings(event)"
+                    title="Profile &amp; Settings">
+                    <span id="header-user-avatar" class="dock-nav-avatar">AS</span>
+                    <span>You</span>
+                </button>
+            </div>
+
+            <div class="hidden" aria-hidden="true">
+                <span id="theme-moon-icon"></span>
+                <span id="theme-sun-icon"></span>
+                <span id="header-user-name">Prof. Arvind Sharma</span>
+                <span id="header-user-role">Teacher</span>
+            </div>
+        </nav>
+    </header>
+
+    <div id="vd-yt-banner" class="vd-yt-banner hidden" role="status" aria-live="polite">
+        <div class="vd-yt-banner-text">
+            <strong>Auto-Recordings Not Connected</strong>
+            <span>Connect your YouTube account so live class recordings upload automatically as Unlisted videos.</span>
+        </div>
+        <div class="vd-yt-banner-actions">
+            <button type="button" class="btn-primary btn-sm" onclick="openYouTubeExplainerModal()">Connect YouTube</button>
+            <button type="button" class="vd-yt-banner-close" aria-label="Dismiss" onclick="dismissYouTubeBanner()">&times;</button>
+        </div>
+    </div>
+
+    <div id="vd-yt-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="vd-yt-modal-title">
+        <div class="modal-box vd-yt-modal-card">
+            <div class="vd-yt-modal-head">
+                <span class="assign-type-badge">Auto-Recording Setup</span>
+                <h3 id="vd-yt-modal-title">Connect YouTube via Google OAuth</h3>
+            </div>
+            <p class="vd-yt-modal-desc">To store unlimited 1080p/4K class recordings at zero extra cost, VargDesk connects to your own YouTube channel using Google OAuth.</p>
+            <ul class="vd-yt-list">
+                <li><strong>What it does:</strong> Automatically uploads finished class recordings as <em>Unlisted</em> videos and shows them inside your batch's Recordings tab.</li>
+                <li><strong>What it stays out of:</strong> VargDesk only asks for <code>youtube.upload</code> permission — it cannot read your Gmail, contacts, or delete your existing videos.</li>
+                <li><strong>You stay in control:</strong> Videos remain on your own YouTube channel and you can disconnect anytime.</li>
+            </ul>
+            <div id="vd-yt-modal-err" class="vd-yt-modal-err hidden" role="alert"></div>
+            <div class="vd-yt-modal-actions">
+                <button type="button" class="btn-outline" onclick="closeYouTubeExplainerModal(true)">Maybe Later</button>
+                <button type="button" class="btn-primary" id="vd-yt-connect-btn" onclick="startYouTubeOAuth(this)">Connect Google / YouTube</button>
+            </div>
+        </div>
+    </div>
+
+    <main class="container">
+        <section id="screen-auth"><h1 class="sr-only">VargDesk — Online Classroom, Attendance &amp; Live Teaching App</h1></section>
+        <section id="screen-home" class="hidden"></section>
+        <section id="screen-batch" class="hidden"></section>
+        <section id="screen-subscription" class="hidden"></section>
+        <section id="screen-settings" class="hidden"></section>
+    </main>
+
+    <div id="live-window" class="live-window hidden">
+        <div class="live-topbar">
+            <div class="live-topbar-left">
+                <span class="live-pill"><span class="dot-red"></span> LIVE</span>
+                <span id="live-rec-badge" class="rec-pill hidden"><span class="dot-ochre"></span> REC</span>
+                <span id="live-url" class="mono-id">vargdesk.co.in/live/CC-4821</span>
+            </div>
+            <div class="live-topbar-right">
+                <span class="live-timer" id="live-timer">00:00</span>
+                <span id="room-count-text" class="room-count">0 / 50 in room</span>
+                <button type="button" class="close-win-btn" onclick="closeLiveWindow(event)"
+                    title="Minimize">&times;</button>
+            </div>
+        </div>
+
+        <div class="live-body">
+            <div class="stage-box">
+                <div class="stage-overlay-top-left">
+                    <span class="stage-chip">Teacher</span>
+                </div>
+
+                <div class="stage-overlay-top-right">
+                    <button type="button" class="stage-btn" id="stage-fs-btn" onclick="toggleStageFullscreen()">Full
+                        Screen</button>
+                </div>
+
+                <div id="stage-canvas" class="stage-canvas"></div>
+                <div id="live-reactions-layer" class="live-reactions-layer" aria-hidden="true"></div>
+                <div id="live-captions-bar" class="live-captions-bar hidden"></div>
+
+                <div id="silent-tracker-bar" class="silent-bar">
+                    <span>Attendance tracking active</span>
+                    <span id="room-lock-text">Room: Open</span>
+                </div>
+            </div>
+
+            <aside class="roster-sidebar">
+                <div class="roster-tabs">
+                    <button type="button" id="tab-roster-students" class="roster-tab-btn active"
+                        onclick="switchLiveSidebar('students')">
+                        <span id="roster-students-label">Students (0)</span>
+                    </button>
+                    <button type="button" id="tab-roster-chat" class="roster-tab-btn"
+                        onclick="switchLiveSidebar('chat')">
+                        <span>Chat</span>
+                        <span id="chat-unread-badge" class="raised-badge hidden">0</span>
+                    </button>
+                </div>
+                <div id="roster-students-pane" class="roster-pane">
+                    <div class="roster-header">
+                        <span>Participants</span>
+                        <span id="raised-count" class="raised-badge">0 hands raised</span>
+                    </div>
+                    <div id="student-rail" class="roster-list"></div>
+                </div>
+                <div id="live-chat-panel" class="live-chat-panel hidden">
+                    <div class="live-chat-bar">
+                        <span id="live-chat-status-pill" class="live-chat-status">Chat Enabled</span>
+                        <button type="button" id="chat-enable-toggle-btn" class="stage-btn hidden"
+                            onclick="toggleLiveChatEnabled()">Disable Chat</button>
+                    </div>
+                    <div id="live-chat-messages" class="live-chat-messages"></div>
+                    <form id="live-chat-form" class="live-chat-form" onsubmit="sendLiveChat(event)">
+                        <input id="live-chat-input" type="text" maxlength="300" placeholder="Type a message..."
+                            autocomplete="off">
+                        <button type="submit" id="live-chat-send-btn" class="btn-primary btn-sm">Send</button>
+                    </form>
+                </div>
+            </aside>
+        </div>
+
+        <div class="live-dock">
+            <div class="dock-zone dock-left">
+                <span class="mono-id dock-batch-tag" id="dock-batch-code">CC-4821</span>
+                <span class="dock-divider"></span>
+                <span class="dock-status-text">90m session</span>
+            </div>
+
+            <div class="dock-zone dock-center">
+                <button id="dock-mic" type="button" class="dock-btn" onclick="toggleMic()" title="Mic">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                        <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                        <line x1="12" y1="19" x2="12" y2="22" />
+                    </svg>
+                    <span>Mic</span>
+                </button>
+
+                <button id="dock-cam" type="button" class="dock-btn" onclick="toggleCam()" title="Camera">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
+                        <rect x="2" y="6" width="14" height="12" rx="2" />
+                    </svg>
+                    <span>Camera</span>
+                </button>
+
+                <button id="dock-share" type="button" class="dock-btn" onclick="toggleScreenShare()"
+                    title="Share Screen">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="2" y="3" width="20" height="14" rx="2" />
+                        <line x1="8" y1="21" x2="16" y2="21" />
+                        <line x1="12" y1="17" x2="12" y2="21" />
+                    </svg>
+                    <span>Share</span>
+                </button>
+
+                <div class="dock-react-wrap">
+                    <button id="dock-react" type="button" class="dock-btn" onclick="toggleReactionPicker(event)" title="Reactions">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10" />
+                            <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+                            <line x1="9" y1="9" x2="9.01" y2="9" />
+                            <line x1="15" y1="9" x2="15.01" y2="9" />
+                        </svg>
+                        <span>React</span>
+                    </button>
+                    <div id="dock-react-picker" class="dock-react-picker hidden" onclick="event.stopPropagation()">
+                        <button type="button" onclick="sendLiveReaction('👍')">👍</button>
+                        <button type="button" onclick="sendLiveReaction('❤️')">❤️</button>
+                        <button type="button" onclick="sendLiveReaction('👏')">👏</button>
+                        <button type="button" onclick="sendLiveReaction('😂')">😂</button>
+                        <button type="button" onclick="sendLiveReaction('😮')">😮</button>
+                        <button type="button" onclick="sendLiveReaction('🎉')">🎉</button>
+                    </div>
+                </div>
+
+                <button id="dock-cc" type="button" class="dock-btn" onclick="toggleLiveCaptions()" title="Captions">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="2" y="4" width="20" height="16" rx="2" />
+                        <path d="M10 9.5a2.5 2.5 0 1 0 0 5" />
+                        <path d="M17 9.5a2.5 2.5 0 1 0 0 5" />
+                    </svg>
+                    <span>CC</span>
+                </button>
+
+                <button id="dock-raise" type="button" class="dock-btn dock-accent hidden" onclick="toggleStudentHand()"
+                    title="Raise Hand">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2" />
+                        <path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2" />
+                        <path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8" />
+                        <path
+                            d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
+                    </svg>
+                    <span>Hand</span>
+                </button>
+
+                <div class="dock-more-wrap">
+                    <button id="dock-more-btn" type="button" class="dock-btn" onclick="toggleLiveMoreMenu(event)"
+                        title="More options">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                            <circle cx="12" cy="5" r="2" />
+                            <circle cx="12" cy="12" r="2" />
+                            <circle cx="12" cy="19" r="2" />
+                        </svg>
+                        <span>More</span>
+                    </button>
+
+                    <div id="dock-more-menu" class="dock-more-menu vd-ctrl-sheet hidden" onclick="event.stopPropagation()">
+                        <div class="vd-ctrl-head">
+                            <div class="vd-ctrl-head-title">
+                                <span class="vd-ctrl-dot" aria-hidden="true"></span>
+                                <span>Classroom Controls</span>
+                            </div>
+                            <button type="button" class="vd-ctrl-close" aria-label="Close menu" onclick="closeLiveMoreMenu()">&times;</button>
+                        </div>
+
+                        <button id="dock-audio-device-btn" type="button" class="vd-ctrl-audio-bar" onclick="openMeetSettingsModal('audio'); closeLiveMoreMenu();" title="Audio Output &amp; Mic">
+                            <span class="vd-ctrl-audio-icon" aria-hidden="true">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5" />
+                                </svg>
+                            </span>
+                            <span class="vd-ctrl-audio-text">
+                                <strong>Audio Output &amp; Mic</strong>
+                                <small>Switch speaker, Bluetooth or microphone</small>
+                            </span>
+                            <svg class="vd-ctrl-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="9 18 15 12 9 6" />
+                            </svg>
+                        </button>
+
+                        <div class="vd-ctrl-grid">
+                            <button id="dock-layout-btn" type="button" class="vd-ctrl-card" onclick="toggleStageLayout();" title="Change Layout">
+                                <span class="vd-ctrl-card-icon" aria-hidden="true">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="3" y="3" width="7" height="7" rx="1" />
+                                        <rect x="14" y="3" width="7" height="7" rx="1" />
+                                        <rect x="3" y="14" width="7" height="7" rx="1" />
+                                        <rect x="14" y="14" width="7" height="7" rx="1" />
+                                    </svg>
+                                </span>
+                                <span>Layout</span>
+                            </button>
+
+                            <button id="dock-speaker-btn" type="button" class="vd-ctrl-card" onclick="toggleSpeakerMute();" title="Toggle Speaker">
+                                <span class="vd-ctrl-card-icon" aria-hidden="true">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                                    </svg>
+                                </span>
+                                <span>Speaker</span>
+                            </button>
+
+                            <button id="dock-copy-link" type="button" class="vd-ctrl-card" onclick="copyLiveMeetingLink(); closeLiveMoreMenu();">
+                                <span class="vd-ctrl-card-icon" aria-hidden="true">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="9" y="9" width="13" height="13" rx="2" />
+                                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                    </svg>
+                                </span>
+                                <span>Copy ID</span>
+                            </button>
+
+                            <button id="dock-chat" type="button" class="vd-ctrl-card" onclick="openLiveChatTab(); closeLiveMoreMenu();">
+                                <span class="vd-ctrl-card-icon" aria-hidden="true">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                                    </svg>
+                                </span>
+                                <span>Class Chat</span>
+                            </button>
+
+                            <button id="dock-more-rec-btn" type="button" class="vd-ctrl-card" onclick="toggleRecording(); closeLiveMoreMenu();">
+                                <span class="vd-ctrl-card-icon" aria-hidden="true">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <circle cx="12" cy="12" r="9" />
+                                        <circle cx="12" cy="12" r="3.5" fill="currentColor" />
+                                    </svg>
+                                </span>
+                                <span id="dock-more-rec-label">Record</span>
+                            </button>
+
+                            <button id="dock-settings-btn" type="button" class="vd-ctrl-card" onclick="openMeetSettingsModal('audio'); closeLiveMoreMenu();">
+                                <span class="vd-ctrl-card-icon" aria-hidden="true">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <circle cx="12" cy="12" r="3" />
+                                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                                    </svg>
+                                </span>
+                                <span>Settings</span>
+                            </button>
+
+                            <button id="dock-tools-btn" type="button" class="vd-ctrl-card" onclick="openMeetSettingsModal('tools'); closeLiveMoreMenu();">
+                                <span class="vd-ctrl-card-icon" aria-hidden="true">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                                        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                                        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                                        <path d="M6.5 14v7M3 17.5h7" />
+                                    </svg>
+                                </span>
+                                <span>Host Tools</span>
+                            </button>
+                        </div>
+
+                        <button id="dock-report-btn" type="button" class="vd-ctrl-report" onclick="closeLiveMoreMenu(); if(window.openBugReportModal){openBugReportModal();}else{showToast('Use Settings → Feedback to report an issue.');}">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" />
+                                <line x1="12" y1="8" x2="12" y2="12" />
+                                <line x1="12" y1="16" x2="12.01" y2="16" />
+                            </svg>
+                            <span>Report an Issue</span>
+                        </button>
+                    </div>
+                </div>
+
+                <button id="dock-leave" type="button" class="dock-btn dock-danger hidden"
+                    onclick="closeLiveWindow(event)">
+                    Leave
+                </button>
+                <button id="dock-end" type="button" class="dock-btn dock-danger" onclick="endLiveClass(event)">
+                    End
+                </button>
+            </div>
+
+            <div class="dock-zone dock-right"></div>
+        </div>
+    </div>
+
+    <div id="modal-batch" class="modal-backdrop hidden">
+        <div class="card modal-box">
+            <div class="modal-head">
+                <h3>Create New Batch</h3>
+                <button type="button" class="close-modal" onclick="closeModal('modal-batch')">&times;</button>
+            </div>
+            <div class="form-group">
+                <label>Batch Name</label>
+                <input id="new-batch-name" type="text" placeholder="e.g. Class 11 Trigonometry">
+            </div>
+            <div class="form-group">
+                <label>Schedule &amp; Duration</label>
+                <input id="new-batch-sched" type="text" value="Mon, Wed, Fri · 6:00 PM (90 min)">
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn-outline" onclick="closeModal('modal-batch')">Cancel</button>
+                <button type="button" class="btn-primary" onclick="createBatch()">Create Batch</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-assignment" class="modal-backdrop hidden">
+        <div class="card modal-box" style="max-width:520px; max-height:90vh; overflow-y:auto;">
+            <div class="modal-head">
+                <h3>New Assignment</h3>
+                <button type="button" class="close-modal" onclick="closeModal('modal-assignment')">&times;</button>
+            </div>
+            <div class="form-group">
+                <label>Assignment Type</label>
+                <select id="assign-type" onchange="renderAssignmentFormFields()"
+                    style="width:100%; padding:9px 12px; border:1px solid var(--border); border-radius:8px; background:var(--bg-page); color:var(--text); font-size:14px; font-family:inherit;">
+                    <option value="book">Direct Book Questions</option>
+                    <option value="mcq">Multiple Choice (MCQ)</option>
+                    <option value="fill">Fill in the Blank</option>
+                    <option value="match">Match the Column</option>
+                    <option value="descriptive">Descriptive (Type or Notebook Photo)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Title</label>
+                <input id="new-assign-title" type="text" placeholder="e.g. Ch. 4 Quadratic Equations">
+            </div>
+            <div class="form-group">
+                <label>Due Date</label>
+                <input id="new-assign-due" type="date">
+            </div>
+            <div id="assign-dynamic-fields" style="display:grid; gap:12px;"></div>
+            <div class="modal-actions">
+                <button type="button" class="btn-outline" onclick="closeModal('modal-assignment')">Cancel</button>
+                <button type="button" class="btn-primary" onclick="createAssignment()">Publish Assignment</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-photo-preview" class="modal-backdrop hidden">
+        <div class="card modal-box" style="max-width:560px;">
+            <div class="modal-head">
+                <h3 id="photo-preview-title">Student Notebook Submission</h3>
+                <button type="button" class="close-modal" onclick="closeModal('modal-photo-preview')">&times;</button>
+            </div>
+            <img id="photo-preview-img" alt="Notebook submission"
+                style="width:100%; max-height:65vh; object-fit:contain; border-radius:8px; border:1px solid var(--border); background:var(--bg-page);">
+            <div class="modal-actions">
+                <button type="button" class="btn-primary btn-sm"
+                    onclick="closeModal('modal-photo-preview')">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-legal" class="modal-backdrop hidden">
+        <div class="card modal-box legal-modal-box">
+            <div class="modal-head">
+                <div>
+                    <h3 id="legal-modal-title">Terms, Privacy &amp; DPDP Consent</h3>
+                    <span class="dpdp-badge">DPDP Act Ready · Listen to Continue</span>
+                </div>
+                <button type="button" class="close-modal" onclick="closeLegalModal()">&times;</button>
+            </div>
+
+            <div class="dictation-bar">
+                <div class="dictation-controls">
+                    <button type="button" id="dictation-play-btn" class="btn-primary btn-sm"
+                        onclick="togglePolicyDictation()">Pause Audio</button>
+                    <button type="button" class="btn-outline btn-sm" onclick="startPolicyDictation()">Replay</button>
+                    <span id="dictation-status" class="dictation-status">Listening... 0%</span>
+                </div>
+                <div class="dictation-progress-track">
+                    <div id="dictation-progress-fill" class="dictation-progress-fill" style="width:0%;"></div>
+                </div>
+            </div>
+
+            <div id="legal-modal-body" class="legal-body"></div>
+
+            <div class="modal-actions">
+                <button type="button" class="btn-outline btn-sm" onclick="closeLegalModal()">Cancel</button>
+                <button type="button" id="legal-accept-btn" class="btn-primary btn-sm" onclick="acceptDictatedPolicy()"
+                    disabled>
+                    Listen Full Policy to Accept
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="no-internet-overlay" class="no-internet-overlay hidden" role="status" aria-live="polite"
+        aria-labelledby="no-internet-title" aria-describedby="no-internet-desc">
+        <div class="card no-internet-card">
+            <div class="no-internet-icon" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="2" y1="2" x2="22" y2="22" />
+                    <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+                    <path d="M5 12.859a10 10 0 0 1 5.17-2.69" />
+                    <path d="M10.71 5.058A16 16 0 0 1 22.58 9" />
+                    <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88" />
+                    <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55" />
+                    <line x1="12" y1="20" x2="12.01" y2="20" />
+                </svg>
+            </div>
+            <h3 id="no-internet-title">No Internet Connection</h3>
+            <p id="no-internet-desc" class="no-internet-desc">
+                You are offline. Viewing saved data; live classes and sync will resume when reconnected.
+            </p>
+            <div id="no-internet-status" class="no-internet-status">Waiting for network...</div>
+            <button type="button" id="no-internet-retry-btn" class="btn-primary" onclick="retryNetworkConnection()">
+                Retry Connection
+            </button>
+        </div>
+    </div>
+
+
+    <div id="meet-settings-modal" class="meet-settings-backdrop hidden" onclick="if(event.target===this) closeMeetSettingsModal();">
+        <div class="meet-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="meet-settings-title">
+            <div class="meet-settings-head">
+                <h3 id="meet-settings-title">Meeting Settings</h3>
+                <button type="button" class="meet-settings-close" onclick="closeMeetSettingsModal()" aria-label="Close Settings">&times;</button>
+            </div>
+
+            <div class="meet-settings-body">
+                <div id="meet-section-audio" class="meet-settings-section">
+                    <div class="meet-settings-sec-head">
+                        <span>Audio Devices</span>
+                        <button type="button" class="stage-btn" onclick="refreshMeetAudioDevices()">Refresh</button>
+                    </div>
+                    <div class="meet-field">
+                        <label for="meet-mic-select">Microphone (Input)</label>
+                        <select id="meet-mic-select" onchange="switchAudioInputDevice(this.value)">
+                            <option value="default">System Default Microphone</option>
+                        </select>
+                    </div>
+                    <div class="meet-field">
+                        <label for="meet-speaker-select">Speaker / Bluetooth (Output)</label>
+                        <select id="meet-speaker-select" onchange="switchAudioOutputDevice(this.value)">
+                            <option value="default">System Default Speaker</option>
+                        </select>
+                    </div>
+                    <div id="meet-audio-status" class="meet-audio-status"></div>
+                </div>
+
+                <div id="meet-section-tools" class="meet-settings-section">
+                    <div class="meet-settings-sec-head">
+                        <span>View &amp; Controls</span>
+                    </div>
+                    <div class="meet-status-row">
+                        <span id="dock-layout-text">Layout: Spotlight</span>
+                        <button type="button" class="stage-btn" onclick="toggleStageLayout()">Switch</button>
+                    </div>
+                    <div class="meet-status-row">
+                        <span id="dock-speaker-text">Speaker: On</span>
+                        <button type="button" class="stage-btn" onclick="toggleSpeakerMute()">Toggle</button>
+                    </div>
+                    <div class="dock-more-zoom meet-zoom-row">
+                        <span>Zoom</span>
+                        <div style="display:flex;gap:4px;align-items:center;">
+                            <button type="button" class="stage-btn" onclick="zoomStage(-0.25)">-</button>
+                            <button type="button" class="stage-btn" id="stage-zoom-label" onclick="resetStageZoom()">1.0x</button>
+                            <button type="button" class="stage-btn" onclick="zoomStage(0.25)">+</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="student-dock-group" class="dock-more-group meet-settings-section hidden">
+                    <div class="dock-more-cap">
+                        <span>Video Quality</span>
+                        <select id="view-quality-select" onchange="updateViewQuality(this.value)">
+                            <option value="auto">Auto</option>
+                            <option value="high">HD (best)</option>
+                            <option value="medium">SD (saves data)</option>
+                            <option value="low">Low (smoothest)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="teacher-stage-actions" class="dock-more-group meet-settings-section">
+                    <div class="meet-settings-sec-head">
+                        <span>Camera</span>
+                    </div>
+                    <div class="meet-btn-grid">
+                        <button type="button" class="dock-more-item" onclick="toggleCameraSource(); closeMeetSettingsModal();">
+                            <span>Flip Camera</span>
+                        </button>
+                        <button type="button" class="dock-more-item" onclick="rotateStageFeed();">
+                            <span>Rotate 180°</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="teacher-dock-group" class="dock-more-group meet-settings-section">
+                    <div class="meet-settings-sec-head">
+                        <span>Host Tools</span>
+                    </div>
+                    <div class="meet-btn-grid">
+                        <button id="dock-whiteboard" type="button" class="dock-more-item" onclick="toggleWhiteboard(); closeMeetSettingsModal();">
+                            <span>Whiteboard</span>
+                        </button>
+                        <button type="button" class="dock-more-item" onclick="muteAll(); closeMeetSettingsModal();">
+                            <span>Mute All</span>
+                        </button>
+                        <button id="dock-rec" type="button" class="dock-more-item" onclick="toggleRecording(); closeMeetSettingsModal();">
+                            <span>Record Class</span>
+                        </button>
+                        <button id="dock-lock" type="button" class="dock-more-item" onclick="toggleRoomLock(); closeMeetSettingsModal();">
+                            <span>Lock / Unlock</span>
+                        </button>
+                    </div>
+                    <button id="dock-chat-toggle" type="button" class="dock-more-item is-active" onclick="toggleLiveChatEnabled()">
+                        <span id="dock-chat-toggle-text">Chat: On</span>
+                    </button>
+                    <button id="dock-screenshare-perm-btn" type="button" class="dock-more-item" onclick="toggleStudentScreenSharePerm()">
+                        <span id="dock-screenshare-perm-text">Screen Share: Teacher Only</span>
+                    </button>
+                    <div class="dock-more-cap">
+                        <span>Camera Quality</span>
+                        <select id="video-quality-select" onchange="updateVideoQuality(this.value)">
+                            <option value="1080">1080p Full HD</option>
+                            <option value="1440">1440p 2K</option>
+                            <option value="2160">2160p 4K</option>
+                        </select>
+                    </div>
+                    <div class="dock-more-cap">
+                        <span>Room Limit</span>
+                        <input id="room-limit-input" type="number" min="1" max="40" value="30" onchange="updateRoomLimit(this.value)">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <div id="cookie-consent-banner" class="cookie-banner hidden" role="dialog" aria-live="polite" aria-label="Cookie and storage preferences">
+        <div class="cookie-banner-main">
+            <div class="cookie-icon-badge" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    <path d="M9 12l2 2 4-4"></path>
+                </svg>
+            </div>
+            <div class="cookie-banner-copy">
+                <div class="cookie-title-row">
+                    <strong>Your Privacy &amp; Storage</strong>
+                    
+                </div>
+                <p>We use essential storage for login, security, and offline access. Optional storage remembers your mic, speaker, and profile photo cache.</p>
+            </div>
+        </div>
+        <div class="cookie-banner-actions">
+            <button type="button" class="cookie-btn cookie-btn-ghost" onclick="openCookiePreferences()">Customize</button>
+            <button type="button" class="cookie-btn cookie-btn-secondary" onclick="acceptEssentialCookies()">Essential Only</button>
+            <button type="button" class="cookie-btn cookie-btn-primary" onclick="acceptAllCookies()">Accept All</button>
+        </div>
+    </div>
+
+    <div id="cookie-pref-modal" class="cookie-pref-backdrop hidden" role="dialog" aria-modal="true" aria-label="Manage cookie and storage preferences" onclick="if(event.target===this)closeCookiePreferences()">
+        <div class="cookie-pref-card">
+            <div class="cookie-pref-head">
+                <div class="cookie-pref-head-left">
+                    <div class="cookie-icon-badge cookie-icon-sm" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            <path d="M9 12l2 2 4-4"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3>Cookie &amp; Storage Settings</h3>
+                        <p class="cookie-pref-sub">No third-party ads or cross-site tracking.</p>
+                    </div>
+                </div>
+                <button type="button" class="cookie-pref-close" aria-label="Close" onclick="closeCookiePreferences()">&times;</button>
+            </div>
+            <div class="cookie-pref-list">
+                <div class="cookie-toggle-row">
+                    <div>
+                        <strong>Essential Storage</strong>
+                        <div class="cookie-row-desc">Keeps you signed in, protects OTP &amp; rate limits, and enables offline reading.</div>
+                    </div>
+                    <span class="cookie-always-on">Always On</span>
+                </div>
+                <label class="cookie-toggle-row cookie-toggle-clickable" for="cookie-opt-functional">
+                    <div>
+                        <strong>Functional Preferences</strong>
+                        <div class="cookie-row-desc">Saves your preferred mic/speaker device and caches your profile photo locally.</div>
+                    </div>
+                    <span class="cookie-switch-wrap">
+                        <input id="cookie-opt-functional" type="checkbox" class="cookie-switch-input">
+                        <span class="cookie-switch-slider" aria-hidden="true"></span>
+                    </span>
+                </label>
+            </div>
+            <div class="cookie-pref-actions">
+                <button type="button" class="cookie-btn cookie-btn-secondary" onclick="acceptEssentialCookies()">Essential Only</button>
+                <button type="button" class="cookie-btn cookie-btn-ghost" onclick="saveCookiePreferencesFromModal()">Save Selection</button>
+                <button type="button" class="cookie-btn cookie-btn-primary" onclick="acceptAllCookies()">Accept All</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="vd-notif-modal" class="vd-notif-overlay hidden" onclick="if(event.target===this)closeNotificationCenter()">
+    <div class="vd-notif-panel" role="dialog" aria-modal="true" aria-labelledby="vd-notif-heading">
+        <div class="vd-notif-header">
+            <h2 id="vd-notif-heading">Notifications</h2>
+            <div class="vd-notif-header-actions">
+                <button type="button" id="vd-notif-mark-all" class="vd-notif-text-btn" onclick="markAllNotifsRead()">Mark all read</button>
+                <button type="button" class="vd-notif-close-btn" onclick="closeNotificationCenter()" aria-label="Close notifications">&times;</button>
+            </div>
+        </div>
+        <div id="vd-notif-list" class="vd-notif-list"></div>
+    </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+    <script src="nanotransition.js?v=2"></script>
+    <script src="app.js?v=74"></script>
 </body>
 
 </html>
