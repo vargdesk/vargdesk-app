@@ -4637,7 +4637,7 @@
           <div class="card banner" style="margin-bottom:0;">
             <div>
               <h2>Admin Dashboard</h2>
-              <p style="color:var(--muted);font-size:13px;">Signed in as ${escapeHtml(state.user.email || "Admin")} · Device: <span class="mono-id">${escapeHtml(getDeviceId())}</span></p>
+              <p style="color:var(--muted);font-size:13px;">Signed in as ${escapeHtml(state.user.email || "Admin")} · Role: <span class="id-badge">${escapeHtml(({ super_admin: "Super Admin", moderator: "Moderator", support: "Support" })[state.user.adminRole] || "Admin")}</span> · Device: <span class="mono-id">${escapeHtml(getDeviceId())}</span></p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" class="btn-outline" onclick="refreshHostDashboard()">Refresh All</button>
@@ -5015,9 +5015,10 @@
                 <option value="super_admin">Super Admin</option>
               </select>
               <div><button type="button" class="btn-primary btn-sm" onclick="adminAddSubAdmin()">Add Admin</button></div>
+              ${sec.primaryAdminEmail ? `<div class="admin-row-card"><div><strong>${escapeHtml(sec.primaryAdminEmail)}</strong> · <span class="id-badge">Primary Admin</span></div></div>` : ""}
               ${(sec.subAdmins || []).map((a) => `
                 <div class="admin-row-card">
-                  <div><strong>${escapeHtml(a.name)}</strong> (${escapeHtml(a.email)}) · <span class="id-badge">${escapeHtml(a.adminRole)}</span></div>
+                  <div><strong>${escapeHtml(a.name)}</strong> (${escapeHtml(a.email)}) · <span class="id-badge">${escapeHtml(({ super_admin: "Super Admin", moderator: "Moderator", support: "Support" })[a.adminRole] || a.adminRole)}</span> · ${a.active === false ? "Revoked" : "Active"}</div>
                   <button type="button" class="btn-outline btn-sm" onclick="adminToggleSubAdmin('${escapeHtml(a.id)}', ${a.active === false})">${a.active === false ? "Activate access" : "Revoke access"}</button>
                   <button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="adminRemoveSubAdmin('${escapeHtml(a.id)}')">Remove</button>
                 </div>
