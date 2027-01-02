@@ -4346,6 +4346,14 @@
     } catch (e) { alert(e.message); }
   };
 
+  window.adminToggleSubAdmin = async function (id, active) {
+    try {
+      await apiFetch(`/api/admin/security/admins/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ active }) });
+      await loadAdminTabData("security");
+      renderHomeContent();
+    } catch (e) { alert(e.message); }
+  };
+
   window.adminRemoveSubAdmin = async function (id) {
     if (!confirm("Remove this admin account?")) return;
     try {
@@ -5010,6 +5018,7 @@
               ${(sec.subAdmins || []).map((a) => `
                 <div class="admin-row-card">
                   <div><strong>${escapeHtml(a.name)}</strong> (${escapeHtml(a.email)}) · <span class="id-badge">${escapeHtml(a.adminRole)}</span></div>
+                  <button type="button" class="btn-outline btn-sm" onclick="adminToggleSubAdmin('${escapeHtml(a.id)}', ${a.active === false})">${a.active === false ? "Activate access" : "Revoke access"}</button>
                   <button type="button" class="btn-outline btn-sm" style="color:var(--brick);" onclick="adminRemoveSubAdmin('${escapeHtml(a.id)}')">Remove</button>
                 </div>
               `).join("")}
