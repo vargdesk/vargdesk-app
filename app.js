@@ -5015,6 +5015,7 @@
                 <option value="super_admin">Super Admin</option>
               </select>
               <div><button type="button" class="btn-primary btn-sm" onclick="adminAddSubAdmin()">Add Admin</button></div>
+              <h4 style="margin-top:14px;">Admins &amp; Moderators</h4>
               ${sec.primaryAdminEmail ? `<div class="admin-row-card"><div><strong>${escapeHtml(sec.primaryAdminEmail)}</strong> · <span class="id-badge">Primary Admin</span></div></div>` : ""}
               ${(sec.subAdmins || []).map((a) => `
                 <div class="admin-row-card">
